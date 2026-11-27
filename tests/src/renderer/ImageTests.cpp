@@ -134,3 +134,34 @@ TEST_CASE("Data that is not an image, a truncated or empty image or a missing fi
         CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
     }
 }
+
+TEST_CASE("Combining channels takes the red of each source, or a value, into the red, green, blue and alpha of a new image")
+{
+    const TestHelpers::ScopedLog log;
+    const Image first{.Width = 2, .Height = 1, .Pixels = ToBytes({10, 99, 99, 99, 20, 99, 99, 99})};
+    const Image second{.Width = 2, .Height = 1, .Pixels = ToBytes({30, 0, 0, 0, 40, 0, 0, 0})};
+
+    const std::optional<Image> combined = Image::CombineChannels({{{.Source = &second}, {.Value = 7}, {.Source = &first}, {}}});
+
+    REQUIRE(combined.has_value());
+    CHECK(combined->Width == 2);
+    CHECK(combined->Height == 1);
+    CHECK(combined->Pixels == ToBytes({30, 7, 10, 255, 40, 7, 20, 255}));
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("Channels are not combined without a source, from sources of different sizes, or from a source with too few pixels")
+{
+    const Image wide{.Width = 2, .Height = 1, .Pixels = ToBytes({1, 1, 1, 1, 2, 2, 2, 2})};
+    const Image tall{.Width = 1, .Height = 2, .Pixels = ToBytes({1, 1, 1, 1, 2, 2, 2, 2})};
+    const Image truncated{.Width = 2, .Height = 1, .Pixels = ToBytes({1, 1, 1, 1})};
+
+    for (const std::array<Quasar::ImageChannel, 4>& channels :
+         {std::array<Quasar::ImageChannel, 4>{}, std::array<Quasar::ImageChannel, 4>{{{.Source = &wide}, {.Source = &tall}, {}, {}}},
+          std::array<Quasar::ImageChannel, 4>{{{.Source = &wide}, {}, {.Source = &truncated}, {}}}})
+    {
+        const TestHelpers::ScopedLog log;
+        CHECK_FALSE(Image::CombineChannels(channels).has_value());
+        CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+    }
+}

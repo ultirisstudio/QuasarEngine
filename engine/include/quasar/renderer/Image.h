@@ -5,6 +5,7 @@
 /// \author Kurogenshi
 /// \date 2026-11-18
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -14,6 +15,15 @@
 
 namespace Quasar
 {
+    struct Image;
+
+    /// @brief One channel of an image made by Image::CombineChannels(): the red channel of an image, or a value.
+    struct ImageChannel
+    {
+        const Image* Source = nullptr; ///< The image whose red channel is copied, which is its gray for a grayscale image.
+        std::uint8_t Value = 255;      ///< The value of every pixel when there is no Source.
+    };
+
     /// @brief The pixels of a decoded image, ready to fill a Texture2D of format TextureFormat::Rgba8 or
     /// TextureFormat::Srgba8.
     ///
@@ -32,5 +42,12 @@ namespace Quasar
         /// @brief Decodes the content of a PNG, JPEG, BMP or TGA file, already in memory.
         /// @return The image, or nothing if the data cannot be decoded. The reason is logged as an engine error.
         static std::optional<Image> FromMemory(std::span<const std::byte> encoded);
+
+        /// @brief Makes an image whose red, green, blue and alpha channels each come from another image or are a
+        /// value, for example to pack the occlusion, the roughness and the metalness of a material into one texture.
+        /// @param channels The red, green, blue and alpha channels, in this order.
+        /// @return The image, of the size of the sources, or nothing if no channel has a source or if the sources have
+        /// different sizes. The reason is logged as an engine error.
+        static std::optional<Image> CombineChannels(const std::array<ImageChannel, 4>& channels);
     };
 }
