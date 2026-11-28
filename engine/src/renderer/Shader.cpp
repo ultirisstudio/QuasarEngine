@@ -21,7 +21,7 @@ namespace Quasar
     {
         constexpr std::string_view TypeDirective = "#type";
         constexpr std::string_view IncludeDirective = "#include";
-        constexpr std::array<ShaderStage, 2> Stages{ShaderStage::Vertex, ShaderStage::Fragment};
+        constexpr std::array<ShaderStage, 3> Stages{ShaderStage::Vertex, ShaderStage::Fragment, ShaderStage::Compute};
 
         std::string_view Trim(std::string_view text)
         {
@@ -160,6 +160,8 @@ namespace Quasar
                 return "vertex";
             case ShaderStage::Fragment:
                 return "fragment";
+            case ShaderStage::Compute:
+                return "compute";
         }
         return "unknown";
     }
@@ -230,7 +232,7 @@ namespace Quasar
         return specification;
     }
 
-    Shader::Shader(std::string name) : m_Name(std::move(name)) {}
+    Shader::Shader(std::string name, bool compute) : m_Name(std::move(name)), m_Compute(compute) {}
 
     bool Shader::IsValid(const ShaderSpecification& specification)
     {
@@ -242,11 +244,22 @@ namespace Quasar
                 QUASAR_ENGINE_ERROR("The shader '{}' has more than one {} stage", specification.Name, GetShaderStageName(stage));
                 return false;
             }
-            if (count == 0 && stage == ShaderStage::Vertex)
+        }
+        const auto has = [&specification](ShaderStage stage)
+        { return std::ranges::any_of(specification.Sources, [stage](const ShaderSource& source) { return source.Stage == stage; }); };
+        if (has(ShaderStage::Compute))
+        {
+            if (has(ShaderStage::Vertex) || has(ShaderStage::Fragment))
             {
-                QUASAR_ENGINE_ERROR("The shader '{}' has no vertex stage", specification.Name);
+                QUASAR_ENGINE_ERROR("The shader '{}' has a compute stage with other stages: a compute shader has only its compute stage", specification.Name);
                 return false;
             }
+            return true;
+        }
+        if (!has(ShaderStage::Vertex))
+        {
+            QUASAR_ENGINE_ERROR("The shader '{}' has no vertex stage", specification.Name);
+            return false;
         }
         return true;
     }

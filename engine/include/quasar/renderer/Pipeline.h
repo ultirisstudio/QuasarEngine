@@ -67,7 +67,7 @@ namespace Quasar
         Pipeline& operator=(Pipeline&&) = delete;
 
         /// @brief Returns true if a pipeline can be created from the specification, whatever the graphics API. It needs a
-        /// shader. The reason a specification is refused is logged as an engine error.
+        /// shader that draws, not a compute shader. The reason a specification is refused is logged as an engine error.
         static bool IsValid(const PipelineSpecification& specification);
 
         /// @brief Makes the next draws use the shader and the state of the pipeline.

@@ -142,3 +142,23 @@ TEST_CASE("A shader needs a vertex stage, and each stage only once")
     CHECK_FALSE(Quasar::Shader::IsValid({.Name = "Empty", .Sources = {}}));
     CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
 }
+
+TEST_CASE("A compute shader has its compute stage alone")
+{
+    const TestHelpers::ScopedLog log;
+    const std::optional<ShaderSpecification> parsed = ShaderSpecification::Parse("Fill", "#type compute\n#version 450 core\nvoid main() {}");
+    REQUIRE(parsed.has_value());
+    REQUIRE(parsed->Sources.size() == 1);
+    CHECK(parsed->Sources[0].Stage == ShaderStage::Compute);
+    CHECK(std::string_view(Quasar::GetShaderStageName(ShaderStage::Compute)) == "compute");
+    CHECK(Quasar::Shader::IsValid(*parsed));
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+
+    const Quasar::ShaderSource compute{.Stage = ShaderStage::Compute, .Code = "void main() {}"};
+    const Quasar::ShaderSource vertex{.Stage = ShaderStage::Vertex, .Code = "void main() {}"};
+    const Quasar::ShaderSource fragment{.Stage = ShaderStage::Fragment, .Code = "void main() {}"};
+    CHECK_FALSE(Quasar::Shader::IsValid({.Name = "WithVertex", .Sources = {vertex, compute}}));
+    CHECK_FALSE(Quasar::Shader::IsValid({.Name = "WithFragment", .Sources = {compute, fragment}}));
+    CHECK_FALSE(Quasar::Shader::IsValid({.Name = "Twice", .Sources = {compute, compute}}));
+    CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+}

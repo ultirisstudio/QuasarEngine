@@ -23,8 +23,9 @@ namespace Quasar
     /// @brief Stage of a shader, which runs at one step of the drawing.
     enum class ShaderStage : std::uint8_t
     {
-        Vertex,  ///< Runs once per vertex and places it on the screen.
-        Fragment ///< Runs once per pixel covered by a triangle and gives its color.
+        Vertex,   ///< Runs once per vertex and places it on the screen.
+        Fragment, ///< Runs once per pixel covered by a triangle and gives its color.
+        Compute   ///< Runs on its own, in groups of invocations, to compute data. See GraphicsContext::DispatchCompute().
     };
 
     /// @brief Returns the name of a stage as written after `#type` in a shader file, for example "vertex".
@@ -44,10 +45,12 @@ namespace Quasar
     /// drawing, and the same code can later be compiled to SPIR-V for Vulkan.
     struct ShaderSpecification
     {
-        std::string Name;                  ///< Name of the shader, used in the logs.
-        std::vector<ShaderSource> Sources; ///< The code of each stage. A vertex stage is required, and each stage appears once.
+        std::string Name; ///< Name of the shader, used in the logs.
+        /// The code of each stage: a vertex stage with an optional fragment stage, or a compute stage alone.
+        std::vector<ShaderSource> Sources;
 
-        /// @brief Reads a shader from text, where each stage starts with a line `#type vertex` or `#type fragment`.
+        /// @brief Reads a shader from text, where each stage starts with a line `#type vertex`, `#type fragment` or
+        /// `#type compute`.
         /// @param name The name of the shader.
         /// @param text The text, in which only empty lines can come before the first `#type`. Its `#include` lines are
         /// kept as they are: only FromFile() replaces them.
@@ -90,12 +93,16 @@ namespace Quasar
 
         /// @brief Returns true if a shader can be compiled from the specification, whatever the graphics API.
         ///
-        /// It must have a vertex stage, and each stage only once. The reason a specification is refused is logged as an
-        /// engine error.
+        /// It must have a vertex stage, with an optional fragment stage, or a compute stage alone, and each stage only
+        /// once. The reason a specification is refused is logged as an engine error.
         static bool IsValid(const ShaderSpecification& specification);
 
         /// @brief Makes the next draws use the shader.
         virtual void Bind() = 0;
+
+        /// @brief Returns true for a compute shader, which GraphicsContext::DispatchCompute() runs, and false for a shader
+        /// that draws.
+        bool IsCompute() const { return m_Compute; }
 
         /// @brief Sets a uniform of type `int` or `bool`, or the texture unit of a sampler.
         virtual void SetInt(std::string_view name, int value) = 0;
@@ -122,10 +129,11 @@ namespace Quasar
         const std::string& GetName() const { return m_Name; }
 
     protected:
-        /// @brief Keeps the name of the shader.
-        explicit Shader(std::string name);
+        /// @brief Keeps the name of the shader, and whether it is a compute shader.
+        Shader(std::string name, bool compute);
 
     private:
         std::string m_Name;
+        bool m_Compute = false;
     };
 }

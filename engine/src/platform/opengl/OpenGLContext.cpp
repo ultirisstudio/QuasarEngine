@@ -99,6 +99,7 @@ namespace Quasar
         }
 
         glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
+        glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
         created->m_Device = CreateScope<OpenGLDevice>(created->GetCurrentStatistics());
 
         QUASAR_ENGINE_INFO("OpenGL vendor: {}", GetString(GL_VENDOR));
@@ -170,6 +171,12 @@ namespace Quasar
     {
         SDL_GL_MakeCurrent(m_Window, m_Context);
         return OpenGLTexture2D::Create(specification, pixels, *m_Device);
+    }
+
+    Scope<TextureCube> OpenGLContext::CreateTextureCube(const TextureCubeSpecification& specification)
+    {
+        SDL_GL_MakeCurrent(m_Window, m_Context);
+        return OpenGLTextureCube::Create(specification, *m_Device);
     }
 
     Scope<VertexArray> OpenGLContext::CreateVertexArray()
@@ -273,5 +280,30 @@ namespace Quasar
         GetOpenGLVertexArray(vertexArray).Bind();
         glDrawElementsInstancedBaseInstance(GL_TRIANGLES, static_cast<GLsizei>(indexBuffer->GetCount()), GL_UNSIGNED_INT, nullptr,
                                             static_cast<GLsizei>(instanceCount), firstInstance);
+    }
+
+    void OpenGLContext::DispatchCompute(Shader& shader, glm::uvec3 groups)
+    {
+        if (!shader.IsCompute())
+        {
+            QUASAR_ENGINE_ERROR("Cannot dispatch the shader '{}': it is not a compute shader", shader.GetName());
+            return;
+        }
+        constexpr std::uint32_t maxGroups = 65535;
+        if (groups.x > maxGroups || groups.y > maxGroups || groups.z > maxGroups)
+        {
+            QUASAR_ENGINE_ERROR("Cannot dispatch the shader '{}' over {}x{}x{} groups: OpenGL allows at most {} along each axis", shader.GetName(), groups.x,
+                                groups.y, groups.z, maxGroups);
+            return;
+        }
+        if (groups.x == 0 || groups.y == 0 || groups.z == 0)
+        {
+            return;
+        }
+
+        ++GetCurrentStatistics().Dispatches;
+        shader.Bind();
+        glDispatchCompute(groups.x, groups.y, groups.z);
+        glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT);
     }
 }

@@ -2,6 +2,7 @@
 
 #include <quasar/log/Log.h>
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -49,5 +50,22 @@ namespace Quasar
             return;
         }
         Write(pixels);
+    }
+
+    TextureCube::TextureCube(const TextureCubeSpecification& specification) : m_Specification(specification) {}
+
+    bool TextureCube::IsValid(const TextureCubeSpecification& specification)
+    {
+        if (specification.Size == 0)
+        {
+            QUASAR_ENGINE_ERROR("Cannot create a cube texture of faces of 0x0 pixels");
+            return false;
+        }
+        return true;
+    }
+
+    std::uint32_t TextureCube::GetLevelCount() const
+    {
+        return m_Specification.Mipmaps ? static_cast<std::uint32_t>(std::bit_width(m_Specification.Size)) : 1;
     }
 }

@@ -52,7 +52,7 @@ namespace Quasar
             std::size_t operator()(std::string_view name) const { return std::hash<std::string_view>{}(name); }
         };
 
-        OpenGLShader(std::string name, std::uint32_t program, OpenGLDevice& device);
+        OpenGLShader(std::string name, bool compute, std::uint32_t program, OpenGLDevice& device);
 
         void ReadUniforms();
         int FindLocation(std::string_view name, std::initializer_list<std::uint32_t> types, const char* typeName);

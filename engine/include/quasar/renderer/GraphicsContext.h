@@ -19,6 +19,7 @@
 #include <quasar/renderer/VertexLayout.h>
 
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 #include <array>
@@ -108,6 +109,11 @@ namespace Quasar
         /// texture, or if the graphics API does not allow its size. The reason is logged as an engine error.
         [[nodiscard]] virtual Scope<Texture2D> CreateTexture2D(const TextureSpecification& specification, std::span<const std::byte> pixels) = 0;
 
+        /// @brief Creates a cube texture whose faces are black, for a compute shader to write. See TextureCube.
+        /// @return The texture, or nullptr if the specification is not valid or if its faces are larger than the graphics
+        /// API allows. The reason is logged as an engine error.
+        [[nodiscard]] virtual Scope<TextureCube> CreateTextureCube(const TextureCubeSpecification& specification) = 0;
+
         /// @brief Creates a 2D texture from the image of a PNG, JPEG, BMP or TGA file. See Image::FromFile().
         /// @param file The file.
         /// @param settings The settings of the texture, whose size is replaced by the size of the image. Its format must
@@ -188,10 +194,18 @@ namespace Quasar
         /// @param firstInstance The number of the first instance, `gl_BaseInstanceARB` in the vertex shader.
         virtual void DrawInstances(const VertexArray& vertexArray, std::uint32_t instanceCount, std::uint32_t firstInstance) = 0;
 
+        /// @brief Runs a compute shader over groups of invocations, then makes what it wrote visible to the next draws and
+        /// dispatches, and to the next reads of the textures.
+        /// @param shader The compute shader, whose textures and images are already bound. A shader that draws is refused
+        /// with an engine error.
+        /// @param groups The number of groups along x, y and z, each of the size given by the `local_size` of the shader.
+        /// A count of 0 runs nothing, and a count above 65535 is refused with an engine error.
+        virtual void DispatchCompute(Shader& shader, glm::uvec3 groups) = 0;
+
     protected:
-        /// @brief Destroys the objects that the context made for itself, such as the white texture and the queries of the
-        /// profiler. The context of each
-        /// graphics API calls it at the start of its destructor, while the API can still free them.
+        /// @brief Destroys the objects that the context made for itself, such as the default textures and the queries of
+        /// the profiler. The context of each graphics API calls it at the start of its destructor, while the API can still
+        /// free them.
         void ReleaseResources();
 
         /// @brief Returns the counts of the frame being rendered, which the commands of the graphics API add to.

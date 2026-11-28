@@ -7,6 +7,7 @@
 #include <glad/gl.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -166,6 +167,89 @@ namespace Quasar
         for (std::uint32_t level = 0; level < m_Levels; ++level)
         {
             glClearTexImage(m_Texture, static_cast<GLint>(level), format.Format, format.Type, nullptr);
+        }
+    }
+
+    OpenGLTextureCube::OpenGLTextureCube(const TextureCubeSpecification& specification, OpenGLDevice& device) : TextureCube(specification), m_Device(&device)
+    {
+        glCreateTextures(GL_TEXTURE_CUBE_MAP, 1, &m_Texture);
+        glTextureStorage2D(m_Texture, static_cast<GLsizei>(GetLevelCount()), GetPixelFormat(specification.Format).Internal,
+                           static_cast<GLsizei>(specification.Size), static_cast<GLsizei>(specification.Size));
+        glTextureParameteri(m_Texture, GL_TEXTURE_MIN_FILTER, GetMinFilter(TextureFilter::Linear, specification.Mipmaps));
+        glTextureParameteri(m_Texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        for (const GLenum wrap : std::array<GLenum, 3>{GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R})
+        {
+            glTextureParameteri(m_Texture, wrap, GL_CLAMP_TO_EDGE);
+        }
+    }
+
+    OpenGLTextureCube::~OpenGLTextureCube()
+    {
+        m_Device->GetState().ForgetTexture(m_Texture);
+        glDeleteTextures(1, &m_Texture);
+    }
+
+    Scope<OpenGLTextureCube> OpenGLTextureCube::Create(const TextureCubeSpecification& specification, OpenGLDevice& device)
+    {
+        if (!IsValid(specification))
+        {
+            return nullptr;
+        }
+        const std::uint32_t maxSize = device.GetLimits().CubeTextureSize;
+        if (specification.Size > maxSize)
+        {
+            QUASAR_ENGINE_ERROR("Cannot create a cube texture of faces of {}x{} pixels: OpenGL allows at most {}x{}", specification.Size, specification.Size,
+                                maxSize, maxSize);
+            return nullptr;
+        }
+
+        Scope<OpenGLTextureCube> texture(new OpenGLTextureCube(specification, device));
+        const PixelFormat format = GetPixelFormat(specification.Format);
+        for (std::uint32_t level = 0; level < texture->GetLevelCount(); ++level)
+        {
+            glClearTexImage(texture->m_Texture, static_cast<GLint>(level), format.Format, format.Type, nullptr);
+        }
+        return texture;
+    }
+
+    void OpenGLTextureCube::Bind(std::uint32_t slot)
+    {
+        const std::uint32_t slotCount = m_Device->GetLimits().TextureSlots;
+        if (slot >= slotCount)
+        {
+            QUASAR_ENGINE_ERROR("Cannot bind a cube texture to the slot {}: OpenGL has the slots 0 to {}", slot, slotCount - 1);
+            return;
+        }
+        m_Device->GetState().BindTexture(slot, m_Texture);
+    }
+
+    void OpenGLTextureCube::BindImage(std::uint32_t unit, std::uint32_t level)
+    {
+        const std::uint32_t unitCount = m_Device->GetLimits().ImageUnits;
+        if (unit >= unitCount)
+        {
+            QUASAR_ENGINE_ERROR("Cannot bind a cube texture to the image unit {}: OpenGL has the units 0 to {}", unit, unitCount - 1);
+            return;
+        }
+        if (level >= GetLevelCount())
+        {
+            QUASAR_ENGINE_ERROR("Cannot bind the level {} of a cube texture of {} levels as an image", level, GetLevelCount());
+            return;
+        }
+        if (GetSpecification().Format == TextureFormat::Srgba8)
+        {
+            QUASAR_ENGINE_ERROR("Cannot bind a cube texture of format Srgba8 as an image: the shaders cannot write sRGB");
+            return;
+        }
+        ++m_Device->GetStatistics().TextureBinds;
+        glBindImageTexture(unit, m_Texture, static_cast<GLint>(level), GL_TRUE, 0, GL_WRITE_ONLY, GetPixelFormat(GetSpecification().Format).Internal);
+    }
+
+    void OpenGLTextureCube::GenerateMipmaps()
+    {
+        if (GetLevelCount() > 1)
+        {
+            glGenerateTextureMipmap(m_Texture);
         }
     }
 }

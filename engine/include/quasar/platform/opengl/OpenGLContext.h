@@ -85,6 +85,9 @@ namespace Quasar
         /// @brief Makes the context current, then creates an OpenGL texture. See GraphicsContext::CreateTexture2D().
         [[nodiscard]] Scope<Texture2D> CreateTexture2D(const TextureSpecification& specification, std::span<const std::byte> pixels) override;
 
+        /// @brief Creates a cube texture with a `GL_TEXTURE_CUBE_MAP` of immutable storage.
+        [[nodiscard]] Scope<TextureCube> CreateTextureCube(const TextureCubeSpecification& specification) override;
+
         /// @brief Makes the context current, then creates an OpenGL vertex array. See GraphicsContext::CreateVertexArray().
         [[nodiscard]] Scope<VertexArray> CreateVertexArray() override;
 
@@ -124,6 +127,10 @@ namespace Quasar
         /// @brief Draws instances of indexed triangles with the current OpenGL context, as Draw() does. See
         /// GraphicsContext::DrawInstances().
         void DrawInstances(const VertexArray& vertexArray, std::uint32_t instanceCount, std::uint32_t firstInstance) override;
+
+        /// @brief Runs the shader with `glDispatchCompute()`, followed by a `glMemoryBarrier()` for the images and the
+        /// textures.
+        void DispatchCompute(Shader& shader, glm::uvec3 groups) override;
 
         /// @brief Returns the SDL OpenGL context, for the code that needs to call SDL or OpenGL directly.
         SDL_GLContextState* GetNativeContext() const { return m_Context; }

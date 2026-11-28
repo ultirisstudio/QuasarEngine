@@ -13,6 +13,11 @@ namespace Quasar
             QUASAR_ENGINE_ERROR("Cannot create a pipeline without a shader");
             return false;
         }
+        if (specification.Shader->IsCompute())
+        {
+            QUASAR_ENGINE_ERROR("Cannot create a pipeline with the compute shader '{}': it does not draw", specification.Shader->GetName());
+            return false;
+        }
         return true;
     }
 }
