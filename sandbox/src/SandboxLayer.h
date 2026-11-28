@@ -7,6 +7,7 @@
 #include <quasar/renderer/Material.h>
 #include <quasar/renderer/Mesh.h>
 #include <quasar/renderer/PbrTextures.h>
+#include <quasar/renderer/Texture.h>
 #include <quasar/scene/Entity.h>
 #include <quasar/scene/FlyCameraController.h>
 #include <quasar/scene/Scene.h>
@@ -58,15 +59,20 @@ namespace Quasar::Sandbox
         void PlaceLights(std::size_t side, float start);
         void ResizeGround(float size);
         void DrawScenePanel();
+        void DrawCubeOptions();
+        void DrawSkyOptions();
+        void DrawSunOptions();
         void UpdateSun();
         void SetLooking(bool looking);
 
         Scene m_Scene;
         Entity m_Camera;
         Entity m_Sun;
+        Entity m_Sky;
         Entity m_Ground;
         FlyCameraController m_CameraController;
         PerformancePanel m_Performance;
+        Scope<TextureCube> m_SkyMap;
         Scope<Mesh> m_Cube;
         Scope<Mesh> m_Sphere;
         Scope<Mesh> m_GroundMesh;
@@ -80,6 +86,7 @@ namespace Quasar::Sandbox
         int m_CubeSize = 1;
         float m_Spacing = 2.0f;
         bool m_Spin = false;
+        float m_SkyRotation = 0.0f;
         float m_SunAzimuth = 30.0f;
         float m_SunElevation = 50.0f;
         bool m_Ready = false;
