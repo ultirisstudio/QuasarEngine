@@ -10,6 +10,7 @@
 #include <quasar/renderer/Camera.h>
 #include <quasar/renderer/Framebuffer.h>
 #include <quasar/renderer/Frustum.h>
+#include <quasar/renderer/FullscreenPass.h>
 #include <quasar/renderer/Lights.h>
 #include <quasar/renderer/Material.h>
 #include <quasar/renderer/Mesh.h>
@@ -18,6 +19,7 @@
 #include <quasar/renderer/Renderer.h>
 #include <quasar/renderer/Shader.h>
 #include <quasar/renderer/Shadows.h>
+#include <quasar/renderer/Texture.h>
 #include <quasar/scene/Scene.h>
 
 #include <glm/mat4x4.hpp>
@@ -34,7 +36,7 @@ namespace Quasar
     /// @brief Settings of the image of a SceneRenderer.
     struct SceneRendererSettings
     {
-        glm::vec3 Background{0.1f};                  ///< The color behind the entities, in sRGB as in a color picker.
+        glm::vec3 Background{0.1f};                  ///< The color behind the entities without a sky, in sRGB as in a color picker.
         float Exposure = 1.0f;                       ///< The factor of the linear colors, applied before the tonemapping.
         Tonemapping Tonemap = Tonemapping::Aces;     ///< How the colors above 1 are brought to the screen.
         ShadowSettings Shadows{};                    ///< The shadows of the directional light.
@@ -94,9 +96,12 @@ namespace Quasar
         /// The meshes that share a mesh and a material are drawn in one draw, and each mesh is placed once for the image
         /// and for the shadow map.
         ///
+        /// The sky of the first SkyboxComponent that has a map is drawn behind the meshes, instead of the background
+        /// color.
+        ///
         /// Each step is a section of the profiler of the graphics context: "Gather and cull", "Sort and batch",
-        /// "Shadows", "Depth prepass", "Ambient occlusion", "Scene" and "Post-processing", which holds a section for each
-        /// effect. See FrameProfiler.
+        /// "Shadows", "Depth prepass", "Ambient occlusion", "Scene", "Sky" and "Post-processing", which holds a section
+        /// for each effect. See FrameProfiler.
         /// @param scene The scene.
         /// @param camera The camera, whose viewport size should be the size of the target.
         /// @param target The framebuffer to draw into, or nullptr for the window.
@@ -144,6 +149,16 @@ namespace Quasar
             Scope<Framebuffer> ShadowMap;
             Scope<Framebuffer> DepthPrepass;
             Scope<Quasar::AmbientOcclusion> AmbientOcclusion;
+            Scope<Shader> SkyShader;
+            Scope<Pipeline> SkyPipeline;
+            Scope<FullscreenPass> SkyPass;
+        };
+
+        struct SkyDraw
+        {
+            TextureCube* Map = nullptr;
+            float Intensity = 1.0f;
+            glm::mat4 WorldToSky{1.0f};
         };
 
         enum class DrawPasses : std::uint8_t
@@ -173,11 +188,13 @@ namespace Quasar
         SceneRenderer(Renderer& renderer, Resources resources, const SceneRendererSettings& settings);
 
         bool GatherLights(Scene& scene);
+        void GatherSky(Scene& scene);
         void GatherDrawList(Scene& scene, const Frustum& view, const std::optional<Frustum>& light);
         void BuildBatches();
         static void AddToBatches(std::vector<Batch>& batches, const Batch& object);
         DirectionalShadow RenderShadows(const ShadowCamera& shadow);
         SceneAmbientOcclusion RenderAmbientOcclusion(const Camera& camera, glm::uvec2 size);
+        void RenderSky(const Camera& camera);
 
         Renderer* m_Renderer;
         SceneRendererSettings m_Settings;
@@ -189,6 +206,10 @@ namespace Quasar
         Scope<Framebuffer> m_ShadowMap;
         Scope<Framebuffer> m_DepthPrepass;
         Scope<AmbientOcclusion> m_AmbientOcclusion;
+        Scope<Shader> m_SkyShader;
+        Scope<Pipeline> m_SkyPipeline;
+        Scope<FullscreenPass> m_SkyPass;
+        std::optional<SkyDraw> m_Sky;
         SceneLights m_Lights;
         std::vector<glm::mat4> m_DrawList;
         std::vector<DrawKey> m_DrawOrder;

@@ -6,6 +6,7 @@
 #include <quasar/renderer/Color.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/Frustum.h>
+#include <quasar/renderer/FullscreenPass.h>
 #include <quasar/renderer/GraphicsContext.h>
 #include <quasar/scene/Entity.h>
 #include <quasar/scene/components/CameraComponent.h>
@@ -13,9 +14,14 @@
 #include <quasar/scene/components/MeshRendererComponent.h>
 #include <quasar/scene/components/PointLightComponent.h>
 #include <quasar/scene/components/RelationshipComponent.h>
+#include <quasar/scene/components/SkyboxComponent.h>
 #include <quasar/scene/components/SpotLightComponent.h>
 #include <quasar/scene/components/TransformComponent.h>
 
+#include <glm/gtc/quaternion.hpp>
+#include <glm/mat3x3.hpp>
+#include <glm/mat4x4.hpp>
+#include <glm/matrix.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -34,7 +40,8 @@ namespace Quasar
           m_SceneFramebuffer(std::move(resources.SceneFramebuffer)), m_ShadowShader(std::move(resources.ShadowShader)),
           m_ShadowPipeline(std::move(resources.ShadowPipeline)), m_DepthPipelines(std::move(resources.DepthPipelines)),
           m_ShadowMap(std::move(resources.ShadowMap)), m_DepthPrepass(std::move(resources.DepthPrepass)),
-          m_AmbientOcclusion(std::move(resources.AmbientOcclusion))
+          m_AmbientOcclusion(std::move(resources.AmbientOcclusion)), m_SkyShader(std::move(resources.SkyShader)),
+          m_SkyPipeline(std::move(resources.SkyPipeline)), m_SkyPass(std::move(resources.SkyPass))
     {
     }
 
@@ -42,9 +49,10 @@ namespace Quasar
     {
         GraphicsContext& context = renderer.GetContext();
         const std::optional<ShaderSpecification> shadow = ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / "ShadowDepth.glsl");
-        if (!shadow)
+        const std::optional<ShaderSpecification> sky = ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / "Skybox.glsl");
+        if (!shadow || !sky)
         {
-            QUASAR_ENGINE_ERROR("Cannot create a scene renderer: the shader of its shadows cannot be read");
+            QUASAR_ENGINE_ERROR("Cannot create a scene renderer: the shaders of its shadows or of its sky cannot be read");
             return nullptr;
         }
 
@@ -60,14 +68,22 @@ namespace Quasar
                     context.CreatePipeline({.Shader = resources.ShadowShader.get(), .Culling = culling});
             }
         }
+        resources.SkyShader = context.CreateShader(*sky);
+        if (resources.SkyShader != nullptr)
+        {
+            resources.SkyPipeline = context.CreatePipeline(
+                {.Shader = resources.SkyShader.get(), .DepthWrite = false, .Compare = DepthCompare::LessOrEqual, .Culling = CullMode::None});
+        }
+        resources.SkyPass = FullscreenPass::Create(context);
         resources.SceneFramebuffer =
             context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Rgba16F, FramebufferFormat::Depth24Stencil8}});
         resources.ShadowMap = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Depth32F}});
         resources.DepthPrepass = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Depth32F}});
         resources.AmbientOcclusion = AmbientOcclusion::Create(context);
         const bool depthPipelines = std::ranges::all_of(resources.DepthPipelines, [](const Scope<Pipeline>& pipeline) { return pipeline != nullptr; });
-        if (resources.PostProcessing == nullptr || resources.ShadowPipeline == nullptr || !depthPipelines || resources.SceneFramebuffer == nullptr ||
-            resources.ShadowMap == nullptr || resources.DepthPrepass == nullptr || resources.AmbientOcclusion == nullptr)
+        if (resources.PostProcessing == nullptr || resources.ShadowPipeline == nullptr || !depthPipelines || resources.SkyPipeline == nullptr ||
+            resources.SkyPass == nullptr || resources.SceneFramebuffer == nullptr || resources.ShadowMap == nullptr || resources.DepthPrepass == nullptr ||
+            resources.AmbientOcclusion == nullptr)
         {
             QUASAR_ENGINE_ERROR("Cannot create a scene renderer: its post-processing, its pipelines or its framebuffers cannot be created");
             return nullptr;
@@ -111,6 +127,30 @@ namespace Quasar
                                           .OuterAngle = light.OuterAngle});
             });
         return castShadows;
+    }
+
+    void SceneRenderer::GatherSky(Scene& scene)
+    {
+        m_Sky.reset();
+        for (const auto [handle, sky] : scene.GetRegistry().view<SkyboxComponent>().each())
+        {
+            if (sky.Map != nullptr)
+            {
+                const glm::mat4 rotation = glm::mat4_cast(Entity(handle, &scene).GetWorldTransform().Rotation);
+                m_Sky = SkyDraw{.Map = sky.Map, .Intensity = sky.Intensity, .WorldToSky = glm::transpose(rotation)};
+                return;
+            }
+        }
+    }
+
+    void SceneRenderer::RenderSky(const Camera& camera)
+    {
+        const ProfilerSection section(&m_Renderer->GetContext().GetProfiler(), "Sky");
+        const glm::mat4 viewRotation(glm::mat3(camera.GetView()));
+        m_SkyShader->SetMat4("u_ClipToSky", m_Sky->WorldToSky * glm::inverse(camera.GetProjection() * viewRotation));
+        m_SkyShader->SetFloat("u_Intensity", m_Sky->Intensity);
+        m_Sky->Map->Bind(0);
+        m_SkyPass->Draw(*m_SkyPipeline, m_SceneFramebuffer.get());
     }
 
     void SceneRenderer::GatherDrawList(Scene& scene, const Frustum& view, const std::optional<Frustum>& light)
@@ -224,6 +264,7 @@ namespace Quasar
             }
             GatherDrawList(scene, Frustum::FromViewProjection(camera.GetViewProjection()),
                            shadow ? std::optional(Frustum::FromViewProjection(shadow->View.GetViewProjection())) : std::nullopt);
+            GatherSky(scene);
         }
         {
             const ProfilerSection section(profiler, "Sort and batch");
@@ -266,6 +307,10 @@ namespace Quasar
                 m_Renderer->Submit(*batch.Mesh, *batch.Material, batch.First, batch.Count);
             }
             m_Renderer->EndScene();
+        }
+        if (m_Sky)
+        {
+            RenderSky(camera);
         }
 
         const ProfilerSection section(profiler, "Post-processing");
