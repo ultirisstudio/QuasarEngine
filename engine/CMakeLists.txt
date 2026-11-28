@@ -72,6 +72,7 @@ target_sources(QuasarEngine
         src/renderer/effects/FullscreenPass.cpp
         src/renderer/effects/PostProcessing.cpp
         src/renderer/effects/ToneMapper.cpp
+        src/renderer/EngineShaders.cpp
         src/renderer/FrameProfiler.cpp
         src/renderer/Frustum.cpp
         src/renderer/Image.cpp
@@ -153,6 +154,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/effects/FullscreenPass.h
             include/quasar/renderer/effects/PostProcessing.h
             include/quasar/renderer/effects/ToneMapper.h
+            include/quasar/renderer/EngineShaders.h
             include/quasar/renderer/FrameProfiler.h
             include/quasar/renderer/Frustum.h
             include/quasar/renderer/Image.h

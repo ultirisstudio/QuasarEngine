@@ -1,7 +1,7 @@
 #include <quasar/renderer/material/PipelineLibrary.h>
 
-#include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
+#include <quasar/renderer/EngineShaders.h>
 
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -106,11 +106,9 @@ namespace Quasar
         bool added = true;
         for (const auto& [name, getDefinition] : defaults)
         {
-            std::optional<ShaderSpecification> shader =
-                ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / (std::string(name) + ".glsl"));
+            std::optional<ShaderSpecification> shader = ReadEngineShader(name);
             if (!shader)
             {
-                QUASAR_ENGINE_ERROR("Cannot add the pipeline '{}': its shader cannot be read", name);
                 added = false;
                 continue;
             }

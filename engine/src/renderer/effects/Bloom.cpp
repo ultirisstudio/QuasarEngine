@@ -1,6 +1,5 @@
 #include <quasar/renderer/effects/Bloom.h>
 
-#include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
 
 #include <glm/vec4.hpp>
@@ -14,23 +13,6 @@ namespace Quasar
 {
     namespace
     {
-        bool CreateProgram(GraphicsContext& context, std::string_view file, BlendMode blending, Scope<Shader>& shader, Scope<Pipeline>& pipeline)
-        {
-            const std::optional<ShaderSpecification> specification = ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / file);
-            if (!specification)
-            {
-                return false;
-            }
-            shader = context.CreateShader(*specification);
-            if (shader == nullptr)
-            {
-                return false;
-            }
-            pipeline =
-                context.CreatePipeline({.Shader = shader.get(), .DepthTest = false, .DepthWrite = false, .Culling = CullMode::None, .Blending = blending});
-            return pipeline != nullptr;
-        }
-
         glm::vec2 GetTexel(const Framebuffer& framebuffer)
         {
             const FramebufferSpecification& specification = framebuffer.GetSpecification();
@@ -47,10 +29,10 @@ namespace Quasar
     {
         Resources resources;
         resources.Pass = FullscreenPass::Create(context);
-        bool created = resources.Pass != nullptr;
-        created = CreateProgram(context, "BloomDownsample.glsl", BlendMode::None, resources.Downsample.Shader, resources.Downsample.Pipeline) && created;
-        created = CreateProgram(context, "BloomUpsample.glsl", BlendMode::Additive, resources.Upsample.Shader, resources.Upsample.Pipeline) && created;
-        created = CreateProgram(context, "BloomComposite.glsl", BlendMode::None, resources.Composite.Shader, resources.Composite.Pipeline) && created;
+        resources.Downsample = FullscreenProgram::Load(context, "BloomDownsample");
+        resources.Upsample = FullscreenProgram::Load(context, "BloomUpsample", BlendMode::Additive);
+        resources.Composite = FullscreenProgram::Load(context, "BloomComposite");
+        bool created = resources.Pass != nullptr && resources.Downsample.IsValid() && resources.Upsample.IsValid() && resources.Composite.IsValid();
         for (Scope<Framebuffer>& level : resources.Levels)
         {
             level = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Rgba16F}});

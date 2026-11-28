@@ -96,3 +96,26 @@ TEST_CASE("A fullscreen pass covers every pixel of its target, then binds the wi
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
+
+TEST_CASE("A fullscreen program loads a shader of the engine resources with a pipeline that draws over the target")
+{
+    const TestHelpers::ScopedLog log;
+    const Quasar::Scope<Quasar::Window> window = TestHelpers::CreateWindowWithContext();
+    REQUIRE(window != nullptr);
+    Quasar::GraphicsContext& context = *window->GetGraphicsContext();
+    const Quasar::Scope<Quasar::FullscreenPass> pass = Quasar::FullscreenPass::Create(context);
+    const Quasar::Scope<Quasar::Framebuffer> target = context.CreateFramebuffer({.Width = 2, .Height = 2, .Attachments = {Quasar::FramebufferFormat::Rgba8}});
+    REQUIRE(pass != nullptr);
+    REQUIRE(target != nullptr);
+
+    const Quasar::FullscreenProgram program = Quasar::FullscreenProgram::Load(context, "BloomComposite");
+    REQUIRE(program.IsValid());
+    CHECK_FALSE(program.Pipeline->GetSpecification().DepthTest);
+    CHECK(program.Pipeline->GetSpecification().Culling == Quasar::CullMode::None);
+    CHECK(Quasar::FullscreenProgram::Load(context, "BloomUpsample", Quasar::BlendMode::Additive).Pipeline->GetSpecification().Blending ==
+          Quasar::BlendMode::Additive);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+
+    CHECK_FALSE(Quasar::FullscreenProgram::Load(context, "Missing").IsValid());
+    CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+}

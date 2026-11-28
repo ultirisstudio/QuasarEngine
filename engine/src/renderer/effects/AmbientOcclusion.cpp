@@ -1,6 +1,5 @@
 #include <quasar/renderer/effects/AmbientOcclusion.h>
 
-#include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
 
 #include <glm/mat4x4.hpp>
@@ -15,22 +14,6 @@ namespace Quasar
 {
     namespace
     {
-        bool CreateProgram(GraphicsContext& context, std::string_view file, Scope<Shader>& shader, Scope<Pipeline>& pipeline)
-        {
-            const std::optional<ShaderSpecification> specification = ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / file);
-            if (!specification)
-            {
-                return false;
-            }
-            shader = context.CreateShader(*specification);
-            if (shader == nullptr)
-            {
-                return false;
-            }
-            pipeline = context.CreatePipeline({.Shader = shader.get(), .DepthTest = false, .DepthWrite = false, .Culling = CullMode::None});
-            return pipeline != nullptr;
-        }
-
         Scope<Framebuffer> CreateImage(GraphicsContext& context, std::vector<FramebufferFormat> formats, bool& created)
         {
             Scope<Framebuffer> image = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = std::move(formats)});
@@ -50,10 +33,10 @@ namespace Quasar
     {
         Resources resources;
         resources.Pass = FullscreenPass::Create(context);
-        bool created = resources.Pass != nullptr;
-        created = CreateProgram(context, "AmbientOcclusion.glsl", resources.Occlusion.Shader, resources.Occlusion.Pipeline) && created;
-        created = CreateProgram(context, "AmbientOcclusionBlur.glsl", resources.Blur.Shader, resources.Blur.Pipeline) && created;
-        created = CreateProgram(context, "AmbientOcclusionUpsample.glsl", resources.Upsample.Shader, resources.Upsample.Pipeline) && created;
+        resources.Occlusion = FullscreenProgram::Load(context, "AmbientOcclusion");
+        resources.Blur = FullscreenProgram::Load(context, "AmbientOcclusionBlur");
+        resources.Upsample = FullscreenProgram::Load(context, "AmbientOcclusionUpsample");
+        bool created = resources.Pass != nullptr && resources.Occlusion.IsValid() && resources.Blur.IsValid() && resources.Upsample.IsValid();
         resources.Raw = CreateImage(context, {FramebufferFormat::Red8, FramebufferFormat::Red32F}, created);
         resources.Blurred = CreateImage(context, {FramebufferFormat::Red8}, created);
         resources.Smoothed = CreateImage(context, {FramebufferFormat::Red8}, created);

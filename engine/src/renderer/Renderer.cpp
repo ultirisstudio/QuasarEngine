@@ -2,8 +2,8 @@
 
 #include <renderer/lighting/LightsBuffer.h>
 
-#include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
+#include <quasar/renderer/EngineShaders.h>
 #include <quasar/renderer/ShaderBindings.h>
 #include <quasar/renderer/api/Shader.h>
 #include <quasar/renderer/lighting/Environment.h>
@@ -47,14 +47,7 @@ namespace Quasar
         {
             constexpr std::uint32_t size = 128;
             constexpr std::uint32_t groupSize = 8;
-            const std::optional<ShaderSpecification> specification =
-                ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / "EnvironmentBRDF.glsl");
-            if (!specification)
-            {
-                QUASAR_ENGINE_ERROR("Cannot create a renderer: the shader of its reflection lookup cannot be read");
-                return nullptr;
-            }
-            const Scope<Shader> shader = context.CreateShader(*specification);
+            const Scope<Shader> shader = LoadEngineShader(context, "EnvironmentBRDF");
             Scope<Texture2D> lookup = context.CreateTexture2D({.Width = size,
                                                                .Height = size,
                                                                .Format = TextureFormat::Rgba16F,

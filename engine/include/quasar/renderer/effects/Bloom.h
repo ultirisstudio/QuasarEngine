@@ -62,18 +62,12 @@ namespace Quasar
         void Apply(const PostProcessInput& input, Framebuffer* target) override;
 
     private:
-        struct Program
-        {
-            Scope<Quasar::Shader> Shader;
-            Scope<Quasar::Pipeline> Pipeline;
-        };
-
         struct Resources
         {
             Scope<FullscreenPass> Pass;
-            Program Downsample;
-            Program Upsample;
-            Program Composite;
+            FullscreenProgram Downsample;
+            FullscreenProgram Upsample;
+            FullscreenProgram Composite;
             std::array<Scope<Framebuffer>, MaxLevels> Levels;
         };
 

@@ -9,7 +9,10 @@
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/api/Pipeline.h>
+#include <quasar/renderer/api/Shader.h>
 #include <quasar/renderer/api/VertexArray.h>
+
+#include <string_view>
 
 namespace Quasar
 {
@@ -23,7 +26,7 @@ namespace Quasar
     /// #version 450 core
     /// #include "include/FullscreenTriangle.glsl"
     /// ```
-    /// The pipeline should have no depth test, no depth write and no culling.
+    /// The pipeline should have no depth test, no depth write and no culling, as the ones of FullscreenProgram.
     class FullscreenPass
     {
     public:
@@ -51,5 +54,25 @@ namespace Quasar
 
         GraphicsContext* m_Context;
         Scope<VertexArray> m_EmptyVertexArray;
+    };
+
+    /// @brief A shader of the engine resources and the pipeline that draws it with a FullscreenPass: no depth test, no
+    /// depth write and no culling.
+    struct FullscreenProgram
+    {
+        Scope<Quasar::Shader> Shader;     ///< The shader, whose uniforms are set before each draw.
+        Scope<Quasar::Pipeline> Pipeline; ///< The pipeline to give to FullscreenPass::Draw().
+
+        /// @brief Loads the shader `shaders/<name>.glsl` of the engine resources and creates its pipeline. See
+        /// LoadEngineShader().
+        /// @param context The context that creates the shader and the pipeline.
+        /// @param name The name of the file, without its extension.
+        /// @param blending How the colors are written into the target.
+        /// @return The program, which is not valid if its shader or its pipeline cannot be created. The reason is logged
+        /// as an engine error.
+        [[nodiscard]] static FullscreenProgram Load(GraphicsContext& context, std::string_view name, BlendMode blending = BlendMode::None);
+
+        /// @brief Returns true if the shader and the pipeline were created.
+        bool IsValid() const { return Pipeline != nullptr; }
     };
 }

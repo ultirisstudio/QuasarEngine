@@ -54,10 +54,9 @@ namespace Quasar
         void Apply(const Framebuffer& source, Framebuffer* target, float exposure, Tonemapping tonemapping);
 
     private:
-        ToneMapper(Scope<FullscreenPass> pass, Scope<Shader> shader, Scope<Pipeline> pipeline);
+        ToneMapper(Scope<FullscreenPass> pass, FullscreenProgram program);
 
         Scope<FullscreenPass> m_Pass;
-        Scope<Shader> m_Shader;
-        Scope<Pipeline> m_Pipeline;
+        FullscreenProgram m_Program;
     };
 }

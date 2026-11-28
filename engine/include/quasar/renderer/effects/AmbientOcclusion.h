@@ -79,18 +79,12 @@ namespace Quasar
         const Framebuffer& GetResult() const { return *m_Result; }
 
     private:
-        struct Program
-        {
-            Scope<Quasar::Shader> Shader;
-            Scope<Quasar::Pipeline> Pipeline;
-        };
-
         struct Resources
         {
             Scope<FullscreenPass> Pass;
-            Program Occlusion;
-            Program Blur;
-            Program Upsample;
+            FullscreenProgram Occlusion;
+            FullscreenProgram Blur;
+            FullscreenProgram Upsample;
             Scope<Framebuffer> Raw;
             Scope<Framebuffer> Blurred;
             Scope<Framebuffer> Smoothed;
@@ -103,9 +97,9 @@ namespace Quasar
 
         FrameProfiler* m_Profiler;
         Scope<FullscreenPass> m_Pass;
-        Program m_Occlusion;
-        Program m_Blur;
-        Program m_Upsample;
+        FullscreenProgram m_Occlusion;
+        FullscreenProgram m_Blur;
+        FullscreenProgram m_Upsample;
         Scope<Framebuffer> m_Raw;
         Scope<Framebuffer> m_Blurred;
         Scope<Framebuffer> m_Smoothed;

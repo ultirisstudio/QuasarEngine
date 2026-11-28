@@ -1,7 +1,7 @@
 #include <quasar/renderer/lighting/EnvironmentMap.h>
 
-#include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
+#include <quasar/renderer/EngineShaders.h>
 #include <quasar/renderer/Image.h>
 #include <quasar/renderer/api/Shader.h>
 
@@ -23,14 +23,7 @@ namespace Quasar
 
     Scope<TextureCube> CreateEnvironmentMap(GraphicsContext& context, Texture2D& panorama, std::uint32_t size)
     {
-        const std::optional<ShaderSpecification> specification =
-            ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / "EquirectangularToCube.glsl");
-        if (!specification)
-        {
-            QUASAR_ENGINE_ERROR("Cannot make an environment map: the shader of the engine resources cannot be read");
-            return nullptr;
-        }
-        const Scope<Shader> shader = context.CreateShader(*specification);
+        const Scope<Shader> shader = LoadEngineShader(context, "EquirectangularToCube");
         Scope<TextureCube> cube = context.CreateTextureCube({.Size = size, .Format = TextureFormat::Rgba16F, .Mipmaps = true});
         if (shader == nullptr || cube == nullptr)
         {

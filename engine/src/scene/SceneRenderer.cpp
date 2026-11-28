@@ -1,9 +1,9 @@
 #include <quasar/scene/SceneRenderer.h>
 
-#include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
 #include <quasar/renderer/BoundingBox.h>
 #include <quasar/renderer/Color.h>
+#include <quasar/renderer/EngineShaders.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/Frustum.h>
 #include <quasar/renderer/api/GraphicsContext.h>
@@ -48,17 +48,9 @@ namespace Quasar
     Scope<SceneRenderer> SceneRenderer::Create(Renderer& renderer, const SceneRendererSettings& settings)
     {
         GraphicsContext& context = renderer.GetContext();
-        const std::optional<ShaderSpecification> shadow = ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / "ShadowDepth.glsl");
-        const std::optional<ShaderSpecification> sky = ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / "Skybox.glsl");
-        if (!shadow || !sky)
-        {
-            QUASAR_ENGINE_ERROR("Cannot create a scene renderer: the shaders of its shadows or of its sky cannot be read");
-            return nullptr;
-        }
-
         Resources resources;
         resources.PostProcessing = PostProcessStack::Create(context);
-        resources.ShadowShader = context.CreateShader(*shadow);
+        resources.ShadowShader = LoadEngineShader(context, "ShadowDepth");
         if (resources.ShadowShader != nullptr)
         {
             resources.ShadowPipeline = context.CreatePipeline({.Shader = resources.ShadowShader.get(), .Culling = CullMode::None});
@@ -68,7 +60,7 @@ namespace Quasar
                     context.CreatePipeline({.Shader = resources.ShadowShader.get(), .Culling = culling});
             }
         }
-        resources.SkyShader = context.CreateShader(*sky);
+        resources.SkyShader = LoadEngineShader(context, "Skybox");
         if (resources.SkyShader != nullptr)
         {
             resources.SkyPipeline = context.CreatePipeline(

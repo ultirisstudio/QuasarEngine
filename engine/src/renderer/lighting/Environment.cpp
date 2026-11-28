@@ -1,7 +1,7 @@
 #include <quasar/renderer/lighting/Environment.h>
 
-#include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
+#include <quasar/renderer/EngineShaders.h>
 #include <quasar/renderer/api/Shader.h>
 #include <quasar/renderer/lighting/EnvironmentMap.h>
 
@@ -65,14 +65,7 @@ namespace Quasar
             QUASAR_ENGINE_ERROR("Cannot make an environment of a sky without mipmaps");
             return nullptr;
         }
-        const std::optional<ShaderSpecification> specification =
-            ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / "EnvironmentReflections.glsl");
-        if (!specification)
-        {
-            QUASAR_ENGINE_ERROR("Cannot make an environment: the shader of the engine resources cannot be read");
-            return nullptr;
-        }
-        const Scope<Shader> shader = context.CreateShader(*specification);
+        const Scope<Shader> shader = LoadEngineShader(context, "EnvironmentReflections");
         const std::uint32_t size = std::min(sky->GetSpecification().Size, ReflectionSize);
         Scope<TextureCube> reflections = context.CreateTextureCube({.Size = size, .Format = TextureFormat::Rgba16F, .Mipmaps = true});
         if (shader == nullptr || reflections == nullptr)
