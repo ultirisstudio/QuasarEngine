@@ -18,7 +18,6 @@
 #include <quasar/renderer/api/Texture.h>
 #include <quasar/renderer/effects/Bloom.h>
 #include <quasar/renderer/lighting/Environment.h>
-#include <quasar/renderer/lighting/EnvironmentMap.h>
 #include <quasar/renderer/material/Material.h>
 #include <quasar/renderer/material/PipelineLibrary.h>
 #include <quasar/renderer/mesh/Mesh.h>
@@ -986,19 +985,9 @@ TEST_CASE("The sky is drawn behind the meshes instead of the background, by its 
     const TestHelpers::ScopedLog log;
     Fixture fixture;
     Quasar::GraphicsContext& context = fixture.GetContext();
-    std::vector<float> pixels;
-    for (int row = 0; row < 4; ++row)
-    {
-        for (int column = 0; column < 8; ++column)
-        {
-            pixels.insert(pixels.end(),
-                          column < 4 ? std::initializer_list<float>{1.0f, 0.0f, 0.0f, 1.0f} : std::initializer_list<float>{0.0f, 0.0f, 1.0f, 1.0f});
-        }
-    }
-    const Quasar::Scope<Quasar::Texture2D> panorama =
-        context.CreateTexture2D({.Width = 8, .Height = 4, .Format = Quasar::TextureFormat::Rgba16F, .Mipmaps = false}, std::as_bytes(std::span(pixels)));
-    REQUIRE(panorama != nullptr);
-    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Create(context, Quasar::CreateEnvironmentMap(context, *panorama, 16));
+    const Quasar::Scope<Quasar::Texture2D> panorama = TestHelpers::CreatePanorama(
+        context, {8, 4}, [](glm::uvec2 pixel) { return pixel.x < 4 ? glm::vec4(1.0f, 0.0f, 0.0f, 1.0f) : glm::vec4(0.0f, 0.0f, 1.0f, 1.0f); });
+    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::FromPanorama(context, *panorama, 16);
     REQUIRE(environment != nullptr);
     Entity sky = fixture.GetScene().CreateEntity("Sky");
     sky.Add<Quasar::SkyboxComponent>(Quasar::SkyboxComponent{.Map = environment.get()});

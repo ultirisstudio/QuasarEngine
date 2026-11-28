@@ -1,13 +1,26 @@
 #pragma once
 
+#include <quasar/core/Base.h>
 #include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/lighting/Environment.h>
+
+#include <doctest/doctest.h>
 
 #include <glad/gl.h>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
+#include <span>
+#include <vector>
 
 namespace TestHelpers
 {
@@ -31,6 +44,35 @@ namespace TestHelpers
         const Color color = ReadWindowPixel(x, static_cast<int>(framebuffer.GetSpecification().Height) - 1 - y);
         framebuffer.Unbind();
         return color;
+    }
+
+    inline Quasar::Scope<Quasar::Texture2D> CreatePanorama(Quasar::GraphicsContext& context, glm::uvec2 size,
+                                                           const std::function<glm::vec4(glm::uvec2)>& pixelAt)
+    {
+        std::vector<glm::vec4> pixels;
+        pixels.reserve(std::size_t{size.x} * size.y);
+        for (std::uint32_t y = 0; y < size.y; ++y)
+        {
+            for (std::uint32_t x = 0; x < size.x; ++x)
+            {
+                pixels.push_back(pixelAt({x, y}));
+            }
+        }
+        Quasar::Scope<Quasar::Texture2D> panorama = context.CreateTexture2D(
+            {.Width = size.x, .Height = size.y, .Format = Quasar::TextureFormat::Rgba16F, .Mipmaps = false}, std::as_bytes(std::span(pixels)));
+        REQUIRE(panorama != nullptr);
+        return panorama;
+    }
+
+    inline Quasar::Scope<Quasar::Environment> CreateHorizonEnvironment(Quasar::GraphicsContext& context, glm::vec3 above, glm::vec3 below,
+                                                                       std::uint32_t skySize = 32)
+    {
+        constexpr glm::uvec2 size(64, 32);
+        const Quasar::Scope<Quasar::Texture2D> panorama =
+            CreatePanorama(context, size, [&](glm::uvec2 pixel) { return glm::vec4(pixel.y < size.y / 2 ? above : below, 1.0f); });
+        Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::FromPanorama(context, *panorama, skySize);
+        REQUIRE(environment != nullptr);
+        return environment;
     }
 
     inline std::uint8_t ReadRed8(GLuint texture, int x, int y)

@@ -1,6 +1,7 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/MathHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 #include "helpers/TemporaryFiles.h"
 
 #include <quasar/core/Base.h>
@@ -9,7 +10,7 @@
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/api/Shader.h>
 #include <quasar/renderer/api/Texture.h>
-#include <quasar/renderer/lighting/EnvironmentMap.h>
+#include <quasar/renderer/lighting/Environment.h>
 
 #include <doctest/doctest.h>
 
@@ -65,28 +66,19 @@ void main()
 
         Quasar::GraphicsContext& GetContext() const { return *m_Window->GetGraphicsContext(); }
 
-        // A panorama whose red is u and whose green is v, at the center of each pixel
         Quasar::Scope<Quasar::Texture2D> CreateCoordinatesPanorama() const
         {
-            std::vector<float> pixels;
-            for (std::uint32_t y = 0; y < PanoramaHeight; ++y)
-            {
-                for (std::uint32_t x = 0; x < PanoramaWidth; ++x)
-                {
-                    pixels.insert(pixels.end(), {(static_cast<float>(x) + 0.5f) / static_cast<float>(PanoramaWidth),
-                                                 (static_cast<float>(y) + 0.5f) / static_cast<float>(PanoramaHeight), 0.0f, 1.0f});
-                }
-            }
-            Quasar::Scope<Quasar::Texture2D> panorama =
-                GetContext().CreateTexture2D({.Width = PanoramaWidth, .Height = PanoramaHeight, .Format = Quasar::TextureFormat::Rgba16F, .Mipmaps = false},
-                                             std::as_bytes(std::span(pixels)));
-            REQUIRE(panorama != nullptr);
-            return panorama;
+            return TestHelpers::CreatePanorama(GetContext(), {PanoramaWidth, PanoramaHeight},
+                                               [](glm::uvec2 pixel)
+                                               {
+                                                   return glm::vec4((static_cast<float>(pixel.x) + 0.5f) / static_cast<float>(PanoramaWidth),
+                                                                    (static_cast<float>(pixel.y) + 0.5f) / static_cast<float>(PanoramaHeight), 0.0f, 1.0f);
+                                               });
         }
 
-        glm::vec4 Sample(Quasar::TextureCube& environment, glm::vec3 direction) const
+        glm::vec4 Sample(Quasar::TextureCube& sky, glm::vec3 direction) const
         {
-            environment.Bind(3);
+            sky.Bind(3);
             m_Result->BindImage(1, 0);
             m_Sampler->SetVec3("u_Direction", direction);
             GetContext().DispatchCompute(*m_Sampler, {1, 1, 1});
@@ -112,34 +104,35 @@ void main()
     }
 }
 
-TEST_CASE("An environment map shows the center of the panorama toward -Z, +X on its right, and its top straight up")
+TEST_CASE("The sky of a panorama shows the center of the panorama toward -Z, +X on its right, and its top straight up")
 {
     const TestHelpers::ScopedLog log;
     const Fixture fixture;
     const Quasar::Scope<Quasar::Texture2D> panorama = fixture.CreateCoordinatesPanorama();
 
-    const Quasar::Scope<Quasar::TextureCube> environment = Quasar::CreateEnvironmentMap(fixture.GetContext(), *panorama, 32);
+    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::FromPanorama(fixture.GetContext(), *panorama, 32);
 
     REQUIRE(environment != nullptr);
-    CHECK(environment->GetSpecification().Size == 32);
-    CHECK(environment->GetSpecification().Format == Quasar::TextureFormat::Rgba16F);
-    CHECK(environment->GetLevelCount() == 6);
-    CHECK(IsAt(fixture.Sample(*environment, {0.0f, 0.0f, -1.0f}), {0.5f, 0.5f}));
-    CHECK(IsAt(fixture.Sample(*environment, {1.0f, 0.0f, 0.0f}), {0.75f, 0.5f}));
-    CHECK(IsAt(fixture.Sample(*environment, {-1.0f, 0.0f, 0.0f}), {0.25f, 0.5f}));
-    CHECK(fixture.Sample(*environment, {0.0f, 1.0f, 0.0f}).y < 0.03f);
-    CHECK(fixture.Sample(*environment, {0.0f, -1.0f, 0.0f}).y > 0.97f);
+    Quasar::TextureCube& sky = environment->GetSky();
+    CHECK(sky.GetSpecification().Size == 32);
+    CHECK(sky.GetSpecification().Format == Quasar::TextureFormat::Rgba16F);
+    CHECK(sky.GetLevelCount() == 6);
+    CHECK(IsAt(fixture.Sample(sky, {0.0f, 0.0f, -1.0f}), {0.5f, 0.5f}));
+    CHECK(IsAt(fixture.Sample(sky, {1.0f, 0.0f, 0.0f}), {0.75f, 0.5f}));
+    CHECK(IsAt(fixture.Sample(sky, {-1.0f, 0.0f, 0.0f}), {0.25f, 0.5f}));
+    CHECK(fixture.Sample(sky, {0.0f, 1.0f, 0.0f}).y < 0.03f);
+    CHECK(fixture.Sample(sky, {0.0f, -1.0f, 0.0f}).y > 0.97f);
     const glm::vec3 diagonal = glm::normalize(glm::vec3(1.0f, 1.0f, -1.0f));
     const float up = std::acos(diagonal.y) / std::numbers::pi_v<float>;
-    CHECK(IsAt(fixture.Sample(*environment, diagonal), {0.625f, up}));
+    CHECK(IsAt(fixture.Sample(sky, diagonal), {0.625f, up}));
     const glm::vec3 behind = glm::normalize(glm::vec3(0.3f, -0.2f, 1.0f));
     const glm::vec2 expected(0.5f + (std::atan2(behind.x, -behind.z) / (2.0f * std::numbers::pi_v<float>)), std::acos(behind.y) / std::numbers::pi_v<float>);
-    CHECK(IsAt(fixture.Sample(*environment, behind), expected));
+    CHECK(IsAt(fixture.Sample(sky, behind), expected));
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
-TEST_CASE("An environment map is loaded from an HDR file, and is refused without a file or with faces of size 0")
+TEST_CASE("An environment is loaded from an HDR file, and is refused without a file or with faces of size 0")
 {
     const Fixture fixture;
     {
@@ -151,24 +144,25 @@ TEST_CASE("An environment map is loaded from an HDR file, and is refused without
         }
         const TestHelpers::TemporaryFile file("Sky.hdr", hdr);
 
-        const Quasar::Scope<Quasar::TextureCube> environment = Quasar::LoadEnvironmentMap(fixture.GetContext(), file.GetPath(), 8);
+        const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), 8);
 
         REQUIRE(environment != nullptr);
-        CHECK(environment->GetSpecification().Size == 8);
-        const glm::vec4 texel = fixture.Sample(*environment, {0.0f, 0.0f, -1.0f});
+        Quasar::TextureCube& sky = environment->GetSky();
+        CHECK(sky.GetSpecification().Size == 8);
+        const glm::vec4 texel = fixture.Sample(sky, {0.0f, 0.0f, -1.0f});
         CHECK(TestHelpers::IsNear(texel.x, 2.0f, 1e-3f));
         CHECK(TestHelpers::IsNear(texel.z, 2.0f, 1e-3f));
         CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
     }
     {
         const TestHelpers::ScopedLog log;
-        CHECK(Quasar::LoadEnvironmentMap(fixture.GetContext(), std::filesystem::temp_directory_path() / "Missing.hdr") == nullptr);
+        CHECK(Quasar::Environment::Load(fixture.GetContext(), std::filesystem::temp_directory_path() / "Missing.hdr") == nullptr);
         CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
     }
     {
         const TestHelpers::ScopedLog log;
         const Quasar::Scope<Quasar::Texture2D> panorama = fixture.CreateCoordinatesPanorama();
-        CHECK(Quasar::CreateEnvironmentMap(fixture.GetContext(), *panorama, 0) == nullptr);
+        CHECK(Quasar::Environment::FromPanorama(fixture.GetContext(), *panorama, 0) == nullptr);
         CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
     }
 }

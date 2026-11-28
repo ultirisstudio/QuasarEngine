@@ -90,7 +90,7 @@ namespace Quasar
                 return nullptr;
             }
             settings.Format = format;
-            return context.LoadTexture2D(file, settings);
+            return Texture2D::Load(context, file, settings);
         }
 
         std::optional<Image> ReadGrayMap(const std::filesystem::path& file)

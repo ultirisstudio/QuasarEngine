@@ -33,13 +33,29 @@ namespace Quasar
 
         /// @brief Computes the light of a sky.
         /// @param context The context that creates the textures.
-        /// @param sky The sky, with mipmaps, such as CreateEnvironmentMap() makes it.
+        /// @param sky The sky, with mipmaps, such as FromPanorama() makes it.
         /// @return The environment, or nullptr if the sky is null or has no mipmaps, or if the shader or the textures
         /// cannot be created. The reason is logged as an engine error.
         [[nodiscard]] static Scope<Environment> Create(GraphicsContext& context, Scope<TextureCube> sky);
 
-        /// @brief Reads a panorama from an image file, usually a Radiance `.hdr` file, and computes its light. See
-        /// LoadEnvironmentMap().
+        /// @brief Makes the sky of a panorama in equirectangular projection, such as the HDR image of a sky, and
+        /// computes its light with Create().
+        ///
+        /// The width of the panorama makes a full turn around +Y, and its height goes from straight up at its top to
+        /// straight down at its bottom. Its center is in the direction -Z, with +X on its right, so that a camera looking
+        /// along -Z sees it upright and not mirrored. A compute shader of the engine resources writes the faces of the
+        /// sky, of format TextureFormat::Rgba16F, then its mipmaps are computed.
+        /// @param context The context that creates the textures.
+        /// @param panorama The panorama, read with its filter at its full size, for example of format
+        /// TextureFormat::Rgba16F and with the wrapping TextureWrap::Repeat so that its left and right edges meet.
+        /// @param size The size of the faces of the sky, in pixels. A quarter of the width of the panorama keeps about
+        /// all its detail.
+        /// @return The environment, or nullptr if the sky or its light cannot be made. The reason is logged as an engine
+        /// error.
+        [[nodiscard]] static Scope<Environment> FromPanorama(GraphicsContext& context, Texture2D& panorama, std::uint32_t size);
+
+        /// @brief Reads a panorama from an image file, usually a Radiance `.hdr` file, and makes its environment with
+        /// FromPanorama(). See HdrImage::FromFile().
         /// @param context The context that creates the textures.
         /// @param file The file.
         /// @param size The size of the faces of the sky, in pixels.

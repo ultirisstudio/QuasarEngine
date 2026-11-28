@@ -1,6 +1,7 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/MathHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
@@ -8,7 +9,6 @@
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/api/Texture.h>
 #include <quasar/renderer/lighting/Environment.h>
-#include <quasar/renderer/lighting/EnvironmentMap.h>
 
 #include <doctest/doctest.h>
 
@@ -26,29 +26,9 @@ using TestHelpers::IsNear;
 
 namespace
 {
-    constexpr std::uint32_t PanoramaWidth = 64;
-    constexpr std::uint32_t PanoramaHeight = 32;
     constexpr std::uint32_t SkySize = 32;
     constexpr std::size_t TopFace = 2;
     constexpr std::size_t BottomFace = 3;
-
-    Quasar::Scope<Quasar::TextureCube> CreateSky(Quasar::GraphicsContext& context, glm::vec3 top, glm::vec3 bottom)
-    {
-        std::vector<glm::vec4> pixels;
-        for (std::uint32_t y = 0; y < PanoramaHeight; ++y)
-        {
-            for (std::uint32_t x = 0; x < PanoramaWidth; ++x)
-            {
-                pixels.emplace_back(y < PanoramaHeight / 2 ? top : bottom, 1.0f);
-            }
-        }
-        const Quasar::Scope<Quasar::Texture2D> panorama = context.CreateTexture2D(
-            {.Width = PanoramaWidth, .Height = PanoramaHeight, .Format = Quasar::TextureFormat::Rgba16F, .Mipmaps = false}, std::as_bytes(std::span(pixels)));
-        REQUIRE(panorama != nullptr);
-        Quasar::Scope<Quasar::TextureCube> sky = Quasar::CreateEnvironmentMap(context, *panorama, SkySize);
-        REQUIRE(sky != nullptr);
-        return sky;
-    }
 
     glm::vec3 GetFaceAverage(const std::vector<glm::vec4>& pixels, std::size_t face)
     {
@@ -70,7 +50,7 @@ TEST_CASE("The light of a sky of one color is that color at every roughness and 
     Quasar::GraphicsContext& context = *window->GetGraphicsContext();
     const glm::vec3 color(2.0f, 1.0f, 0.5f);
 
-    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Create(context, CreateSky(context, color, color));
+    const Quasar::Scope<Quasar::Environment> environment = TestHelpers::CreateHorizonEnvironment(context, color, color, SkySize);
     REQUIRE(environment != nullptr);
 
     const Quasar::TextureCube& reflections = environment->GetReflections();
@@ -95,7 +75,7 @@ TEST_CASE("The reflections of a sky lit from above blur the horizon as the rough
     REQUIRE(window != nullptr);
     Quasar::GraphicsContext& context = *window->GetGraphicsContext();
 
-    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Create(context, CreateSky(context, glm::vec3(1.0f), glm::vec3(0.0f)));
+    const Quasar::Scope<Quasar::Environment> environment = TestHelpers::CreateHorizonEnvironment(context, glm::vec3(1.0f), glm::vec3(0.0f), SkySize);
     REQUIRE(environment != nullptr);
 
     const std::vector<glm::vec4> sharp = environment->GetReflections().Read(0);
@@ -117,7 +97,7 @@ TEST_CASE("The reflection level goes faster through the smooth roughnesses and s
     const Quasar::Scope<Quasar::Window> window = TestHelpers::CreateWindowWithContext();
     REQUIRE(window != nullptr);
     Quasar::GraphicsContext& context = *window->GetGraphicsContext();
-    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Create(context, CreateSky(context, glm::vec3(1.0f), glm::vec3(1.0f)));
+    const Quasar::Scope<Quasar::Environment> environment = TestHelpers::CreateHorizonEnvironment(context, glm::vec3(1.0f), glm::vec3(1.0f), SkySize);
     REQUIRE(environment != nullptr);
 
     CHECK(IsNear(environment->GetReflectionLevel(0.0f), 0.0f));

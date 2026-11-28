@@ -5,17 +5,22 @@
 /// \author Kurogenshi
 /// \date 2026-11-18
 
+#include <quasar/core/Base.h>
+
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <imgui.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <span>
 #include <vector>
 
 namespace Quasar
 {
+    class GraphicsContext;
+
     /// @brief Format of the pixels of a texture.
     enum class TextureFormat : std::uint8_t
     {
@@ -90,6 +95,17 @@ namespace Quasar
         /// @brief Returns true if a texture can be created from the specification, whatever the graphics API. Its size
         /// must not be 0. The reason a specification is refused is logged as an engine error.
         static bool IsValid(const TextureSpecification& specification);
+
+        /// @brief Reads the image of a PNG, JPEG, BMP or TGA file, then creates a texture with it. See Image::FromFile()
+        /// and GraphicsContext::CreateTexture2D().
+        /// @param context The context that creates the texture.
+        /// @param file The file.
+        /// @param settings The settings of the texture, whose size is replaced by the size of the image. Its format must
+        /// be TextureFormat::Srgba8, the default, for an image of colors, or TextureFormat::Rgba8 for an image of
+        /// data. See TextureSpecification::Format.
+        /// @return The texture, or nullptr if the file cannot be decoded or if the texture cannot be created. The reason
+        /// is logged as an engine error.
+        [[nodiscard]] static Scope<Texture2D> Load(GraphicsContext& context, const std::filesystem::path& file, TextureSpecification settings = {});
 
         /// @brief Replaces all the pixels, and updates the mipmaps.
         /// @param pixels Width * Height pixels of GetTexturePixelSize() bytes, from the top row. Data of another size is

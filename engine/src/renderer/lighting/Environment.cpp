@@ -2,8 +2,8 @@
 
 #include <quasar/log/Log.h>
 #include <quasar/renderer/EngineShaders.h>
+#include <quasar/renderer/Image.h>
 #include <quasar/renderer/api/Shader.h>
-#include <quasar/renderer/lighting/EnvironmentMap.h>
 
 #include <glm/common.hpp>
 #include <glm/vec3.hpp>
@@ -11,7 +11,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -21,9 +23,31 @@ namespace Quasar
     {
         constexpr std::uint32_t GroupSize = 8;
         constexpr std::uint32_t SkySlot = 0;
-        constexpr std::uint32_t ReflectionsImageUnit = 0;
+        constexpr std::uint32_t PanoramaSlot = 0;
+        constexpr std::uint32_t CubeImageUnit = 0;
         constexpr std::uint32_t FaceCount = 6;
         constexpr std::uint32_t DiffuseSize = 32;
+
+        std::uint32_t GetGroupCount(std::uint32_t size)
+        {
+            return (size + GroupSize - 1) / GroupSize;
+        }
+
+        Scope<TextureCube> CreateSky(GraphicsContext& context, Texture2D& panorama, std::uint32_t size)
+        {
+            const Scope<Shader> shader = LoadEngineShader(context, "EquirectangularToCube");
+            Scope<TextureCube> sky = context.CreateTextureCube({.Size = size, .Format = TextureFormat::Rgba16F, .Mipmaps = true});
+            if (shader == nullptr || sky == nullptr)
+            {
+                QUASAR_ENGINE_ERROR("Cannot make the sky of an environment of faces of {}x{} pixels", size, size);
+                return nullptr;
+            }
+            panorama.Bind(PanoramaSlot);
+            sky->BindImage(CubeImageUnit, 0);
+            context.DispatchCompute(*shader, glm::uvec3(GetGroupCount(size), GetGroupCount(size), FaceCount));
+            sky->GenerateMipmaps();
+            return sky;
+        }
 
         SphericalHarmonics ComputeDiffuse(const TextureCube& sky)
         {
@@ -46,8 +70,8 @@ namespace Quasar
                 const float step = std::min(static_cast<float>(level) / static_cast<float>(roughLevel), 1.0f);
                 const float perceptualRoughness = 1.0f - std::sqrt(1.0f - step);
                 shader.SetFloat("u_Roughness", perceptualRoughness * perceptualRoughness);
-                reflections.BindImage(ReflectionsImageUnit, level);
-                const std::uint32_t groups = (std::max(size >> level, 1U) + GroupSize - 1) / GroupSize;
+                reflections.BindImage(CubeImageUnit, level);
+                const std::uint32_t groups = GetGroupCount(std::max(size >> level, 1U));
                 context.DispatchCompute(shader, glm::uvec3(groups, groups, FaceCount));
             }
         }
@@ -80,10 +104,36 @@ namespace Quasar
         return Scope<Environment>(new Environment(std::move(sky), std::move(reflections), diffuse, roughLevel));
     }
 
+    Scope<Environment> Environment::FromPanorama(GraphicsContext& context, Texture2D& panorama, std::uint32_t size)
+    {
+        Scope<TextureCube> sky = CreateSky(context, panorama, size);
+        if (sky == nullptr)
+        {
+            return nullptr;
+        }
+        return Create(context, std::move(sky));
+    }
+
     Scope<Environment> Environment::Load(GraphicsContext& context, const std::filesystem::path& file, std::uint32_t size)
     {
-        Scope<TextureCube> sky = LoadEnvironmentMap(context, file, size);
-        return sky != nullptr ? Create(context, std::move(sky)) : nullptr;
+        const std::optional<HdrImage> image = HdrImage::FromFile(file);
+        if (!image)
+        {
+            return nullptr;
+        }
+        const Scope<Texture2D> panorama = context.CreateTexture2D({.Width = image->Width,
+                                                                   .Height = image->Height,
+                                                                   .Format = TextureFormat::Rgba16F,
+                                                                   .Filter = TextureFilter::Linear,
+                                                                   .Wrap = TextureWrap::Repeat,
+                                                                   .Mipmaps = false},
+                                                                  std::as_bytes(std::span(image->Pixels)));
+        if (panorama == nullptr)
+        {
+            QUASAR_ENGINE_ERROR("Cannot make the environment of '{}': its panorama cannot be sent to the graphics card", file.generic_string());
+            return nullptr;
+        }
+        return FromPanorama(context, *panorama, size);
     }
 
     float Environment::GetReflectionLevel(float perceptualRoughness) const

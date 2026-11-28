@@ -1,6 +1,8 @@
 #include <quasar/renderer/api/Texture.h>
 
 #include <quasar/log/Log.h>
+#include <quasar/renderer/Image.h>
+#include <quasar/renderer/api/GraphicsContext.h>
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
@@ -8,6 +10,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace Quasar
@@ -25,6 +28,23 @@ namespace Quasar
                 return 16;
         }
         return 4;
+    }
+
+    Scope<Texture2D> Texture2D::Load(GraphicsContext& context, const std::filesystem::path& file, TextureSpecification settings)
+    {
+        if (settings.Format != TextureFormat::Rgba8 && settings.Format != TextureFormat::Srgba8)
+        {
+            QUASAR_ENGINE_ERROR("Cannot load the texture '{}': an image fills only a texture of format Rgba8 or Srgba8", file.generic_string());
+            return nullptr;
+        }
+        const std::optional<Image> image = Image::FromFile(file);
+        if (!image)
+        {
+            return nullptr;
+        }
+        settings.Width = image->Width;
+        settings.Height = image->Height;
+        return context.CreateTexture2D(settings, image->Pixels);
     }
 
     Texture2D::Texture2D(const TextureSpecification& specification) : m_Specification(specification) {}

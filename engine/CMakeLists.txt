@@ -77,7 +77,6 @@ target_sources(QuasarEngine
         src/renderer/Frustum.cpp
         src/renderer/Image.cpp
         src/renderer/lighting/Environment.cpp
-        src/renderer/lighting/EnvironmentMap.cpp
         src/renderer/lighting/LightsBuffer.cpp
         src/renderer/lighting/LightsBuffer.h
         src/renderer/lighting/Shadows.cpp
@@ -159,7 +158,6 @@ target_sources(QuasarEngine
             include/quasar/renderer/Frustum.h
             include/quasar/renderer/Image.h
             include/quasar/renderer/lighting/Environment.h
-            include/quasar/renderer/lighting/EnvironmentMap.h
             include/quasar/renderer/lighting/Lights.h
             include/quasar/renderer/lighting/Shadows.h
             include/quasar/renderer/lighting/SphericalHarmonics.h

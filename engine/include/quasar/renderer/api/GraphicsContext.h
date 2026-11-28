@@ -114,15 +114,6 @@ namespace Quasar
         /// API allows. The reason is logged as an engine error.
         [[nodiscard]] virtual Scope<TextureCube> CreateTextureCube(const TextureCubeSpecification& specification) = 0;
 
-        /// @brief Creates a 2D texture from the image of a PNG, JPEG, BMP or TGA file. See Image::FromFile().
-        /// @param file The file.
-        /// @param settings The settings of the texture, whose size is replaced by the size of the image. Its format must
-        /// be TextureFormat::Srgba8, the default, for an image of colors, or TextureFormat::Rgba8 for an image of
-        /// data. See TextureSpecification::Format.
-        /// @return The texture, or nullptr if the file cannot be decoded or if the texture cannot be created. The reason
-        /// is logged as an engine error.
-        [[nodiscard]] Scope<Texture2D> LoadTexture2D(const std::filesystem::path& file, TextureSpecification settings = {});
-
         /// @brief Returns a texture of 1 x 1 pixel, made at the first call and owned by the context, for example to read
         /// when a texture is not set. It must not be changed.
         /// @return The texture, or nullptr if the graphics API cannot create it. The reason is logged as an engine

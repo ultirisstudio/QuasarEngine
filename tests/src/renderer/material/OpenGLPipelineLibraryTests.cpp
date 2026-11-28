@@ -16,7 +16,6 @@
 #include <quasar/renderer/api/Shader.h>
 #include <quasar/renderer/api/Texture.h>
 #include <quasar/renderer/lighting/Environment.h>
-#include <quasar/renderer/lighting/EnvironmentMap.h>
 #include <quasar/renderer/material/Material.h>
 #include <quasar/renderer/material/PbrTextures.h>
 #include <quasar/renderer/material/PipelineLibrary.h>
@@ -131,23 +130,6 @@ namespace
         material->SetFloat("Roughness", roughness);
         material->SetFloat("Metallic", metallic);
         return material;
-    }
-
-    Quasar::Scope<Quasar::Environment> CreateEnvironment(Quasar::GraphicsContext& context, float top, float bottom)
-    {
-        constexpr std::uint32_t width = 16;
-        constexpr std::uint32_t height = 8;
-        std::vector<glm::vec4> pixels;
-        for (std::uint32_t y = 0; y < height; ++y)
-        {
-            pixels.insert(pixels.end(), width, glm::vec4(glm::vec3(y < height / 2 ? top : bottom), 1.0f));
-        }
-        const Quasar::Scope<Quasar::Texture2D> panorama = context.CreateTexture2D(
-            {.Width = width, .Height = height, .Format = Quasar::TextureFormat::Rgba16F, .Mipmaps = false}, std::as_bytes(std::span(pixels)));
-        REQUIRE(panorama != nullptr);
-        Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Create(context, Quasar::CreateEnvironmentMap(context, *panorama, 32));
-        REQUIRE(environment != nullptr);
-        return environment;
     }
 
     Quasar::Scope<Quasar::Texture2D> CreatePixel(Quasar::GraphicsContext& context, std::array<std::uint8_t, 4> pixel)
@@ -579,7 +561,7 @@ TEST_CASE("In a sky of one color, every PBR surface shows that color, whatever i
     const TestHelpers::ScopedLog log;
     const Fixture fixture;
     REQUIRE(fixture.GetLibrary().AddDefaults());
-    const Quasar::Scope<Quasar::Environment> environment = CreateEnvironment(fixture.GetContext(), 0.5f, 0.5f);
+    const Quasar::Scope<Quasar::Environment> environment = TestHelpers::CreateHorizonEnvironment(fixture.GetContext(), glm::vec3(0.5f), glm::vec3(0.5f));
     const Quasar::SceneLights sky{.Directional = std::nullopt, .Environment = {.Map = environment.get()}};
 
     for (const float metallic : {0.0f, 1.0f})
@@ -602,7 +584,7 @@ TEST_CASE("The light of a PBR surface comes from the sky around its normal, and 
 {
     const Fixture fixture;
     REQUIRE(fixture.GetLibrary().AddDefaults());
-    const Quasar::Scope<Quasar::Environment> environment = CreateEnvironment(fixture.GetContext(), 0.8f, 0.0f);
+    const Quasar::Scope<Quasar::Environment> environment = TestHelpers::CreateHorizonEnvironment(fixture.GetContext(), glm::vec3(0.8f), glm::vec3(0.0f));
     const Quasar::SceneLights level{.Directional = std::nullopt, .Environment = {.Map = environment.get()}};
     const glm::mat4 upTowardCamera = glm::rotate(glm::mat4(1.0f), glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
     const Quasar::SceneLights turned{.Directional = std::nullopt, .Environment = {.Map = environment.get(), .WorldToEnvironment = upTowardCamera}};
