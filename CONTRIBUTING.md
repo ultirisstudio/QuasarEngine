@@ -73,7 +73,7 @@ The engine is split in folders, with the same names in `engine/include/quasar/` 
 |---|---|
 | `core` | The application, its layers and its window, the entry point, and the base macros and types |
 | `events` | The events and their dispatcher |
-| `imgui` | The ImGui layer and its theme |
+| `imgui` | The ImGui layer, its theme, and the widgets that show the performance and change the graphics settings |
 | `input` | The keyboard, the mouse and the gamepads, with their codes and the `Input` functions |
 | `io` | Files, paths and the folders of the application |
 | `localization` | The translated texts and their layout |

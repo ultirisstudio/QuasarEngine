@@ -1,10 +1,7 @@
-#include "GraphicsPanel.h"
+#include <quasar/imgui/GraphicsSettings.h>
 
-#include <quasar/core/Application.h>
-#include <quasar/core/Window.h>
 #include <quasar/renderer/effects/Bloom.h>
 #include <quasar/renderer/effects/PostProcessing.h>
-#include <quasar/scene/SceneRenderer.h>
 
 #include <imgui.h>
 
@@ -12,13 +9,12 @@
 #include <array>
 #include <bit>
 
-namespace Quasar::Sandbox
+namespace Quasar
 {
     namespace
     {
-        void DrawVideoOptions()
+        void DrawVideoOptions(Window& window)
         {
-            Window& window = Application::Get().GetWindow();
             ImGui::SeparatorText("Video");
             bool fullscreen = window.IsFullscreen();
             if (ImGui::Checkbox("Fullscreen", &fullscreen))
@@ -122,22 +118,15 @@ namespace Quasar::Sandbox
         }
     }
 
-    void DrawGraphicsPanel()
+    void DrawGraphicsSettings(Window& window, SceneRenderer* renderer)
     {
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        const ImGuiCond placement = ImGui::GetFrameCount() < 3 ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
-        ImGui::SetNextWindowPos({viewport->WorkPos.x + viewport->WorkSize.x - 10.0f, viewport->WorkPos.y + 10.0f}, placement, {1.0f, 0.0f});
-        if (ImGui::Begin("Graphics", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        DrawVideoOptions(window);
+        if (renderer != nullptr)
         {
-            DrawVideoOptions();
-            if (SceneRenderer* renderer = Application::Get().GetSceneRenderer(); renderer != nullptr)
-            {
-                SceneRendererSettings settings = renderer->GetSettings();
-                DrawQualityOptions(settings);
-                DrawEffectOptions(renderer->GetPostProcessing());
-                renderer->SetSettings(settings);
-            }
+            SceneRendererSettings settings = renderer->GetSettings();
+            DrawQualityOptions(settings);
+            DrawEffectOptions(renderer->GetPostProcessing());
+            renderer->SetSettings(settings);
         }
-        ImGui::End();
     }
 }

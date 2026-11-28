@@ -1,13 +1,12 @@
 #include "SandboxLayer.h"
 
-#include "GraphicsPanel.h"
-
 #include <quasar/core/Application.h>
 #include <quasar/events/Event.h>
 #include <quasar/events/EventDispatcher.h>
 #include <quasar/events/KeyEvent.h>
 #include <quasar/events/MouseEvent.h>
 #include <quasar/events/WindowEvent.h>
+#include <quasar/imgui/GraphicsSettings.h>
 #include <quasar/input/GamepadCodes.h>
 #include <quasar/input/Input.h>
 #include <quasar/input/KeyCodes.h>
@@ -162,9 +161,24 @@ namespace Quasar::Sandbox
 
     void SandboxLayer::OnImGuiRender()
     {
-        m_Performance.Draw(Application::Get().GetWindow().GetGraphicsContext(), Application::Get().GetSceneRenderer());
+        Window& window = Application::Get().GetWindow();
+        SceneRenderer* renderer = Application::Get().GetSceneRenderer();
+        ImGui::SetNextWindowPos({10.0f, 10.0f}, ImGuiCond_FirstUseEver);
+        if (ImGui::Begin("Performance", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            m_Performance.Draw(window, renderer);
+        }
+        ImGui::End();
         DrawScenePanel();
-        DrawGraphicsPanel();
+
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const ImGuiCond placement = ImGui::GetFrameCount() < 3 ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+        ImGui::SetNextWindowPos({viewport->WorkPos.x + viewport->WorkSize.x - 10.0f, viewport->WorkPos.y + 10.0f}, placement, {1.0f, 0.0f});
+        if (ImGui::Begin("Graphics", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            DrawGraphicsSettings(window, renderer);
+        }
+        ImGui::End();
     }
 
     void SandboxLayer::DrawScenePanel()

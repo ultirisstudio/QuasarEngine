@@ -1,9 +1,8 @@
 #pragma once
 
-#include "PerformancePanel.h"
-
 #include <quasar/core/Base.h>
 #include <quasar/core/Layer.h>
+#include <quasar/imgui/PerformanceMonitor.h>
 #include <quasar/renderer/api/Texture.h>
 #include <quasar/renderer/lighting/Environment.h>
 #include <quasar/renderer/material/Material.h>
@@ -72,7 +71,7 @@ namespace Quasar::Sandbox
         Entity m_Sky;
         Entity m_Ground;
         FlyCameraController m_CameraController;
-        PerformancePanel m_Performance;
+        PerformanceMonitor m_Performance;
         Scope<Environment> m_SkyMap;
         Scope<Mesh> m_Cube;
         Scope<Mesh> m_Sphere;

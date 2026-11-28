@@ -1,7 +1,5 @@
-#include "PerformancePanel.h"
+#include <quasar/imgui/PerformanceMonitor.h>
 
-#include <quasar/core/Application.h>
-#include <quasar/core/Window.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
@@ -18,7 +16,7 @@
 #include <string>
 #include <string_view>
 
-namespace Quasar::Sandbox
+namespace Quasar
 {
     namespace
     {
@@ -63,7 +61,7 @@ namespace Quasar::Sandbox
             return graphics > processor ? "the graphics card" : "the processor";
         }
 
-        void DrawSections(FrameProfiler& profiler, float frame)
+        void DrawSections(FrameProfiler& profiler, float frame, bool vsync)
         {
             bool enabled = profiler.IsEnabled();
             if (ImGui::Checkbox("Measure the sections", &enabled))
@@ -75,7 +73,6 @@ namespace Quasar::Sandbox
                 return;
             }
 
-            const bool vsync = Application::Get().GetWindow().IsVSync();
             ImGui::TextUnformatted(fmt::format("Limited by {}", FindLimit(profiler, frame, vsync)).c_str());
             if (!ImGui::BeginTable("Sections", 3, TableFlags | ImGuiTableFlags_BordersInnerV))
             {
@@ -146,7 +143,7 @@ namespace Quasar::Sandbox
         }
     }
 
-    void PerformancePanel::Record(Timestep timestep)
+    void PerformanceMonitor::Record(Timestep timestep)
     {
         if (!m_Started)
         {
@@ -158,30 +155,26 @@ namespace Quasar::Sandbox
         m_Count = std::min(m_Count + 1, HistorySize);
     }
 
-    void PerformancePanel::Draw(GraphicsContext* context, const SceneRenderer* renderer) const
+    void PerformanceMonitor::Draw(const Window& window, const SceneRenderer* renderer) const
     {
-        ImGui::SetNextWindowPos({10.0f, 10.0f}, ImGuiCond_FirstUseEver);
-        if (ImGui::Begin("Performance", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        const FrameTimes times = GetFrameTimes();
+        DrawFrameTimes(times);
+        GraphicsContext* context = window.GetGraphicsContext();
+        if (context != nullptr)
         {
-            const FrameTimes times = ComputeFrameTimes();
-            DrawFrameTimes(times);
-            if (context != nullptr)
-            {
-                DrawSections(context->GetProfiler(), times.Average);
-            }
-            if (renderer != nullptr)
-            {
-                DrawSceneStatistics(*renderer);
-            }
-            if (context != nullptr)
-            {
-                DrawFrameStatistics(context->GetFrameStatistics());
-            }
+            DrawSections(context->GetProfiler(), times.Average, window.IsVSync());
         }
-        ImGui::End();
+        if (renderer != nullptr)
+        {
+            DrawSceneStatistics(*renderer);
+        }
+        if (context != nullptr)
+        {
+            DrawFrameStatistics(context->GetFrameStatistics());
+        }
     }
 
-    PerformancePanel::FrameTimes PerformancePanel::ComputeFrameTimes() const
+    PerformanceMonitor::FrameTimes PerformanceMonitor::GetFrameTimes() const
     {
         if (m_Count == 0)
         {
@@ -192,7 +185,7 @@ namespace Quasar::Sandbox
         return {.Average = std::accumulate(history.begin(), history.end(), 0.0f) / static_cast<float>(m_Count), .Fastest = fastest, .Slowest = slowest};
     }
 
-    void PerformancePanel::DrawFrameTimes(const FrameTimes& times) const
+    void PerformanceMonitor::DrawFrameTimes(const FrameTimes& times) const
     {
         const float framesPerSecond = times.Average > 0.0f ? 1000.0f / times.Average : 0.0f;
         ImGui::TextUnformatted(fmt::format("{:.0f} frames per second, {:.2f} ms per frame", framesPerSecond, times.Average).c_str());

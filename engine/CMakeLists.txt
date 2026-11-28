@@ -11,7 +11,9 @@ target_sources(QuasarEngine
         src/imgui/ImGuiBackend.cpp
         src/imgui/ImGuiBackend.h
         src/imgui/ImGuiLayer.cpp
+        src/imgui/GraphicsSettings.cpp
         src/imgui/ImGuiTheme.cpp
+        src/imgui/PerformanceMonitor.cpp
         src/input/Gamepads.cpp
         src/input/Input.cpp
         src/input/SdlGamepadBackend.cpp
@@ -113,8 +115,10 @@ target_sources(QuasarEngine
             include/quasar/events/KeyEvent.h
             include/quasar/events/MouseEvent.h
             include/quasar/events/WindowEvent.h
+            include/quasar/imgui/GraphicsSettings.h
             include/quasar/imgui/ImGuiLayer.h
             include/quasar/imgui/ImGuiTheme.h
+            include/quasar/imgui/PerformanceMonitor.h
             include/quasar/input/GamepadBackend.h
             include/quasar/input/GamepadCodes.h
             include/quasar/input/GamepadState.h
