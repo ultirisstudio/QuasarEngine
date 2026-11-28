@@ -527,7 +527,8 @@ namespace Quasar::Editor
         int column = 0;
         for (const ContentBrowserEntry& entry : m_Entries)
         {
-            if (column > 0) {
+            if (column > 0)
+            {
                 ImGui::SameLine();
             }
             column = (column + 1) % columns;

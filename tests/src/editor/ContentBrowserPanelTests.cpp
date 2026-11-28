@@ -109,7 +109,7 @@ namespace
     void ClickParentFolder(const TestHelpers::HeadlessImGui& imgui)
     {
         const ImGuiWindow* entries = FindChildWindow("Entries");
-        const float size =   ImGui::GetFrameHeight();
+        const float size = ImGui::GetFrameHeight();
         ClickAt(imgui, ImVec2{entries->Pos.x + (size / 2.0f), entries->Pos.y - ImGui::GetStyle().ItemSpacing.y - (size / 2.0f)});
     }
 
