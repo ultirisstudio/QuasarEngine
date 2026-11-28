@@ -1,5 +1,6 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Application.h>
 #include <quasar/core/Base.h>
@@ -51,10 +52,7 @@ void main()
     {
         explicit Objects(Quasar::GraphicsContext& context)
         {
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Color", ColorShader);
-            REQUIRE(specification.has_value());
-            Shader = context.CreateShader(*specification);
-            REQUIRE(Shader != nullptr);
+            Shader = TestHelpers::CreateShader(context, ColorShader, "Color");
             Pipeline = context.CreatePipeline({.Shader = Shader.get()});
             Framebuffer = context.CreateFramebuffer({.Width = 4, .Height = 4});
             Texture = context.CreateTexture2D({.Width = 1, .Height = 1, .Mipmaps = false}, {});

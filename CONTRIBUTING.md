@@ -161,6 +161,12 @@ The helpers shared by the tests are in `tests/src/helpers/`, and are included wi
 | `TestLayers.h` | `ClosingLayer`, which closes the application after a number of frames |
 | `TemporaryFiles.h` | `TemporaryFolder`, `TemporaryFile` and `ScopedCurrentDirectory`, removed or put back at the end of the test |
 | `ScopedEnvironmentVariable.h` | Changes an environment variable during a test (Linux only) |
+| `MathHelpers.h` | `IsNear()` for floats and vectors, with a tolerance |
+| `RenderHelpers.h` | The colors read from a framebuffer or the window, `CreateShader()` from GLSL text, `CreatePanorama()` and `CreateHorizonEnvironment()` |
+| `ImageFiles.h` | Writes small image files, such as TGA, for the tests that load images |
+| `HeadlessImGui.h` | An ImGui context without a window, which draws frames, types, presses keys, clicks and keeps the text copied to the clipboard |
+| `EditorLocale.h` | `UseEditorLocale()`, which loads the texts of the editor in a known language |
+| `FakeFileDialog.h` | A file dialog backend that records its requests, for the tests of the folder pickers |
 
 ### Coverage
 

@@ -1,4 +1,5 @@
 #include "helpers/EditorLocale.h"
+#include "helpers/HeadlessImGui.h"
 #include "helpers/LogHelpers.h"
 
 #include <EditorContext.h>
@@ -41,12 +42,6 @@ namespace
     constexpr const char* WarningButton = "##WarningFilter";
     constexpr const char* ErrorButton = "##ErrorFilter";
 
-    std::string& CopiedText()
-    {
-        static std::string copied;
-        return copied;
-    }
-
     void WriteEveryLevel()
     {
         Log::App().set_level(spdlog::level::trace);
@@ -60,7 +55,7 @@ namespace
 
     bool WasCopied(std::string_view text)
     {
-        return CopiedText().find(text) != std::string::npos;
+        return TestHelpers::HeadlessImGui::GetClipboard().find(text) != std::string::npos;
     }
 
     bool WereCopiedInOrder(std::initializer_list<std::string_view> texts)
@@ -68,7 +63,7 @@ namespace
         std::size_t position = 0;
         for (const std::string_view text : texts)
         {
-            position = CopiedText().find(text, position);
+            position = TestHelpers::HeadlessImGui::GetClipboard().find(text, position);
             if (position == std::string::npos)
             {
                 return false;
@@ -78,58 +73,28 @@ namespace
         return true;
     }
 
-    class HeadlessImGui
+    ConsolePanel& WithEditorLocale(ConsolePanel& panel)
+    {
+        TestHelpers::UseEditorLocale();
+        return panel;
+    }
+
+    class ConsoleView
     {
     public:
-        explicit HeadlessImGui(ConsolePanel& panel) : m_Panel(&panel), m_Previous(ImGui::GetCurrentContext()), m_Context(ImGui::CreateContext())
+        explicit ConsoleView(ConsolePanel& panel)
+            : m_ImGui(
+                  [&console = WithEditorLocale(panel)]
+                  {
+                      ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+                      ImGui::SetNextWindowSize(ImVec2(ConsoleWidth, ConsoleHeight));
+                      console.Draw();
+                  },
+                  ImVec2(ConsoleWidth * 2.0f, ConsoleHeight * 2.0f))
         {
-            TestHelpers::UseEditorLocale();
-            ImGui::SetCurrentContext(m_Context);
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(ConsoleWidth * 2.0f, ConsoleHeight * 2.0f);
-            io.DeltaTime = 1.0f / 60.0f;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-
-            CopiedText().clear();
-            ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext* /*context*/, const char* text) { CopiedText() = text; };
-
-            Frame();
         }
 
-        ~HeadlessImGui()
-        {
-            ImGui::DestroyContext(m_Context);
-            ImGui::SetCurrentContext(m_Previous);
-        }
-
-        HeadlessImGui(const HeadlessImGui&) = delete;
-        HeadlessImGui& operator=(const HeadlessImGui&) = delete;
-        HeadlessImGui(HeadlessImGui&&) = delete;
-        HeadlessImGui& operator=(HeadlessImGui&&) = delete;
-
-        void Frame() const
-        {
-            ImGui::NewFrame();
-            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-            ImGui::SetNextWindowSize(ImVec2(ConsoleWidth, ConsoleHeight));
-            m_Panel->Draw();
-            ImGui::Render();
-
-            for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
-            {
-                if (texture->Status == ImTextureStatus_WantCreate || texture->Status == ImTextureStatus_WantUpdates)
-                {
-                    texture->SetTexID(1);
-                    texture->SetStatus(ImTextureStatus_OK);
-                }
-                else if (texture->Status == ImTextureStatus_WantDestroy)
-                {
-                    texture->SetTexID(ImTextureID_Invalid);
-                    texture->SetStatus(ImTextureStatus_Destroyed);
-                }
-            }
-        }
+        void Frame() const { m_ImGui.Frame(); }
 
         float GetRowsHeight() const
         {
@@ -177,16 +142,7 @@ namespace
             ClickAt(ImVec2(cursor.x + style.WindowPadding.x + ImGui::GetFontSize(), y), ImGuiMouseButton_Left);
         }
 
-        void ClickAt(ImVec2 point, ImGuiMouseButton button) const
-        {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(button, true);
-            io.AddMouseButtonEvent(button, false);
-            Frame();
-            Frame();
-        }
+        void ClickAt(ImVec2 point, ImGuiMouseButton button) const { m_ImGui.ClickAt(point, button); }
 
         static ImVec2 GetRowCenter(std::size_t row)
         {
@@ -213,9 +169,7 @@ namespace
             return {-1.0f, -1.0f};
         }
 
-        ConsolePanel* m_Panel;
-        ImGuiContext* m_Previous;
-        ImGuiContext* m_Context;
+        TestHelpers::HeadlessImGui m_ImGui;
     };
 }
 
@@ -225,7 +179,7 @@ TEST_CASE("Clicking a message shows its whole text")
     Log::App().error("first line\nsecond line");
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
     const float collapsed = imgui.GetRowsHeight();
 
     imgui.ClickRow(FirstTestRow);
@@ -239,7 +193,7 @@ TEST_CASE("Clicking an expanded message shows its first line only again")
     Log::App().error("first line\nsecond line");
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
     const float collapsed = imgui.GetRowsHeight();
     imgui.ClickRow(FirstTestRow);
     REQUIRE(imgui.GetRowsHeight() > collapsed);
@@ -257,7 +211,7 @@ TEST_CASE("Clicking a message expands that message only")
     Log::App().info("third\nline");
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
     const float collapsed = imgui.GetRowsHeight();
 
     imgui.ClickRow(FirstTestRow + 1);
@@ -272,7 +226,7 @@ TEST_CASE("Copying a message from its menu copies that message only")
     Log::App().warn("second message");
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
 
     imgui.CopyRow(FirstTestRow + 1);
 
@@ -287,7 +241,7 @@ TEST_CASE("Copying all the messages from the menu of a message copies every mess
     WriteEveryLevel();
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
 
     imgui.CopyAllFromRow(FirstTestRow);
 
@@ -300,7 +254,7 @@ TEST_CASE("Copying all the messages from the menu of a message leaves out the hi
     WriteEveryLevel();
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
     imgui.ClickButton(WarningButton);
 
     imgui.CopyAllFromRow(FirstTestRow);
@@ -315,7 +269,7 @@ TEST_CASE("A copied message keeps its whole text")
     Log::App().warn("first line\nsecond line");
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
 
     imgui.CopyRow(FirstTestRow);
 
@@ -328,7 +282,7 @@ TEST_CASE("Copying all the messages copies every message in order")
     WriteEveryLevel();
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
 
     imgui.ClickButton(CopyAllButton);
 
@@ -341,7 +295,7 @@ TEST_CASE("Clicking a category hides its messages")
     WriteEveryLevel();
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
 
     imgui.ClickButton(WarningButton);
     imgui.ClickButton(CopyAllButton);
@@ -356,7 +310,7 @@ TEST_CASE("Each category has its own button")
     WriteEveryLevel();
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
 
     imgui.ClickButton(DebugButton);
     imgui.ClickButton(ErrorButton);
@@ -377,7 +331,7 @@ TEST_CASE("Clicking a hidden category shows its messages again")
     WriteEveryLevel();
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
     imgui.ClickButton(DebugButton);
 
     imgui.ClickButton(DebugButton);
@@ -392,7 +346,7 @@ TEST_CASE("Clicking Clear removes the debug and warning messages but keeps the e
     WriteEveryLevel();
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
 
     imgui.ClickButton(ClearButton);
     imgui.ClickButton(CopyAllButton);
@@ -411,7 +365,7 @@ TEST_CASE("Clearing the console keeps the messages in the log")
     WriteEveryLevel();
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
     const std::size_t logged = Log::GetMemorySink()->GetMessages().size();
 
     imgui.ClickButton(ClearButton);
@@ -425,7 +379,7 @@ TEST_CASE("Messages written after a clear are shown")
     Log::App().info("before");
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
 
     imgui.ClickButton(ClearButton);
     Log::App().info("after");
@@ -442,7 +396,7 @@ TEST_CASE("Messages written after a clear stay shown when the log drops the clea
     Log::App().info("cleared");
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
 
     imgui.ClickButton(ClearButton);
     for (std::size_t index = 0; index < Log::MemoryCapacity; ++index)
@@ -459,10 +413,10 @@ TEST_CASE("A console without a log shows no message")
 {
     EditorContext context;
     ConsolePanel panel(context);
-    const HeadlessImGui imgui(panel);
+    const ConsoleView imgui(panel);
 
     imgui.ClickButton(ClearButton);
     imgui.ClickButton(CopyAllButton);
 
-    CHECK(CopiedText().empty());
+    CHECK(TestHelpers::HeadlessImGui::GetClipboard().empty());
 }

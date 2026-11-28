@@ -4,24 +4,29 @@
 #include <imgui_internal.h>
 
 #include <functional>
+#include <string>
 #include <utility>
 
 namespace TestHelpers
 {
     // An ImGui context without a window or a renderer, to test the code that draws ImGui windows. It plays the part
-    // of the renderer for the textures of ImGui 1.92, which only needs to mark them as created.
+    // of the renderer for the textures of ImGui 1.92, which only needs to mark them as created, and keeps the text
+    // copied to the clipboard.
     class HeadlessImGui
     {
     public:
-        explicit HeadlessImGui(std::function<void()> draw) : m_Draw(std::move(draw)), m_Previous(ImGui::GetCurrentContext()), m_Context(ImGui::CreateContext())
+        explicit HeadlessImGui(std::function<void()> draw, ImVec2 displaySize = ImVec2(1600.0f, 900.0f))
+            : m_Draw(std::move(draw)), m_Previous(ImGui::GetCurrentContext()), m_Context(ImGui::CreateContext())
         {
             ImGui::SetCurrentContext(m_Context);
             ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(1600.0f, 900.0f);
+            io.DisplaySize = displaySize;
             io.DeltaTime = 1.0f / 60.0f;
             io.IniFilename = nullptr;
             io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+            Clipboard().clear();
+            ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext* /*context*/, const char* text) { Clipboard() = text; };
             Frame();
         }
 
@@ -70,9 +75,28 @@ namespace TestHelpers
             Frame();
         }
 
+        void ClickAt(ImVec2 point, ImGuiMouseButton button = ImGuiMouseButton_Left) const
+        {
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(point.x, point.y);
+            Frame();
+            io.AddMouseButtonEvent(button, true);
+            io.AddMouseButtonEvent(button, false);
+            Frame();
+            Frame();
+        }
+
         static bool IsPopupOpen() { return ImGui::GetTopMostPopupModal() != nullptr; }
 
+        static const std::string& GetClipboard() { return Clipboard(); }
+
     private:
+        static std::string& Clipboard()
+        {
+            static std::string text;
+            return text;
+        }
+
         static void SetKeys(ImGuiKeyChord chord, bool down)
         {
             ImGuiIO& io = ImGui::GetIO();

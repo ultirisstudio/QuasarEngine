@@ -67,10 +67,7 @@ void main()
         LinearEffect(Quasar::GraphicsContext& context, std::string name, PostProcessStage stage, float scale, float offset)
             : PostProcessEffect(std::move(name), stage), m_Scale(scale), m_Offset(offset)
         {
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Linear", LinearShader);
-            REQUIRE(specification.has_value());
-            m_Shader = context.CreateShader(*specification);
-            REQUIRE(m_Shader != nullptr);
+            m_Shader = TestHelpers::CreateShader(context, LinearShader, "Linear");
             m_Pipeline = context.CreatePipeline({.Shader = m_Shader.get(), .DepthTest = false, .DepthWrite = false, .Culling = Quasar::CullMode::None});
             m_Pass = Quasar::FullscreenPass::Create(context);
             REQUIRE(m_Pipeline != nullptr);

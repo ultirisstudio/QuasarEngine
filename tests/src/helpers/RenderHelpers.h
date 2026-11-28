@@ -3,6 +3,7 @@
 #include <quasar/core/Base.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Shader.h>
 #include <quasar/renderer/api/Texture.h>
 #include <quasar/renderer/lighting/Environment.h>
 
@@ -19,7 +20,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace TestHelpers
@@ -44,6 +48,15 @@ namespace TestHelpers
         const Color color = ReadWindowPixel(x, static_cast<int>(framebuffer.GetSpecification().Height) - 1 - y);
         framebuffer.Unbind();
         return color;
+    }
+
+    inline Quasar::Scope<Quasar::Shader> CreateShader(Quasar::GraphicsContext& context, std::string_view text, std::string_view name = "Test")
+    {
+        const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse(std::string(name), text);
+        REQUIRE(specification.has_value());
+        Quasar::Scope<Quasar::Shader> shader = context.CreateShader(*specification);
+        REQUIRE(shader != nullptr);
+        return shader;
     }
 
     inline Quasar::Scope<Quasar::Texture2D> CreatePanorama(Quasar::GraphicsContext& context, glm::uvec2 size,

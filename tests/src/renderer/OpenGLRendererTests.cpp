@@ -349,10 +349,7 @@ TEST_CASE("The shaders read the camera and the object from the blocks of the ren
 {
     const TestHelpers::ScopedLog log;
     Scene scene;
-    const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Blocks", BlocksShader);
-    REQUIRE(specification.has_value());
-    const Quasar::Scope<Quasar::Shader> shader = scene.GetContext().CreateShader(*specification);
-    REQUIRE(shader != nullptr);
+    const Quasar::Scope<Quasar::Shader> shader = TestHelpers::CreateShader(scene.GetContext(), BlocksShader, "Blocks");
     const Quasar::Scope<Quasar::Pipeline> pipeline = scene.GetContext().CreatePipeline({.Shader = shader.get(), .DepthTest = false});
     REQUIRE(pipeline != nullptr);
     const Quasar::Scope<Quasar::Material> material =
@@ -376,10 +373,7 @@ TEST_CASE("The object block gives the matrix that turns the normals of the mesh 
 {
     const TestHelpers::ScopedLog log;
     Scene scene;
-    const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("NormalMatrix", NormalMatrixShader);
-    REQUIRE(specification.has_value());
-    const Quasar::Scope<Quasar::Shader> shader = scene.GetContext().CreateShader(*specification);
-    REQUIRE(shader != nullptr);
+    const Quasar::Scope<Quasar::Shader> shader = TestHelpers::CreateShader(scene.GetContext(), NormalMatrixShader, "NormalMatrix");
     const Quasar::Scope<Quasar::Pipeline> pipeline = scene.GetContext().CreatePipeline({.Shader = shader.get(), .DepthTest = false});
     const Quasar::Scope<Quasar::Framebuffer> values =
         scene.GetContext().CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {Quasar::FramebufferFormat::RedInteger}});

@@ -1,5 +1,6 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
@@ -107,14 +108,7 @@ void main()
 
         Quasar::GraphicsContext& GetContext() const { return *m_Window->GetGraphicsContext(); }
 
-        Quasar::Scope<Quasar::Shader> CreateShader(std::string_view text) const
-        {
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Mesh", text);
-            REQUIRE(specification.has_value());
-            Quasar::Scope<Quasar::Shader> shader = GetContext().CreateShader(*specification);
-            REQUIRE(shader != nullptr);
-            return shader;
-        }
+        Quasar::Scope<Quasar::Shader> CreateShader(std::string_view text) const { return TestHelpers::CreateShader(GetContext(), text, "Mesh"); }
 
         Quasar::Scope<Quasar::Mesh> CreateMesh(const Quasar::MeshData& data) const
         {

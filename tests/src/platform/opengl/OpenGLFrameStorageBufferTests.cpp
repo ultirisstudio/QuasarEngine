@@ -1,5 +1,6 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
@@ -68,10 +69,7 @@ void main()
         Fixture() : m_Window(TestHelpers::CreateWindowWithContext())
         {
             REQUIRE(m_Window != nullptr);
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Element", ElementShader);
-            REQUIRE(specification.has_value());
-            m_Shader = GetContext().CreateShader(*specification);
-            REQUIRE(m_Shader != nullptr);
+            m_Shader = TestHelpers::CreateShader(GetContext(), ElementShader, "Element");
             m_Pipeline = GetContext().CreatePipeline({.Shader = m_Shader.get(), .DepthTest = false});
             m_VertexArray = GetContext().CreateVertexArray();
             m_Buffer = GetContext().CreateFrameStorageBuffer(sizeof(ElementData), Binding);

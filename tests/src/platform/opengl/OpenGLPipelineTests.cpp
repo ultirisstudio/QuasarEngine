@@ -87,14 +87,7 @@ void main()
         Quasar::Shader& GetShader() const { return *m_Shader; }
         Quasar::Framebuffer& GetFramebuffer() const { return *m_Framebuffer; }
 
-        Quasar::Scope<Quasar::Shader> CreateShader() const
-        {
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Triangle", TriangleShader);
-            REQUIRE(specification.has_value());
-            Quasar::Scope<Quasar::Shader> shader = GetContext().CreateShader(*specification);
-            REQUIRE(shader != nullptr);
-            return shader;
-        }
+        Quasar::Scope<Quasar::Shader> CreateShader() const { return TestHelpers::CreateShader(GetContext(), TriangleShader, "Triangle"); }
 
         Quasar::Scope<Quasar::Pipeline> CreatePipeline(PipelineSpecification specification) const
         {

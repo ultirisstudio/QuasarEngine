@@ -1,5 +1,6 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Application.h>
 #include <quasar/core/Base.h>
@@ -52,10 +53,7 @@ void main()
     {
         explicit Drawing(Quasar::GraphicsContext& context)
         {
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Value", ValueShader);
-            REQUIRE(specification.has_value());
-            Shader = context.CreateShader(*specification);
-            REQUIRE(Shader != nullptr);
+            Shader = TestHelpers::CreateShader(context, ValueShader, "Value");
             Pipeline = context.CreatePipeline({.Shader = Shader.get(), .DepthTest = false});
             Quad = Quasar::Mesh::Create(context, Quasar::Primitives::CreateQuad());
             REQUIRE(Pipeline != nullptr);
