@@ -46,7 +46,9 @@ namespace Quasar
                                  {"Metallic", UniformType::Float},
                                  {"Roughness", UniformType::Float},
                                  {"NormalScale", UniformType::Float},
-                                 {"OcclusionStrength", UniformType::Float}},
+                                 {"OcclusionStrength", UniformType::Float},
+                                 {"Tiling", UniformType::Vec2},
+                                 {"TilingOffset", UniformType::Vec2}},
                     .Textures = {{.Name = "Texture", .Slot = 0},
                                  {.Name = "NormalMap", .Slot = 1, .Default = DefaultTexture::FlatNormal},
                                  {.Name = "MetallicRoughnessMap", .Slot = 2},
@@ -61,6 +63,8 @@ namespace Quasar
                         material.SetFloat("Roughness", 0.5f);
                         material.SetFloat("NormalScale", 1.0f);
                         material.SetFloat("OcclusionStrength", 1.0f);
+                        material.SetVec2("Tiling", glm::vec2(1.0f));
+                        material.SetVec2("TilingOffset", glm::vec2(0.0f));
                     }};
         }
     }

@@ -76,7 +76,7 @@ namespace Quasar::Sandbox
         Scope<Environment> m_SkyMap;
         Scope<Mesh> m_Cube;
         Scope<Mesh> m_Sphere;
-        Scope<Mesh> m_GroundMesh;
+        Scope<Mesh> m_Quad;
         std::vector<PbrTextures> m_Textures;
         std::vector<Scope<Material>> m_Materials;
         Material* m_GroundMaterial = nullptr;

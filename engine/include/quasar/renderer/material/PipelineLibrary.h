@@ -54,15 +54,19 @@ namespace Quasar
     ///   blue and the green channels of `MetallicRoughnessMap` (slot 2, TextureFormat::Rgba8).
     /// - `NormalMap` (slot 1, TextureFormat::Rgba8): the normals in the space of the tangents, with green toward the top
     ///   of the image as in OpenGL, tilted by `NormalScale` (float). The meshes need tangents, see Vertex::Tangent.
+    ///   Where its mipmaps blend normals of different directions, the surface becomes rougher, as the bumps that the
+    ///   pixel covers would make it, so that the far surfaces do not flicker.
     /// - `OcclusionMap` (slot 3, TextureFormat::Rgba8): how much ambient light reaches the surface, in red, applied by
     ///   `OcclusionStrength` (float, 0 to 1). It can be the same texture as `MetallicRoughnessMap`.
     /// - `Emissive` (vec3, in sRGB) multiplied by `EmissiveIntensity` (float) and by `EmissiveMap` (slot 4,
     ///   TextureFormat::Srgba8): the light that the surface gives, which can go above 1 for the bloom.
+    /// - `Tiling` (vec2) and `TilingOffset` (vec2): all the textures are read at the texture coordinates of the mesh
+    ///   multiplied by `Tiling`, then moved by `TilingOffset`, for example to repeat a texture on a large ground.
     ///
-    /// They start white, not metallic, with a `Roughness` of 0.5, a `NormalScale`, an `OcclusionStrength` and an
-    /// `EmissiveIntensity` of 1, and a black `Emissive`. A light of intensity 1 makes a white matte surface that faces
-    /// it white, as with `BlinnPhong`. Until the scenes have an environment map, the ambient light of the
-    /// DirectionalLight stands for the light of the sky, in the diffuse color and in the reflections.
+    /// They start white, not metallic, with a `Roughness` of 0.5, a `NormalScale`, an `OcclusionStrength`, an
+    /// `EmissiveIntensity` and a `Tiling` of 1, a black `Emissive` and no `TilingOffset`. A light of intensity 1 makes a
+    /// white matte surface that faces it white, as with `BlinnPhong`. The environment of the scene lights them from every
+    /// direction, in the diffuse color and in the reflections, see SceneLights::Environment.
     class PipelineLibrary
     {
     public:

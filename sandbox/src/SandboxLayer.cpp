@@ -298,14 +298,15 @@ namespace Quasar::Sandbox
 
         m_Cube = Mesh::Create(*context, Primitives::CreateCube());
         m_Sphere = Mesh::Create(*context, Primitives::CreateSphere());
-        if (m_Cube == nullptr || m_Sphere == nullptr || !CreateMaterials(*context, *pipelines))
+        m_Quad = Mesh::Create(*context, Primitives::CreateQuad());
+        if (m_Cube == nullptr || m_Sphere == nullptr || m_Quad == nullptr || !CreateMaterials(*context, *pipelines))
         {
             return false;
         }
 
         m_Ground = m_Scene.CreateEntity("Ground");
         m_Ground.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-        m_Ground.Add<MeshRendererComponent>(MeshRendererComponent{.Material = m_GroundMaterial});
+        m_Ground.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = m_Quad.get(), .Material = m_GroundMaterial});
 
         m_Sun = m_Scene.CreateEntity("Sun");
         m_Sun.Add<DirectionalLightComponent>(DirectionalLightComponent{.Ambient = 0.25f});
@@ -330,7 +331,7 @@ namespace Quasar::Sandbox
         m_CameraController.SetRotation(CameraStartYaw, CameraStartPitch);
 
         BuildCube();
-        return m_GroundMesh != nullptr;
+        return true;
     }
 
     bool SandboxLayer::CreateMaterials(GraphicsContext& context, const PipelineLibrary& pipelines)
@@ -463,24 +464,8 @@ namespace Quasar::Sandbox
 
     void SandboxLayer::ResizeGround(float size)
     {
-        GraphicsContext* context = Application::Get().GetWindow().GetGraphicsContext();
-        if (context == nullptr)
-        {
-            return;
-        }
-        MeshData data = Primitives::CreateQuad();
-        for (Vertex& vertex : data.Vertices)
-        {
-            vertex.TexCoord *= size / GroundTileSize;
-        }
-        Scope<Mesh> mesh = Mesh::Create(*context, data);
-        if (mesh == nullptr)
-        {
-            return;
-        }
-        m_GroundMesh = std::move(mesh);
         m_Ground.Get<TransformComponent>().Scale = {size, size, 1.0f};
-        m_Ground.Get<MeshRendererComponent>().Mesh = m_GroundMesh.get();
+        m_GroundMaterial->SetVec2("Tiling", glm::vec2(size / GroundTileSize));
     }
 
     void SandboxLayer::UpdateSun()

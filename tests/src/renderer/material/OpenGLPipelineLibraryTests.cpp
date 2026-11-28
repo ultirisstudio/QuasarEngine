@@ -610,3 +610,57 @@ TEST_CASE("Without a sky, the ambient of the directional light lights a PBR surf
     const Quasar::Scope<Quasar::Material> metal = CreatePbr(fixture.GetLibrary(), 0.3f, 1.0f);
     CHECK(IsNear(fixture.Draw(*metal, ambient), Gray(128), 3));
 }
+
+TEST_CASE("A PBR normal map whose far mipmaps blend bumps of different directions makes the surface rougher")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    REQUIRE(fixture.GetLibrary().AddDefaults());
+    constexpr std::uint32_t size = 64;
+    std::vector<std::uint8_t> bumps;
+    for (std::uint32_t y = 0; y < size; ++y)
+    {
+        for (std::uint32_t x = 0; x < size; ++x)
+        {
+            bumps.insert(bumps.end(), {static_cast<std::uint8_t>((x + y) % 2 == 0 ? 218 : 38), 128, 218, 255});
+        }
+    }
+    const Quasar::Scope<Quasar::Texture2D> normalMap =
+        fixture.GetContext().CreateTexture2D({.Width = size, .Height = size, .Format = Quasar::TextureFormat::Rgba8}, std::as_bytes(std::span(bumps)));
+    REQUIRE(normalMap != nullptr);
+    const Quasar::SceneLights aside = Sun({.Direction = {0.0f, -Sin60, -0.5f}, .Ambient = 0.0f});
+    const Quasar::Scope<Quasar::Material> smooth = CreatePbr(fixture.GetLibrary(), 0.2f, 1.0f);
+    const Color flat = fixture.Draw(*smooth, aside);
+    CHECK(flat[0] < 5);
+
+    smooth->SetTexture("NormalMap", normalMap.get());
+    CHECK(fixture.Draw(*smooth, aside)[0] > flat[0] + 40);
+    smooth->SetFloat("NormalScale", 0.0f);
+    CHECK(IsNear(fixture.Draw(*smooth, aside), flat));
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("The tiling of a PBR material repeats and moves all its textures")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    REQUIRE(fixture.GetLibrary().AddDefaults());
+    const std::array<std::uint8_t, 8> halves{0, 0, 0, 255, 255, 255, 255, 255};
+    const Quasar::Scope<Quasar::Texture2D> texture = fixture.GetContext().CreateTexture2D(
+        {.Width = 2, .Height = 1, .Filter = Quasar::TextureFilter::Nearest, .Mipmaps = false}, std::as_bytes(std::span(halves)));
+    REQUIRE(texture != nullptr);
+    const Quasar::Scope<Quasar::Material> material = CreatePbr(fixture.GetLibrary());
+    material->SetTexture("Texture", texture.get());
+    const Quasar::SceneLights ambient = Light({0.0f, 0.0f, 1.0f}, 1.0f);
+    const auto isBlack = [&] { return fixture.Draw(*material, ambient)[0] < 10; };
+    CHECK_FALSE(isBlack());
+
+    material->SetVec2("TilingOffset", {0.5f, 0.0f});
+    CHECK(isBlack());
+    material->SetVec2("TilingOffset", {0.0f, 0.0f});
+    material->SetVec2("Tiling", {0.5f, 1.0f});
+    CHECK(isBlack());
+    material->SetVec2("Tiling", {2.0f, 1.0f});
+    CHECK(isBlack());
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
