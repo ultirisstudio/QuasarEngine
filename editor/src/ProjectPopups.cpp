@@ -42,7 +42,6 @@ namespace Quasar::Editor
         constexpr float DetailsWidth = 300.0f;
         constexpr float NameColumnRatio = 0.35f;
         constexpr ImVec2 CardSize{150.0f, 170.0f};
-        constexpr ImVec4 ErrorTextColor{0.898f, 0.325f, 0.294f, 1.0f};
 
         struct ProjectTemplate
         {
@@ -275,7 +274,7 @@ namespace Quasar::Editor
         }
         else
         {
-            UI::DrawWrappedText(ErrorTextColor, m_NewProjectError);
+            UI::DrawWrappedText(UI::ErrorTextColor, m_NewProjectError);
         }
 
         std::optional<ProjectResult> created;

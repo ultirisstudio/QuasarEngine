@@ -16,10 +16,22 @@ panel:
   gamepad: "Manette"
 
 content_browser:
+  delete: "Supprimer"
+  delete_confirm: "Supprimer {name} ? Cette action est définitive."
+  delete_folder_confirm: "Supprimer le dossier {name} et tout son contenu ? Cette action est définitive."
   empty_folder: "Ce dossier est vide"
+  new_file: "Nouveau fichier"
+  new_folder: "Nouveau dossier"
   no_project: "Aucun projet ouvert"
   parent_folder: "Dossier parent"
-  
+  rename: "Renommer"
+  error:
+    create_file: "Impossible de créer le fichier {name} : {reason}"
+    delete: "Impossible de supprimer {name} : {reason}"
+    exists: "{name} existe déjà"
+    invalid_name: "{name} n'est pas un nom valide"
+    rename: "Impossible de renommer {name} : {reason}"
+
 console:
   clear: "Effacer"
   copy: "Copier"

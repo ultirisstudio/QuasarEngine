@@ -13,6 +13,8 @@ namespace Quasar::Editor::UI
 {
     inline constexpr ImVec2 PopupPadding{24.0f, 20.0f};
 
+    inline constexpr ImVec4 ErrorTextColor{0.898f, 0.325f, 0.294f, 1.0f};
+
     inline constexpr float CardRounding = 6.0f;
     inline constexpr float CardBorder = 2.0f;
 

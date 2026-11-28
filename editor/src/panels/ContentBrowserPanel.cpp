@@ -5,16 +5,20 @@
 #include "EditorUI.h"
 #include "Project.h"
 
+#include <quasar/io/File.h>
 #include <quasar/io/Path.h>
 #include <quasar/log/Log.h>
 
 #include <imgui.h>
+#include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cstddef>
 #include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 
 namespace Quasar::Editor
 {
@@ -29,6 +33,33 @@ namespace Quasar::Editor
         constexpr float ShownFolderMarkWidth = 3.0f;
 
         constexpr float TreeIconScale = 0.8f;
+
+        constexpr float PopupWidth = 420.0f;
+        constexpr float ButtonWidth = 110.0f;
+        constexpr const char* NamePopupId = "###ContentBrowserName";
+
+        std::string Quote(const std::filesystem::path& path)
+        {
+            return "\"" + PathToUtf8(path) + "\"";
+        }
+
+        void DrawMessage(std::string_view text)
+        {
+            UI::DrawWrappedText(ImGui::GetStyleColorVec4(ImGuiCol_Text), text);
+        }
+
+        bool DrawPopupButtons(const char* confirmKey)
+        {
+            const ImVec2 size{UI::Scaled(ButtonWidth), 0.0f};
+            UI::AlignButtonsRight(2, size.x);
+            if (ImGui::Button(TrLabel("project.new.cancel").c_str(), size) || UI::IsCancelPressed())
+            {
+                ImGui::CloseCurrentPopup();
+                return false;
+            }
+            ImGui::SameLine();
+            return ImGui::Button(TrLabel(confirmKey).c_str(), size) || UI::IsConfirmPressed();
+        }
 
         ImVec4 WithAlpha(ImVec4 color, float alpha)
         {
@@ -183,6 +214,113 @@ namespace Quasar::Editor
         return true;
     }
 
+    void ContentBrowserPanel::Refresh()
+    {
+        if (m_AssetsDirectory.empty())
+        {
+            return;
+        }
+
+        m_Tree = ReadTree(m_AssetsDirectory);
+        std::filesystem::path shown = IsInside(m_ShownDirectory, m_AssetsDirectory) ? m_ShownDirectory : m_AssetsDirectory;
+        std::error_code error;
+        while (shown != m_AssetsDirectory && !std::filesystem::is_directory(shown, error))
+        {
+            shown = shown.parent_path();
+        }
+
+        const std::filesystem::path selected = m_Selected;
+        const bool moved = shown != m_ShownDirectory;
+        m_ShownDirectory = shown;
+        m_RevealShownDirectory = m_RevealShownDirectory || moved;
+        ReadShownDirectory();
+        if (!selected.empty() && std::filesystem::exists(selected, error))
+        {
+            m_Selected = selected;
+        }
+    }
+
+    std::string ContentBrowserPanel::AddFolder(std::string_view name)
+    {
+        const std::filesystem::path folder = m_ShownDirectory / PathFromUtf8(name);
+        if (std::string problem = CheckNewName(name, folder); !problem.empty())
+        {
+            return problem;
+        }
+
+        std::error_code error;
+        if (!std::filesystem::create_directory(folder, error))
+        {
+            return Tr("project.error.create_folder", {{"path", Quote(folder)}, {"reason", error.message()}});
+        }
+        Refresh();
+        m_Selected = folder;
+        return {};
+    }
+
+    std::string ContentBrowserPanel::AddFile(std::string_view name)
+    {
+        const std::filesystem::path file = m_ShownDirectory / PathFromUtf8(name);
+        if (std::string problem = CheckNewName(name, file); !problem.empty())
+        {
+            return problem;
+        }
+
+        std::string reason;
+        if (!WriteTextFile(file, "", reason))
+        {
+            return Tr("content_browser.error.create_file", {{"name", Quote(file.filename())}, {"reason", reason}});
+        }
+        Refresh();
+        m_Selected = file;
+        return {};
+    }
+
+    std::string ContentBrowserPanel::RenameEntry(const std::filesystem::path& entry, std::string_view name)
+    {
+        if (!IsEntry(entry))
+        {
+            return Tr("content_browser.error.rename", {{"name", Quote(entry)}, {"reason", std::make_error_code(std::errc::invalid_argument).message()}});
+        }
+
+        const std::filesystem::path renamed = entry.parent_path() / PathFromUtf8(name);
+        if (renamed == entry)
+        {
+            return {};
+        }
+        if (std::string problem = CheckNewName(name, renamed); !problem.empty())
+        {
+            return problem;
+        }
+
+        std::error_code error;
+        std::filesystem::rename(entry, renamed, error);
+        if (error)
+        {
+            return Tr("content_browser.error.rename", {{"name", Quote(entry.filename())}, {"reason", error.message()}});
+        }
+        Refresh();
+        m_Selected = renamed;
+        return {};
+    }
+
+    std::string ContentBrowserPanel::DeleteEntry(const std::filesystem::path& entry)
+    {
+        if (!IsEntry(entry))
+        {
+            return Tr("content_browser.error.delete", {{"name", Quote(entry)}, {"reason", std::make_error_code(std::errc::invalid_argument).message()}});
+        }
+
+        std::error_code error;
+        std::filesystem::remove_all(entry, error);
+        if (error)
+        {
+            return Tr("content_browser.error.delete", {{"name", Quote(entry.filename())}, {"reason", error.message()}});
+        }
+        Refresh();
+        return {};
+    }
+
     void ContentBrowserPanel::OnImGuiRender()
     {
         if (m_ShownDirectory.empty())
@@ -190,6 +328,12 @@ namespace Quasar::Editor
             UI::DrawDisabledText(Tr("content_browser.no_project"));
             return;
         }
+
+        if (IsFocused() && !m_WasFocused)
+        {
+            Refresh();
+        }
+        m_WasFocused = IsFocused();
 
         if (!ImGui::BeginTable("Layout", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
         {
@@ -218,10 +362,15 @@ namespace Quasar::Editor
             {
                 DrawEntries();
             }
+            DrawEntriesMenu();
         }
         ImGui::EndChild();
 
         ImGui::EndTable();
+
+        HandleShortcuts();
+        DrawNamePopup();
+        DrawDeletePopup();
     }
 
     void ContentBrowserPanel::FollowProject()
@@ -257,6 +406,74 @@ namespace Quasar::Editor
         }
     }
 
+    bool ContentBrowserPanel::IsEntry(const std::filesystem::path& path) const
+    {
+        return !m_AssetsDirectory.empty() && path != m_AssetsDirectory && IsInside(path, m_AssetsDirectory);
+    }
+
+    std::string ContentBrowserPanel::CheckNewName(std::string_view name, const std::filesystem::path& target) const
+    {
+        if (m_ShownDirectory.empty())
+        {
+            return Tr("content_browser.no_project");
+        }
+        if (!IsValidFileName(name))
+        {
+            return Tr("content_browser.error.invalid_name", {{"name", "\"" + std::string(name) + "\""}});
+        }
+        std::error_code error;
+        if (std::filesystem::exists(target, error) || error)
+        {
+            return Tr("content_browser.error.exists", {{"name", Quote(target.filename())}});
+        }
+        return {};
+    }
+
+    void ContentBrowserPanel::RequestName(NameAction action, std::filesystem::path renamed)
+    {
+        m_NameAction = action;
+        m_Renamed = std::move(renamed);
+        switch (action)
+        {
+            case NameAction::AddFolder:
+                m_Name = Tr("content_browser.new_folder");
+                break;
+            case NameAction::AddFile:
+                m_Name = Tr("content_browser.new_file");
+                break;
+            case NameAction::Rename:
+                m_Name = PathToUtf8(m_Renamed.filename());
+                break;
+            case NameAction::None:
+                return;
+        }
+        m_PopupError.clear();
+        m_NameRequested = true;
+    }
+
+    void ContentBrowserPanel::RequestDelete(const std::filesystem::path& entry)
+    {
+        m_ToDelete = entry;
+        m_PopupError.clear();
+        m_DeleteRequested = true;
+    }
+
+    void ContentBrowserPanel::HandleShortcuts()
+    {
+        if (!IsFocused() || m_Selected.empty() || ImGui::GetIO().WantTextInput || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))
+        {
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
+        {
+            RequestName(NameAction::Rename, m_Selected);
+        }
+        else if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+        {
+            RequestDelete(m_Selected);
+        }
+    }
+
     void ContentBrowserPanel::DrawToolbar()
     {
         ImGui::BeginDisabled(m_ShownDirectory == m_AssetsDirectory);
@@ -269,6 +486,31 @@ namespace Quasar::Editor
         {
             ImGui::TextUnformatted(Tr("content_browser.parent_folder"));
             ImGui::EndTooltip();
+        }
+
+        ImGui::SameLine();
+        if (m_Selected.empty())
+        {
+            if (ImGui::Button(TrLabel("content_browser.new_folder").c_str()))
+            {
+                RequestName(NameAction::AddFolder);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(TrLabel("content_browser.new_file").c_str()))
+            {
+                RequestName(NameAction::AddFile);
+            }
+            return;
+        }
+
+        if (ImGui::Button(TrLabel("content_browser.rename").c_str()))
+        {
+            RequestName(NameAction::Rename, m_Selected);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(TrLabel("content_browser.delete").c_str()))
+        {
+            RequestDelete(m_Selected);
         }
     }
 
@@ -300,12 +542,140 @@ namespace Quasar::Editor
             {
                 opened = entry.Path;
             }
+            if (ImGui::BeginPopupContextItem())
+            {
+                m_Selected = entry.Path;
+                if (ImGui::MenuItem(TrLabel("content_browser.rename").c_str(), "F2"))
+                {
+                    RequestName(NameAction::Rename, entry.Path);
+                }
+                if (ImGui::MenuItem(TrLabel("content_browser.delete").c_str(), "Del"))
+                {
+                    RequestDelete(entry.Path);
+                }
+                ImGui::EndPopup();
+            }
         }
 
         if (opened)
         {
             OpenDirectory(*opened);
         }
+    }
+
+    void ContentBrowserPanel::DrawEntriesMenu()
+    {
+        if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        {
+            m_Selected.clear();
+        }
+        if (!ImGui::BeginPopupContextWindow("EntriesMenu", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
+        {
+            return;
+        }
+        if (ImGui::MenuItem(TrLabel("content_browser.new_folder").c_str()))
+        {
+            RequestName(NameAction::AddFolder);
+        }
+        if (ImGui::MenuItem(TrLabel("content_browser.new_file").c_str()))
+        {
+            RequestName(NameAction::AddFile);
+        }
+        ImGui::EndPopup();
+    }
+
+    void ContentBrowserPanel::DrawNamePopup()
+    {
+        const char* titleKey = "content_browser.rename";
+        if (m_NameAction == NameAction::AddFolder)
+        {
+            titleKey = "content_browser.new_folder";
+        }
+        else if (m_NameAction == NameAction::AddFile)
+        {
+            titleKey = "content_browser.new_file";
+        }
+        const std::string label = std::string(Tr(titleKey)) + NamePopupId;
+        if (m_NameRequested)
+        {
+            ImGui::OpenPopup(label.c_str());
+            m_NameRequested = false;
+        }
+        if (!UI::BeginMessagePopup(label.c_str(), UI::Scaled(PopupWidth)))
+        {
+            return;
+        }
+
+        if (ImGui::IsWindowAppearing())
+        {
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::InputText("##Name", &m_Name))
+        {
+            m_PopupError.clear();
+        }
+        if (!m_PopupError.empty())
+        {
+            UI::DrawWrappedText(UI::ErrorTextColor, m_PopupError);
+        }
+        UI::DrawSeparator();
+
+        if (DrawPopupButtons(m_NameAction == NameAction::Rename ? "content_browser.rename" : "project.new.create"))
+        {
+            std::string error;
+            if (m_NameAction == NameAction::AddFolder)
+            {
+                error = AddFolder(m_Name);
+            }
+            else if (m_NameAction == NameAction::AddFile)
+            {
+                error = AddFile(m_Name);
+            }
+            else
+            {
+                error = RenameEntry(m_Renamed, m_Name);
+            }
+            m_PopupError = std::move(error);
+            if (m_PopupError.empty())
+            {
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndPopup();
+    }
+
+    void ContentBrowserPanel::DrawDeletePopup()
+    {
+        const std::string label = TrLabel("content_browser.delete");
+        if (m_DeleteRequested)
+        {
+            ImGui::OpenPopup(label.c_str());
+            m_DeleteRequested = false;
+        }
+        if (!UI::BeginMessagePopup(label.c_str(), UI::Scaled(PopupWidth)))
+        {
+            return;
+        }
+
+        std::error_code error;
+        const char* messageKey = std::filesystem::is_directory(m_ToDelete, error) ? "content_browser.delete_folder_confirm" : "content_browser.delete_confirm";
+        DrawMessage(Tr(messageKey, {{"name", Quote(m_ToDelete.filename())}}));
+        if (!m_PopupError.empty())
+        {
+            UI::DrawWrappedText(UI::ErrorTextColor, m_PopupError);
+        }
+        UI::DrawSeparator();
+
+        if (DrawPopupButtons("content_browser.delete"))
+        {
+            m_PopupError = DeleteEntry(m_ToDelete);
+            if (m_PopupError.empty())
+            {
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndPopup();
     }
 
     void ContentBrowserPanel::DrawTree()
@@ -330,6 +700,7 @@ namespace Quasar::Editor
             {
                 PushShownFolderColors(accent);
             }
+
             if (m_RevealShownDirectory && node.HasChildren && IsInside(m_ShownDirectory, node.Path))
             {
                 ImGui::SetNextItemOpen(true);
