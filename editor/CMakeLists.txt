@@ -11,6 +11,8 @@ target_sources(QuasarEditorLibrary PRIVATE
     src/EditorSettings.h
     src/panels/ConsolePanel.cpp
     src/panels/ConsolePanel.h
+    src/panels/GamepadDrawing.cpp
+    src/panels/GamepadDrawing.h
     src/panels/GamepadPanel.cpp
     src/panels/GamepadPanel.h
     src/project/Project.cpp
