@@ -17,6 +17,7 @@ namespace Quasar
     struct RenderStatistics
     {
         std::uint32_t Draws = 0;              ///< The draw calls.
+        std::uint32_t Dispatches = 0;         ///< The dispatches of a compute shader.
         std::uint64_t Triangles = 0;          ///< The triangles of the draw calls.
         std::uint32_t PipelineBinds = 0;      ///< Pipeline::Bind() calls, which send only the states that change.
         std::uint32_t FramebufferBinds = 0;   ///< The binds of a framebuffer or of the window.

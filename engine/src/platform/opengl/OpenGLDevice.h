@@ -16,12 +16,14 @@ namespace Quasar
     struct OpenGLLimits
     {
         std::uint32_t TextureSize = 0;
+        std::uint32_t CubeTextureSize = 0;
         std::uint32_t RenderbufferSize = 0;
         std::uint32_t ColorAttachments = 0;
         std::uint32_t Samples = 1;
         std::uint32_t IntegerSamples = 1;
         std::uint32_t ColorTextureSamples = 1;
         std::uint32_t TextureSlots = 0;
+        std::uint32_t ImageUnits = 0;
         std::size_t UniformBlockSize = 0;
         std::uint32_t UniformBufferBindings = 0;
         std::uint32_t UniformBufferOffsetAlignment = 1;

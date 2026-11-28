@@ -50,4 +50,25 @@ namespace Quasar
         /// different sizes. The reason is logged as an engine error.
         static std::optional<Image> CombineChannels(const std::array<ImageChannel, 4>& channels);
     };
+
+    /// @brief The pixels of a decoded image of high dynamic range, such as the panorama of a sky in a Radiance `.hdr`
+    /// file, ready to fill a Texture2D of format TextureFormat::Rgba16F.
+    ///
+    /// Each pixel has 4 floats, red, green, blue and alpha, in linear values that can go above 1, and the rows go from
+    /// the top of the image to its bottom, as in the file.
+    struct HdrImage
+    {
+        std::uint32_t Width = 0;   ///< The width, in pixels.
+        std::uint32_t Height = 0;  ///< The height, in pixels.
+        std::vector<float> Pixels; ///< Width * Height * 4 floats.
+
+        /// @brief Decodes the image of a Radiance `.hdr` file. A PNG, JPEG, BMP or TGA file is also read, its sRGB
+        /// colors converted to linear values from 0 to 1.
+        /// @return The image, or nothing if the file cannot be read or decoded. The reason is logged as an engine error.
+        static std::optional<HdrImage> FromFile(const std::filesystem::path& file);
+
+        /// @brief Decodes the content of a file, already in memory, as FromFile() does.
+        /// @return The image, or nothing if the data cannot be decoded. The reason is logged as an engine error.
+        static std::optional<HdrImage> FromMemory(std::span<const std::byte> encoded);
+    };
 }

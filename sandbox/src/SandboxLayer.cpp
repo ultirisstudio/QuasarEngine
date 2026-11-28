@@ -15,6 +15,7 @@
 #include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
 #include <quasar/renderer/Bloom.h>
+#include <quasar/renderer/EnvironmentMap.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/GraphicsContext.h>
 #include <quasar/renderer/Lights.h>
@@ -27,6 +28,7 @@
 #include <quasar/scene/components/DirectionalLightComponent.h>
 #include <quasar/scene/components/MeshRendererComponent.h>
 #include <quasar/scene/components/PointLightComponent.h>
+#include <quasar/scene/components/SkyboxComponent.h>
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
@@ -173,47 +175,9 @@ namespace Quasar::Sandbox
                                 {0.5f, 1.0f});
         if (ImGui::Begin("Scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         {
-            ImGui::SeparatorText("Cube of objects");
-            const std::string label = fmt::format("{0}x{0}x{0}", CubeSides.at(static_cast<std::size_t>(m_CubeSize)));
-            bool rebuild = false;
-            if (ImGui::BeginCombo("Size", label.c_str()))
-            {
-                for (std::size_t index = 0; index < CubeSides.size(); ++index)
-                {
-                    const std::size_t side = CubeSides.at(index);
-                    const bool selected = static_cast<std::size_t>(m_CubeSize) == index;
-                    if (ImGui::Selectable(fmt::format("{0}x{0}x{0} ({1} objects)", side, side * side * side).c_str(), selected))
-                    {
-                        m_CubeSize = static_cast<int>(index);
-                        rebuild = true;
-                    }
-                }
-                ImGui::EndCombo();
-            }
-            ImGui::SliderFloat("Spacing", &m_Spacing, 1.5f, 4.0f, "%.1f");
-            rebuild = ImGui::IsItemDeactivatedAfterEdit() || rebuild;
-            rebuild = ImGui::Checkbox("Spin the objects", &m_Spin) || rebuild;
-            if (rebuild)
-            {
-                BuildCube();
-            }
-            ImGui::TextUnformatted(fmt::format("{} point lights, {} entities", m_LightCount, m_Scene.GetEntityCount()).c_str());
-
-            ImGui::SeparatorText("Sun");
-            const bool azimuthChanged = ImGui::SliderFloat("Azimuth", &m_SunAzimuth, -180.0f, 180.0f, "%.0f deg");
-            const bool elevationChanged = ImGui::SliderFloat("Elevation", &m_SunElevation, 0.0f, 90.0f, "%.0f deg");
-            if (azimuthChanged || elevationChanged)
-            {
-                UpdateSun();
-            }
-            if (m_Sun.IsValid())
-            {
-                ImGui::TextUnformatted(FormatVector("Direction", m_Sun.Get<TransformComponent>().GetForward()).c_str());
-                auto& sun = m_Sun.Get<DirectionalLightComponent>();
-                ImGui::SliderFloat("Intensity", &sun.Intensity, 0.0f, 2.0f, "%.2f");
-                ImGui::SliderFloat("Ambient", &sun.Ambient, 0.0f, 1.0f, "%.2f");
-            }
-
+            DrawCubeOptions();
+            DrawSkyOptions();
+            DrawSunOptions();
             ImGui::SeparatorText("Camera");
             if (m_Camera.IsValid())
             {
@@ -223,6 +187,68 @@ namespace Quasar::Sandbox
             }
         }
         ImGui::End();
+    }
+
+    void SandboxLayer::DrawCubeOptions()
+    {
+        ImGui::SeparatorText("Cube of objects");
+        const std::string label = fmt::format("{0}x{0}x{0}", CubeSides.at(static_cast<std::size_t>(m_CubeSize)));
+        bool rebuild = false;
+        if (ImGui::BeginCombo("Size", label.c_str()))
+        {
+            for (std::size_t index = 0; index < CubeSides.size(); ++index)
+            {
+                const std::size_t side = CubeSides.at(index);
+                const bool selected = static_cast<std::size_t>(m_CubeSize) == index;
+                if (ImGui::Selectable(fmt::format("{0}x{0}x{0} ({1} objects)", side, side * side * side).c_str(), selected))
+                {
+                    m_CubeSize = static_cast<int>(index);
+                    rebuild = true;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SliderFloat("Spacing", &m_Spacing, 1.5f, 4.0f, "%.1f");
+        rebuild = ImGui::IsItemDeactivatedAfterEdit() || rebuild;
+        rebuild = ImGui::Checkbox("Spin the objects", &m_Spin) || rebuild;
+        if (rebuild)
+        {
+            BuildCube();
+        }
+        ImGui::TextUnformatted(fmt::format("{} point lights, {} entities", m_LightCount, m_Scene.GetEntityCount()).c_str());
+    }
+
+    void SandboxLayer::DrawSkyOptions()
+    {
+        ImGui::SeparatorText("Sky");
+        if (m_SkyMap == nullptr)
+        {
+            ImGui::TextUnformatted("No sky: add resources/sandbox/skyboxes/Sky.hdr");
+            return;
+        }
+        ImGui::SliderFloat("Sky intensity", &m_Sky.Get<SkyboxComponent>().Intensity, 0.0f, 4.0f, "%.2f");
+        if (ImGui::SliderFloat("Sky rotation", &m_SkyRotation, -180.0f, 180.0f, "%.0f deg"))
+        {
+            m_Sky.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(m_SkyRotation), glm::vec3(0.0f, 1.0f, 0.0f));
+        }
+    }
+
+    void SandboxLayer::DrawSunOptions()
+    {
+        ImGui::SeparatorText("Sun");
+        const bool azimuthChanged = ImGui::SliderFloat("Azimuth", &m_SunAzimuth, -180.0f, 180.0f, "%.0f deg");
+        const bool elevationChanged = ImGui::SliderFloat("Elevation", &m_SunElevation, 0.0f, 90.0f, "%.0f deg");
+        if (azimuthChanged || elevationChanged)
+        {
+            UpdateSun();
+        }
+        if (m_Sun.IsValid())
+        {
+            ImGui::TextUnformatted(FormatVector("Direction", m_Sun.Get<TransformComponent>().GetForward()).c_str());
+            auto& sun = m_Sun.Get<DirectionalLightComponent>();
+            ImGui::SliderFloat("Intensity", &sun.Intensity, 0.0f, 2.0f, "%.2f");
+            ImGui::SliderFloat("Ambient", &sun.Ambient, 0.0f, 1.0f, "%.2f");
+        }
     }
 
     void SandboxLayer::OnEvent(Event& event)
@@ -281,6 +307,19 @@ namespace Quasar::Sandbox
         m_Sun = m_Scene.CreateEntity("Sun");
         m_Sun.Add<DirectionalLightComponent>(DirectionalLightComponent{.Ambient = 0.25f});
         UpdateSun();
+
+        const std::filesystem::path skyFile = GetResourcesDirectory() / "sandbox" / "skyboxes" / "Sky.hdr";
+        std::error_code error;
+        if (std::filesystem::is_regular_file(skyFile, error))
+        {
+            m_SkyMap = LoadEnvironmentMap(*context, skyFile);
+        }
+        else
+        {
+            QUASAR_WARN("The sandbox has no sky until a panorama is in '{}'", skyFile.generic_string());
+        }
+        m_Sky = m_Scene.CreateEntity("Sky");
+        m_Sky.Add<SkyboxComponent>(SkyboxComponent{.Map = m_SkyMap.get()});
 
         m_Camera = m_Scene.CreateEntity("Camera");
         m_Camera.Get<TransformComponent>().Position = CameraStart;

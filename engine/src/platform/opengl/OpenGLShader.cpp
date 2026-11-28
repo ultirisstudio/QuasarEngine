@@ -20,7 +20,7 @@ namespace Quasar
 {
     namespace
     {
-        constexpr std::array<GLenum, 18> SamplerTypes{
+        constexpr std::array<GLenum, 19> SamplerTypes{
             GL_SAMPLER_1D,
             GL_SAMPLER_2D,
             GL_SAMPLER_3D,
@@ -39,6 +39,7 @@ namespace Quasar
             GL_UNSIGNED_INT_SAMPLER_2D,
             GL_UNSIGNED_INT_SAMPLER_2D_ARRAY,
             GL_IMAGE_2D,
+            GL_IMAGE_CUBE,
         };
 
         GLenum GetStageType(ShaderStage stage)
@@ -49,6 +50,8 @@ namespace Quasar
                     return GL_VERTEX_SHADER;
                 case ShaderStage::Fragment:
                     return GL_FRAGMENT_SHADER;
+                case ShaderStage::Compute:
+                    return GL_COMPUTE_SHADER;
             }
             return GL_VERTEX_SHADER;
         }
@@ -137,7 +140,8 @@ namespace Quasar
         }
     }
 
-    OpenGLShader::OpenGLShader(std::string name, std::uint32_t program, OpenGLDevice& device) : Shader(std::move(name)), m_Device(&device), m_Program(program)
+    OpenGLShader::OpenGLShader(std::string name, bool compute, std::uint32_t program, OpenGLDevice& device)
+        : Shader(std::move(name), compute), m_Device(&device), m_Program(program)
     {
     }
 
@@ -160,7 +164,8 @@ namespace Quasar
             return nullptr;
         }
 
-        Scope<OpenGLShader> shader(new OpenGLShader(specification.Name, program, device));
+        const bool compute = std::ranges::any_of(specification.Sources, [](const ShaderSource& source) { return source.Stage == ShaderStage::Compute; });
+        Scope<OpenGLShader> shader(new OpenGLShader(specification.Name, compute, program, device));
         shader->ReadUniforms();
         return shader;
     }

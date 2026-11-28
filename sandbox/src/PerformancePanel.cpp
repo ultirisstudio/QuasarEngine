@@ -114,6 +114,7 @@ namespace Quasar::Sandbox
                 return;
             }
             CountRow("Draws", statistics.Draws);
+            CountRow("Dispatches", statistics.Dispatches);
             CountRow("Triangles", statistics.Triangles);
             CountRow("Pipeline binds", statistics.PipelineBinds);
             CountRow("Framebuffer binds", statistics.FramebufferBinds);

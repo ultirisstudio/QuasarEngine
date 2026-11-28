@@ -8,6 +8,7 @@
 #include <quasar/log/MemoryLogSink.h>
 #include <quasar/renderer/Bloom.h>
 #include <quasar/renderer/Camera.h>
+#include <quasar/renderer/EnvironmentMap.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/Framebuffer.h>
 #include <quasar/renderer/GraphicsContext.h>
@@ -20,6 +21,7 @@
 #include <quasar/renderer/Renderer.h>
 #include <quasar/renderer/Shader.h>
 #include <quasar/renderer/ShaderBindings.h>
+#include <quasar/renderer/Texture.h>
 #include <quasar/scene/Entity.h>
 #include <quasar/scene/Scene.h>
 #include <quasar/scene/SceneRenderer.h>
@@ -27,6 +29,7 @@
 #include <quasar/scene/components/DirectionalLightComponent.h>
 #include <quasar/scene/components/MeshRendererComponent.h>
 #include <quasar/scene/components/PointLightComponent.h>
+#include <quasar/scene/components/SkyboxComponent.h>
 #include <quasar/scene/components/SpotLightComponent.h>
 #include <quasar/scene/components/TransformComponent.h>
 
@@ -44,7 +47,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <initializer_list>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -973,4 +978,70 @@ TEST_CASE("The scene renderer measures each of its steps, from the culling to th
     CHECK(profiler.GetFrameGpuMilliseconds() > 0.0);
     profiler.SetEnabled(false);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+}
+
+TEST_CASE("The sky is drawn behind the meshes instead of the background, by its intensity, and turns with its entity")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    std::vector<float> pixels;
+    for (int row = 0; row < 4; ++row)
+    {
+        for (int column = 0; column < 8; ++column)
+        {
+            pixels.insert(pixels.end(),
+                          column < 4 ? std::initializer_list<float>{1.0f, 0.0f, 0.0f, 1.0f} : std::initializer_list<float>{0.0f, 0.0f, 1.0f, 1.0f});
+        }
+    }
+    const Quasar::Scope<Quasar::Texture2D> panorama =
+        context.CreateTexture2D({.Width = 8, .Height = 4, .Format = Quasar::TextureFormat::Rgba16F, .Mipmaps = false}, std::as_bytes(std::span(pixels)));
+    REQUIRE(panorama != nullptr);
+    const Quasar::Scope<Quasar::TextureCube> environment = Quasar::CreateEnvironmentMap(context, *panorama, 16);
+    REQUIRE(environment != nullptr);
+    Entity sky = fixture.GetScene().CreateEntity("Sky");
+    sky.Add<Quasar::SkyboxComponent>(Quasar::SkyboxComponent{.Map = environment.get()});
+    const glm::quat towardCamera = glm::angleAxis(glm::radians(-90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    fixture.AddQuad(fixture.GetRed(), {.Position = {2.0f, 0.0f, 0.0f}, .Rotation = towardCamera});
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.SetPosition({0.0f, 0.0f, 0.0f});
+    camera.LookAt({1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
+    const auto render = [&]
+    {
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+        context.EndFrame();
+    };
+
+    render();
+    CHECK(IsNear(fixture.ReadColor(4, 4), Red));
+    CHECK(IsNear(fixture.ReadColor(0, 0), Blue));
+    CHECK(IsNear(fixture.ReadColor(7, 7), Blue));
+
+    sky.Get<Quasar::SkyboxComponent>().Intensity = 0.5f;
+    render();
+    CHECK(IsNear(fixture.ReadColor(0, 0), {0, 0, 188, 255}, 2));
+
+    sky.Get<Quasar::SkyboxComponent>().Intensity = 1.0f;
+    sky.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    render();
+    CHECK(IsNear(fixture.ReadColor(0, 0), Red));
+    CHECK(IsNear(fixture.ReadColor(4, 4), Red));
+
+    Quasar::FrameProfiler& profiler = context.GetProfiler();
+    profiler.SetEnabled(true);
+    for (std::size_t frame = 0; frame <= Quasar::FrameProfiler::FramesInFlight && profiler.GetTimings().empty(); ++frame)
+    {
+        profiler.BeginFrame();
+        render();
+        profiler.EndFrame();
+        glFinish();
+    }
+    CHECK(std::ranges::any_of(profiler.GetTimings(), [](const Quasar::SectionTiming& timing) { return timing.Name == "Sky" && timing.Depth == 0; }));
+    profiler.SetEnabled(false);
+
+    sky.Get<Quasar::SkyboxComponent>().Map = nullptr;
+    render();
+    CHECK(IsNear(fixture.ReadColor(0, 0), Black));
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }

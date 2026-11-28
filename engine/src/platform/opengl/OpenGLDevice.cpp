@@ -33,12 +33,14 @@ namespace Quasar
         OpenGLLimits ReadLimits()
         {
             return {.TextureSize = ReadLimit(GL_MAX_TEXTURE_SIZE),
+                    .CubeTextureSize = ReadLimit(GL_MAX_CUBE_MAP_TEXTURE_SIZE),
                     .RenderbufferSize = ReadLimit(GL_MAX_RENDERBUFFER_SIZE),
                     .ColorAttachments = ReadLimit(GL_MAX_COLOR_ATTACHMENTS),
                     .Samples = ReadLimit(GL_MAX_SAMPLES),
                     .IntegerSamples = ReadLimit(GL_MAX_INTEGER_SAMPLES),
                     .ColorTextureSamples = ReadLimit(GL_MAX_COLOR_TEXTURE_SAMPLES),
                     .TextureSlots = ReadLimit(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS),
+                    .ImageUnits = ReadLimit(GL_MAX_IMAGE_UNITS),
                     .UniformBlockSize = ReadLimit(GL_MAX_UNIFORM_BLOCK_SIZE),
                     .UniformBufferBindings = ReadLimit(GL_MAX_UNIFORM_BUFFER_BINDINGS),
                     .UniformBufferOffsetAlignment = std::max(ReadLimit(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT), 1U),

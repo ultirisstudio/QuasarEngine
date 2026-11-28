@@ -116,4 +116,61 @@ namespace Quasar
     private:
         TextureSpecification m_Specification;
     };
+
+    /// @brief Settings of a cube texture.
+    struct TextureCubeSpecification
+    {
+        std::uint32_t Size = 1;                        ///< The width and the height of each face, in pixels.
+        TextureFormat Format = TextureFormat::Rgba16F; ///< The format of the pixels, Rgba16F for the light of a sky.
+        bool Mipmaps = true;                           ///< Keeps smaller copies of the faces. See TextureCube::GenerateMipmaps().
+    };
+
+    /// @brief An image on the 6 faces of a cube, which the shaders read in a direction with a `samplerCube`, for example
+    /// a sky.
+    ///
+    /// A cube texture is created black with GraphicsContext::CreateTextureCube(), and a compute shader writes its faces,
+    /// see BindImage(). It is read with linear filtering, across the edges of its faces. Its faces are, in order, +X,
+    /// -X, +Y, -Y, +Z and -Z, as the layers of an `imageCube`.
+    class TextureCube
+    {
+    public:
+        virtual ~TextureCube() = default;
+
+        TextureCube(const TextureCube&) = delete;
+        TextureCube& operator=(const TextureCube&) = delete;
+        TextureCube(TextureCube&&) = delete;
+        TextureCube& operator=(TextureCube&&) = delete;
+
+        /// @brief Returns true if a cube texture can be created from the specification, whatever the graphics API. Its
+        /// size must not be 0. The reason a specification is refused is logged as an engine error.
+        static bool IsValid(const TextureCubeSpecification& specification);
+
+        /// @brief Makes the next draws and dispatches read the texture from a `layout(binding = N) uniform samplerCube`.
+        /// @param slot The N of the sampler. A slot that the graphics API does not have is refused with an engine error.
+        virtual void Bind(std::uint32_t slot) = 0;
+
+        /// @brief Makes the next dispatches write the 6 faces of one level of the texture into a
+        /// `layout(binding = N, rgba16f) writeonly uniform imageCube`, whose format matches the one of the texture.
+        /// @param unit The N of the image. A unit that the graphics API does not have is refused with an engine error.
+        /// @param level The level, 0 for the full size. A level that the texture does not have is refused with an engine
+        /// error, and so is a texture of format TextureFormat::Srgba8, which the shaders cannot write.
+        virtual void BindImage(std::uint32_t unit, std::uint32_t level) = 0;
+
+        /// @brief Computes the smaller levels from the full size one, once its faces are written. It does nothing
+        /// without mipmaps.
+        virtual void GenerateMipmaps() = 0;
+
+        /// @brief Returns the specification of the texture.
+        const TextureCubeSpecification& GetSpecification() const { return m_Specification; }
+
+        /// @brief Returns the number of levels: 1 without mipmaps, or one per halving of the size down to 1 pixel.
+        std::uint32_t GetLevelCount() const;
+
+    protected:
+        /// @brief Keeps the specification, which must be valid. See IsValid().
+        explicit TextureCube(const TextureCubeSpecification& specification);
+
+    private:
+        TextureCubeSpecification m_Specification;
+    };
 }

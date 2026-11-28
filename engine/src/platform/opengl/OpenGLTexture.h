@@ -36,4 +36,27 @@ namespace Quasar
         std::uint32_t m_Texture = 0;
         std::uint32_t m_Levels = 1;
     };
+
+    class OpenGLTextureCube final : public TextureCube
+    {
+    public:
+        static Scope<OpenGLTextureCube> Create(const TextureCubeSpecification& specification, OpenGLDevice& device);
+
+        ~OpenGLTextureCube() override;
+
+        OpenGLTextureCube(const OpenGLTextureCube&) = delete;
+        OpenGLTextureCube& operator=(const OpenGLTextureCube&) = delete;
+        OpenGLTextureCube(OpenGLTextureCube&&) = delete;
+        OpenGLTextureCube& operator=(OpenGLTextureCube&&) = delete;
+
+        void Bind(std::uint32_t slot) override;
+        void BindImage(std::uint32_t unit, std::uint32_t level) override;
+        void GenerateMipmaps() override;
+
+    private:
+        OpenGLTextureCube(const TextureCubeSpecification& specification, OpenGLDevice& device);
+
+        OpenGLDevice* m_Device;
+        std::uint32_t m_Texture = 0;
+    };
 }
