@@ -143,13 +143,13 @@ namespace Quasar
         }
     }
 
-    void SceneRenderer::RenderSky(const Camera& camera)
+    void SceneRenderer::RenderSky(const Camera& camera, const SkyDraw& sky)
     {
         const ProfilerSection section(&m_Renderer->GetContext().GetProfiler(), "Sky");
         const glm::mat4 viewRotation(glm::mat3(camera.GetView()));
-        m_SkyShader->SetMat4("u_ClipToSky", m_Sky->WorldToSky * glm::inverse(camera.GetProjection() * viewRotation));
-        m_SkyShader->SetFloat("u_Intensity", m_Sky->Intensity);
-        m_Sky->Map->Bind(0);
+        m_SkyShader->SetMat4("u_ClipToSky", sky.WorldToSky * glm::inverse(camera.GetProjection() * viewRotation));
+        m_SkyShader->SetFloat("u_Intensity", sky.Intensity);
+        sky.Map->Bind(0);
         m_SkyPass->Draw(*m_SkyPipeline, m_SceneFramebuffer.get());
     }
 
@@ -310,7 +310,7 @@ namespace Quasar
         }
         if (m_Sky)
         {
-            RenderSky(camera);
+            RenderSky(camera, *m_Sky);
         }
 
         const ProfilerSection section(profiler, "Post-processing");

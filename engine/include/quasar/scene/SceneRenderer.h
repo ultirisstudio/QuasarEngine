@@ -194,7 +194,7 @@ namespace Quasar
         static void AddToBatches(std::vector<Batch>& batches, const Batch& object);
         DirectionalShadow RenderShadows(const ShadowCamera& shadow);
         SceneAmbientOcclusion RenderAmbientOcclusion(const Camera& camera, glm::uvec2 size);
-        void RenderSky(const Camera& camera);
+        void RenderSky(const Camera& camera, const SkyDraw& sky);
 
         Renderer* m_Renderer;
         SceneRendererSettings m_Settings;
