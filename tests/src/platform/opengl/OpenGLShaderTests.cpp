@@ -6,9 +6,9 @@
 #include <quasar/core/Window.h>
 #include <quasar/log/Log.h>
 #include <quasar/log/MemoryLogSink.h>
-#include <quasar/renderer/Framebuffer.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Shader.h>
+#include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Shader.h>
 
 #include <doctest/doctest.h>
 

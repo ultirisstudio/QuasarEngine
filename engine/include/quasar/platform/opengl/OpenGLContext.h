@@ -6,8 +6,8 @@
 /// \date 2026-11-10
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/GraphicsAPI.h>
-#include <quasar/renderer/GraphicsContext.h>
+#include <quasar/renderer/api/GraphicsAPI.h>
+#include <quasar/renderer/api/GraphicsContext.h>
 
 #include <glm/vec2.hpp>
 

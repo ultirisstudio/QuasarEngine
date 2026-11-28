@@ -6,9 +6,9 @@
 
 #include <EditorContext.h>
 #include <EditorLayer.h>
-#include <EditorPanel.h>
 #include <EditorSettings.h>
-#include <EditorText.h>
+#include <ui/EditorPanel.h>
+#include <ui/EditorText.h>
 
 #include <quasar/core/Application.h>
 #include <quasar/core/Base.h>

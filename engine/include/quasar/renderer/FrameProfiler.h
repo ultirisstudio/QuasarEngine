@@ -7,7 +7,7 @@
 /// \date 2026-11-24
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/TimestampQuery.h>
+#include <quasar/renderer/api/TimestampQuery.h>
 
 #include <array>
 #include <cstddef>

@@ -1,7 +1,7 @@
-#include "GamepadPanel.h"
+#include "panels/GamepadPanel.h"
 
-#include "EditorText.h"
-#include "EditorUI.h"
+#include "ui/EditorText.h"
+#include "ui/EditorUI.h"
 
 #include <quasar/input/GamepadCodes.h>
 #include <quasar/input/GamepadState.h>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/TimestampQuery.h>
+#include <quasar/renderer/api/TimestampQuery.h>
 
 #include <cstdint>
 #include <optional>

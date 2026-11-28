@@ -3,8 +3,8 @@
 #include "helpers/TemporaryFiles.h"
 
 #include <EditorSettings.h>
-#include <Project.h>
-#include <ProjectPopups.h>
+#include <project/Project.h>
+#include <project/ProjectPopups.h>
 
 #include <quasar/io/File.h>
 #include <quasar/io/Path.h>

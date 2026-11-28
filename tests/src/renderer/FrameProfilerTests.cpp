@@ -1,6 +1,6 @@
 #include <quasar/core/Base.h>
 #include <quasar/renderer/FrameProfiler.h>
-#include <quasar/renderer/TimestampQuery.h>
+#include <quasar/renderer/api/TimestampQuery.h>
 
 #include <doctest/doctest.h>
 

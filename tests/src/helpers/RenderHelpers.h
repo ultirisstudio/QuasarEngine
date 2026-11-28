@@ -1,6 +1,6 @@
 #pragma once
 
-#include <quasar/renderer/Framebuffer.h>
+#include <quasar/renderer/api/Framebuffer.h>
 
 #include <glad/gl.h>
 

@@ -5,8 +5,8 @@
 /// \author Kurogenshi
 /// \date 2026-11-19
 
-#include <quasar/renderer/Material.h>
-#include <quasar/renderer/Mesh.h>
+#include <quasar/renderer/material/Material.h>
+#include <quasar/renderer/mesh/Mesh.h>
 
 namespace Quasar
 {

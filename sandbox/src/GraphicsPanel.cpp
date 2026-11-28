@@ -2,8 +2,8 @@
 
 #include <quasar/core/Application.h>
 #include <quasar/core/Window.h>
-#include <quasar/renderer/Bloom.h>
-#include <quasar/renderer/PostProcessing.h>
+#include <quasar/renderer/effects/Bloom.h>
+#include <quasar/renderer/effects/PostProcessing.h>
 #include <quasar/scene/SceneRenderer.h>
 
 #include <imgui.h>

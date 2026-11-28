@@ -1,9 +1,9 @@
 #pragma once
 
 #include "EditorContext.h"
-#include "EditorPanel.h"
 #include "EditorSettings.h"
-#include "ProjectPopups.h"
+#include "project/ProjectPopups.h"
+#include "ui/EditorPanel.h"
 
 #include <quasar/core/Base.h>
 #include <quasar/core/Layer.h>

@@ -6,8 +6,8 @@
 #include <quasar/renderer/Color.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/Frustum.h>
-#include <quasar/renderer/FullscreenPass.h>
-#include <quasar/renderer/GraphicsContext.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/effects/FullscreenPass.h>
 #include <quasar/scene/Entity.h>
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>

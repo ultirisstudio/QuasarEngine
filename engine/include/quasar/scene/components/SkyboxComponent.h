@@ -5,7 +5,7 @@
 /// \author Kurogenshi
 /// \date 2026-11-28
 
-#include <quasar/renderer/Environment.h>
+#include <quasar/renderer/lighting/Environment.h>
 
 namespace Quasar
 {

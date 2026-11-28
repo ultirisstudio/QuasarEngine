@@ -1,6 +1,6 @@
 #pragma once
 
-#include <EditorPanel.h>
+#include <ui/EditorPanel.h>
 
 #include <quasar/log/MemoryLogSink.h>
 

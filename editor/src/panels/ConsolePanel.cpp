@@ -1,6 +1,6 @@
 #include "panels/ConsolePanel.h"
 
-#include "EditorText.h"
+#include "ui/EditorText.h"
 
 #include <quasar/log/Log.h>
 

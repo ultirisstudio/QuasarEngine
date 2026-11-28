@@ -1,7 +1,7 @@
 #pragma once
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/Shader.h>
+#include <quasar/renderer/api/Shader.h>
 
 #include <cstddef>
 #include <cstdint>

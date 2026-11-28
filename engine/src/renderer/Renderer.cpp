@@ -1,12 +1,12 @@
 #include <quasar/renderer/Renderer.h>
 
-#include <renderer/LightsBuffer.h>
+#include <renderer/lighting/LightsBuffer.h>
 
 #include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
-#include <quasar/renderer/Environment.h>
-#include <quasar/renderer/Shader.h>
 #include <quasar/renderer/ShaderBindings.h>
+#include <quasar/renderer/api/Shader.h>
+#include <quasar/renderer/lighting/Environment.h>
 
 #include <glm/gtc/matrix_inverse.hpp>
 #include <glm/mat3x3.hpp>

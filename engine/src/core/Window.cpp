@@ -4,7 +4,7 @@
 #include <quasar/events/WindowEvent.h>
 #include <quasar/log/Log.h>
 
-#include <renderer/GraphicsContextFactory.h>
+#include <renderer/api/GraphicsContextFactory.h>
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>

@@ -4,11 +4,11 @@
 
 #include <quasar/core/Base.h>
 #include <quasar/core/Layer.h>
-#include <quasar/renderer/Environment.h>
-#include <quasar/renderer/Material.h>
-#include <quasar/renderer/Mesh.h>
-#include <quasar/renderer/PbrTextures.h>
-#include <quasar/renderer/Texture.h>
+#include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/lighting/Environment.h>
+#include <quasar/renderer/material/Material.h>
+#include <quasar/renderer/material/PbrTextures.h>
+#include <quasar/renderer/mesh/Mesh.h>
 #include <quasar/scene/Entity.h>
 #include <quasar/scene/FlyCameraController.h>
 #include <quasar/scene/Scene.h>

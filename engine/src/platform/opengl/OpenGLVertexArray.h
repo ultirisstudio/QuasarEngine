@@ -1,8 +1,8 @@
 #pragma once
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/Buffer.h>
-#include <quasar/renderer/VertexArray.h>
+#include <quasar/renderer/api/Buffer.h>
+#include <quasar/renderer/api/VertexArray.h>
 
 #include <cstdint>
 

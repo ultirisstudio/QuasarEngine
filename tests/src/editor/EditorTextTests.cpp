@@ -1,7 +1,7 @@
 #include "helpers/EditorLocale.h"
 #include "helpers/LogHelpers.h"
 
-#include <EditorText.h>
+#include <ui/EditorText.h>
 
 #include <quasar/localization/Localization.h>
 #include <quasar/localization/TextLayout.h>

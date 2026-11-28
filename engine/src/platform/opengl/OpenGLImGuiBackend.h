@@ -2,7 +2,7 @@
 
 #include <imgui/ImGuiBackend.h>
 
-#include <quasar/renderer/GraphicsContext.h>
+#include <quasar/renderer/api/GraphicsContext.h>
 
 namespace Quasar
 {
