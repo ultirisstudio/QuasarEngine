@@ -5,6 +5,8 @@
 
 #include <stb_image.h>
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -19,7 +21,7 @@ namespace Quasar
 {
     namespace
     {
-        constexpr int Channels = 4;
+        constexpr std::size_t Channels = 4;
 
         struct PixelsDeleter
         {
@@ -46,7 +48,7 @@ namespace Quasar
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
             const auto* data = reinterpret_cast<const stbi_uc*>(encoded.data());
             const std::unique_ptr<stbi_uc, PixelsDeleter> pixels(
-                stbi_load_from_memory(data, static_cast<int>(encoded.size()), &width, &height, &fileChannels, Channels));
+                stbi_load_from_memory(data, static_cast<int>(encoded.size()), &width, &height, &fileChannels, static_cast<int>(Channels)));
             if (pixels == nullptr)
             {
                 QUASAR_ENGINE_ERROR("Cannot decode the image {}: {}", name, stbi_failure_reason());
@@ -74,5 +76,47 @@ namespace Quasar
     std::optional<Image> Image::FromMemory(std::span<const std::byte> encoded)
     {
         return Decode(encoded, "in memory");
+    }
+
+    std::optional<Image> Image::CombineChannels(const std::array<ImageChannel, 4>& channels)
+    {
+        const auto hasSource = [](const ImageChannel& channel) { return channel.Source != nullptr; };
+        if (std::ranges::none_of(channels, hasSource))
+        {
+            QUASAR_ENGINE_ERROR("Cannot combine the channels of images without any image");
+            return std::nullopt;
+        }
+        const Image& size = *std::ranges::find_if(channels, hasSource)->Source;
+        const std::size_t bytes = std::size_t{size.Width} * size.Height * Channels;
+        for (const ImageChannel& channel : channels)
+        {
+            if (channel.Source == nullptr)
+            {
+                continue;
+            }
+            if (channel.Source->Width != size.Width || channel.Source->Height != size.Height)
+            {
+                QUASAR_ENGINE_ERROR("Cannot combine the channels of images of {}x{} and {}x{}: they must have the same size", size.Width, size.Height,
+                                    channel.Source->Width, channel.Source->Height);
+                return std::nullopt;
+            }
+            if (channel.Source->Pixels.size() != bytes)
+            {
+                QUASAR_ENGINE_ERROR("Cannot combine the channels of an image of {}x{} with {} bytes instead of {}", size.Width, size.Height,
+                                    channel.Source->Pixels.size(), bytes);
+                return std::nullopt;
+            }
+        }
+
+        Image image{.Width = size.Width, .Height = size.Height, .Pixels = std::vector<std::byte>(bytes)};
+        for (std::size_t channel = 0; channel < channels.size(); ++channel)
+        {
+            const ImageChannel& from = channels.at(channel);
+            for (std::size_t pixel = channel; pixel < bytes; pixel += Channels)
+            {
+                image.Pixels[pixel] = from.Source != nullptr ? from.Source->Pixels[pixel - channel] : static_cast<std::byte>(from.Value);
+            }
+        }
+        return image;
     }
 }

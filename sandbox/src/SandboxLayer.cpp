@@ -18,6 +18,7 @@
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/GraphicsContext.h>
 #include <quasar/renderer/Lights.h>
+#include <quasar/renderer/PbrTextures.h>
 #include <quasar/renderer/PipelineLibrary.h>
 #include <quasar/renderer/PostProcessing.h>
 #include <quasar/renderer/Primitives.h>
@@ -36,6 +37,8 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <filesystem>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -43,7 +46,6 @@ namespace Quasar::Sandbox
 {
     namespace
     {
-        constexpr glm::vec4 White{1.0f};
         constexpr glm::vec3 SkyColor{0.45f, 0.62f, 0.85f};
         constexpr float StickLookSpeed = 1500.0f;
         constexpr GamepadId Gamepad{0};
@@ -63,6 +65,12 @@ namespace Quasar::Sandbox
         constexpr glm::vec3 CameraStart{-24.0f, 24.0f, 32.0f};
         constexpr float CameraStartYaw = -37.0f;
         constexpr float CameraStartPitch = -20.0f;
+
+        constexpr SandboxMaterial GroundMaterial{.Name = "Ground", .TestTexture = "test3.png"};
+        constexpr std::array<SandboxMaterial, 4> ObjectMaterials{{{.Name = "Bricks", .TestTexture = "test.png"},
+                                                                  {.Name = "Metal", .TestTexture = "test2.png"},
+                                                                  {.Name = "Wood", .TestTexture = "test.png"},
+                                                                  {.Name = "Tiles", .TestTexture = "test2.png"}}};
 
         struct SpinComponent
         {
@@ -285,56 +293,55 @@ namespace Quasar::Sandbox
 
     bool SandboxLayer::CreateMaterials(GraphicsContext& context, const PipelineLibrary& pipelines)
     {
-        const std::filesystem::path textures = GetResourcesDirectory() / "sandbox" / "textures";
-        Texture2D* ground = AddTexture(context, textures / "test3.png");
-        const std::array<Texture2D*, 2> objects{AddTexture(context, textures / "test.png"), AddTexture(context, textures / "test2.png")};
-
-        m_GroundMaterial = AddMaterial(pipelines, PipelineLibrary::Pbr, ground, {0.8f, 0.8f, 0.8f, 1.0f});
+        m_GroundMaterial = AddPbrMaterial(context, pipelines, GroundMaterial);
         if (m_GroundMaterial == nullptr)
         {
             return false;
         }
-        m_GroundMaterial->SetFloat("Roughness", 0.9f);
-
         for (std::size_t index = 0; index < m_ObjectMaterials.size(); ++index)
         {
-            Material* material = AddMaterial(pipelines, PipelineLibrary::Pbr, objects.at(index / 2), White);
-            if (material == nullptr)
+            m_ObjectMaterials.at(index) = AddPbrMaterial(context, pipelines, ObjectMaterials.at(index));
+            if (m_ObjectMaterials.at(index) == nullptr)
             {
                 return false;
             }
-            const bool shiny = index % 2 == 1;
-            material->SetFloat("Roughness", shiny ? 0.25f : 0.85f);
-            m_ObjectMaterials.at(index) = material;
         }
-
         for (const glm::vec3& color : LightColors)
         {
-            m_BulbMaterials.push_back(AddMaterial(pipelines, PipelineLibrary::Unlit, nullptr, glm::vec4(color * BulbBrightness, 1.0f)));
+            m_BulbMaterials.push_back(AddUnlitMaterial(pipelines, glm::vec4(color * BulbBrightness, 1.0f)));
         }
         return std::ranges::none_of(m_BulbMaterials, [](const Material* bulb) { return bulb == nullptr; });
     }
 
-    Texture2D* SandboxLayer::AddTexture(GraphicsContext& context, const std::filesystem::path& file)
+    Material* SandboxLayer::AddPbrMaterial(GraphicsContext& context, const PipelineLibrary& pipelines, const SandboxMaterial& description)
     {
-        Scope<Texture2D> texture = context.LoadTexture2D(file);
-        if (texture == nullptr)
+        Scope<Material> material = pipelines.CreateMaterial(PipelineLibrary::Pbr);
+        if (material == nullptr)
         {
-            QUASAR_WARN("The sandbox uses white instead of '{}'", file.generic_string());
             return nullptr;
         }
-        return m_Textures.emplace_back(std::move(texture)).get();
+        const std::filesystem::path resources = GetResourcesDirectory() / "sandbox";
+        const std::filesystem::path folder = resources / "materials" / description.Name;
+        std::error_code error;
+        PbrTextureFiles files = std::filesystem::is_directory(folder, error) ? PbrTextureFiles::FromFolder(folder) : PbrTextureFiles{};
+        if (files.IsEmpty())
+        {
+            QUASAR_WARN("The sandbox draws the material '{}' with a test texture, until its maps are in '{}'", description.Name, folder.generic_string());
+            files.Color = resources / "textures" / description.TestTexture;
+        }
+        m_Textures.push_back(PbrTextures::Load(context, files));
+        m_Textures.back().ApplyTo(*material);
+        return m_Materials.emplace_back(std::move(material)).get();
     }
 
-    Material* SandboxLayer::AddMaterial(const PipelineLibrary& pipelines, std::string_view pipeline, Texture2D* texture, glm::vec4 color)
+    Material* SandboxLayer::AddUnlitMaterial(const PipelineLibrary& pipelines, glm::vec4 color)
     {
-        Scope<Material> material = pipelines.CreateMaterial(pipeline);
+        Scope<Material> material = pipelines.CreateMaterial(PipelineLibrary::Unlit);
         if (material == nullptr)
         {
             return nullptr;
         }
         material->SetVec4("Color", color);
-        material->SetTexture("Texture", texture);
         return m_Materials.emplace_back(std::move(material)).get();
     }
 

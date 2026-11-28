@@ -71,6 +71,7 @@ target_sources(QuasarEngine
         src/renderer/LightsBuffer.h
         src/renderer/Material.cpp
         src/renderer/Mesh.cpp
+        src/renderer/PbrTextures.cpp
         src/renderer/Pipeline.cpp
         src/renderer/PipelineLibrary.cpp
         src/renderer/PostProcessing.cpp
@@ -145,6 +146,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/Lights.h
             include/quasar/renderer/Material.h
             include/quasar/renderer/Mesh.h
+            include/quasar/renderer/PbrTextures.h
             include/quasar/renderer/Pipeline.h
             include/quasar/renderer/PipelineLibrary.h
             include/quasar/renderer/PostProcessing.h

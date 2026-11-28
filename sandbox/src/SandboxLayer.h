@@ -6,7 +6,7 @@
 #include <quasar/core/Layer.h>
 #include <quasar/renderer/Material.h>
 #include <quasar/renderer/Mesh.h>
-#include <quasar/renderer/Texture.h>
+#include <quasar/renderer/PbrTextures.h>
 #include <quasar/scene/Entity.h>
 #include <quasar/scene/FlyCameraController.h>
 #include <quasar/scene/Scene.h>
@@ -17,7 +17,6 @@
 
 #include <array>
 #include <cstddef>
-#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,6 +30,12 @@ namespace Quasar
 
 namespace Quasar::Sandbox
 {
+    struct SandboxMaterial
+    {
+        std::string_view Name;
+        std::string_view TestTexture;
+    };
+
     class SandboxLayer final : public Layer
     {
     public:
@@ -46,8 +51,8 @@ namespace Quasar::Sandbox
     private:
         bool CreateScene();
         bool CreateMaterials(GraphicsContext& context, const PipelineLibrary& pipelines);
-        Texture2D* AddTexture(GraphicsContext& context, const std::filesystem::path& file);
-        Material* AddMaterial(const PipelineLibrary& pipelines, std::string_view pipeline, Texture2D* texture, glm::vec4 color);
+        Material* AddPbrMaterial(GraphicsContext& context, const PipelineLibrary& pipelines, const SandboxMaterial& description);
+        Material* AddUnlitMaterial(const PipelineLibrary& pipelines, glm::vec4 color);
         Entity AddObject(std::string name, const Mesh& mesh, Material& material, const TransformComponent& transform);
         void BuildCube();
         void PlaceLights(std::size_t side, float start);
@@ -65,7 +70,7 @@ namespace Quasar::Sandbox
         Scope<Mesh> m_Cube;
         Scope<Mesh> m_Sphere;
         Scope<Mesh> m_GroundMesh;
-        std::vector<Scope<Texture2D>> m_Textures;
+        std::vector<PbrTextures> m_Textures;
         std::vector<Scope<Material>> m_Materials;
         Material* m_GroundMaterial = nullptr;
         std::array<Material*, 4> m_ObjectMaterials{};
