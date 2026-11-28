@@ -177,3 +177,69 @@ TEST_CASE("Only a compute shader is dispatched, over at most 65535 groups per ax
     CHECK(context.CreatePipeline({.Shader = compute.get()}) == nullptr);
     CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
 }
+
+TEST_CASE("A cube texture reads back the pixels of its 6 faces at a level")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    const Quasar::Scope<Quasar::TextureCube> cube = context.CreateTextureCube({.Size = 8});
+    REQUIRE(cube != nullptr);
+    const Quasar::Scope<Quasar::Shader> shader = fixture.CreateShader(FacesShader);
+    shader->SetFloat("u_Value", 0.25f);
+    cube->BindImage(2, 0);
+    context.DispatchCompute(*shader, {2, 2, 6});
+
+    const std::vector<glm::vec4> pixels = cube->Read(0);
+
+    REQUIRE(pixels.size() == 6 * 8 * 8);
+    CHECK(pixels.at((3 * 64) + (2 * 8) + 5) == glm::vec4(3.0f, 0.25f, 5.0f, 1.0f));
+    CHECK(pixels.at((5 * 64) + 63) == glm::vec4(5.0f, 0.25f, 7.0f, 1.0f));
+    CHECK(cube->Read(3).size() == 6);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+
+    const TestHelpers::ScopedLog missing;
+    CHECK(cube->Read(4).empty());
+    CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+}
+
+TEST_CASE("A compute shader writes a level of a 2D texture as an image")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    const Quasar::Scope<Quasar::Texture2D> texture =
+        context.CreateTexture2D({.Width = 4, .Height = 4, .Format = Quasar::TextureFormat::Rgba16F, .Mipmaps = false}, {});
+    REQUIRE(texture != nullptr);
+    const Quasar::Scope<Quasar::Shader> shader = fixture.CreateShader(R"(
+#type compute
+#version 450 core
+layout(local_size_x = 4, local_size_y = 4) in;
+layout(binding = 1, rgba16f) writeonly uniform image2D u_Image;
+
+void main()
+{
+    ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+    imageStore(u_Image, texel, vec4(float(texel.x), float(texel.y), 0.5, 1.0));
+}
+)");
+
+    texture->BindImage(1, 0);
+    context.DispatchCompute(*shader, {1, 1, 1});
+
+    texture->Bind(6);
+    glActiveTexture(GL_TEXTURE6);
+    GLint name = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
+    std::vector<glm::vec4> pixels(16);
+    glGetTextureImage(static_cast<GLuint>(name), 0, GL_RGBA, GL_FLOAT, static_cast<GLsizei>(pixels.size() * sizeof(glm::vec4)), pixels.data());
+    CHECK(pixels.at((2 * 4) + 3) == glm::vec4(3.0f, 2.0f, 0.5f, 1.0f));
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+
+    const Quasar::Scope<Quasar::Texture2D> colors = context.CreateTexture2D({.Width = 4, .Height = 4, .Mipmaps = false}, {});
+    REQUIRE(colors != nullptr);
+    const TestHelpers::ScopedLog refused;
+    colors->BindImage(1, 0);
+    texture->BindImage(1, 1);
+    CHECK(TestHelpers::CountErrors() == 2);
+}

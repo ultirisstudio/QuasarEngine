@@ -3,9 +3,12 @@
 #include <quasar/core/Base.h>
 #include <quasar/renderer/Texture.h>
 
+#include <glm/vec4.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 namespace Quasar
 {
@@ -24,6 +27,7 @@ namespace Quasar
         OpenGLTexture2D& operator=(OpenGLTexture2D&&) = delete;
 
         void Bind(std::uint32_t slot) override;
+        void BindImage(std::uint32_t unit, std::uint32_t level) override;
         ImTextureID GetImGuiTexture() const override;
 
     private:
@@ -52,6 +56,7 @@ namespace Quasar
         void Bind(std::uint32_t slot) override;
         void BindImage(std::uint32_t unit, std::uint32_t level) override;
         void GenerateMipmaps() override;
+        std::vector<glm::vec4> Read(std::uint32_t level) const override;
 
     private:
         OpenGLTextureCube(const TextureCubeSpecification& specification, OpenGLDevice& device);
