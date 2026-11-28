@@ -5,6 +5,7 @@
 /// \author Kurogenshi
 /// \date 2026-11-18
 
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <imgui.h>
 
@@ -125,6 +126,14 @@ namespace Quasar
     private:
         TextureSpecification m_Specification;
     };
+
+    /// @brief Returns the direction, of length 1, of the center of a pixel of a face of a cube texture, as described in
+    /// TextureCube.
+    /// @param face The face, from 0 for +X to 5 for -Z.
+    /// @param x The column, from 0 on the left.
+    /// @param y The row, from 0 at the top.
+    /// @param size The size of the face, in pixels.
+    glm::vec3 GetTextureCubeDirection(std::uint32_t face, std::uint32_t x, std::uint32_t y, std::uint32_t size);
 
     /// @brief Settings of a cube texture.
     struct TextureCubeSpecification

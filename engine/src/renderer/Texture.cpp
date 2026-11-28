@@ -2,6 +2,9 @@
 
 #include <quasar/log/Log.h>
 
+#include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
+
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -50,6 +53,28 @@ namespace Quasar
             return;
         }
         Write(pixels);
+    }
+
+    glm::vec3 GetTextureCubeDirection(std::uint32_t face, std::uint32_t x, std::uint32_t y, std::uint32_t size)
+    {
+        const auto side = static_cast<float>(size);
+        const float u = (2.0f * (static_cast<float>(x) + 0.5f) / side) - 1.0f;
+        const float v = (2.0f * (static_cast<float>(y) + 0.5f) / side) - 1.0f;
+        switch (face)
+        {
+            case 0:
+                return glm::normalize(glm::vec3(1.0f, -v, -u));
+            case 1:
+                return glm::normalize(glm::vec3(-1.0f, -v, u));
+            case 2:
+                return glm::normalize(glm::vec3(u, 1.0f, v));
+            case 3:
+                return glm::normalize(glm::vec3(u, -1.0f, -v));
+            case 4:
+                return glm::normalize(glm::vec3(u, -v, 1.0f));
+            default:
+                return glm::normalize(glm::vec3(-u, -v, -1.0f));
+        }
     }
 
     TextureCube::TextureCube(const TextureCubeSpecification& specification) : m_Specification(specification) {}

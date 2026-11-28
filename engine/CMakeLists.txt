@@ -80,6 +80,7 @@ target_sources(QuasarEngine
         src/renderer/Renderer.cpp
         src/renderer/Shader.cpp
         src/renderer/Shadows.cpp
+        src/renderer/SphericalHarmonics.cpp
         src/renderer/Texture.cpp
         src/renderer/ToneMapper.cpp
         src/renderer/UniformBlockLayout.cpp
@@ -158,6 +159,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/Shader.h
             include/quasar/renderer/ShaderBindings.h
             include/quasar/renderer/Shadows.h
+            include/quasar/renderer/SphericalHarmonics.h
             include/quasar/renderer/Texture.h
             include/quasar/renderer/TimestampQuery.h
             include/quasar/renderer/ToneMapper.h
