@@ -107,7 +107,7 @@ void main()
         {
             m_SeenChanges.push_back(GetContext().GetFrameStatistics().StateChanges);
             m_Objects->Pipeline->Bind();
-            if (m_SeenChanges.size() == 3)
+            if (m_SeenChanges.size() == 4)
             {
                 Quasar::Application::Get().Close();
             }
@@ -225,12 +225,13 @@ TEST_CASE("Without ImGui, the context keeps what is in place from one frame to t
     const TestHelpers::ScopedLog log;
 
     const std::vector<std::uint32_t> withoutImGui = RenderFrames(false);
-    REQUIRE(withoutImGui.size() == 3);
+    REQUIRE(withoutImGui.size() == 4);
     CHECK(withoutImGui[1] > 0);
     CHECK(withoutImGui[2] == 0);
+    CHECK(withoutImGui[3] == 0);
 
     const std::vector<std::uint32_t> withImGui = RenderFrames(true);
-    REQUIRE(withImGui.size() == 3);
-    CHECK(withImGui[1] > 0);
-    CHECK(withImGui[2] == withImGui[1]);
+    REQUIRE(withImGui.size() == 4);
+    CHECK(withImGui[2] > 0);
+    CHECK(withImGui[3] == withImGui[2]);
 }

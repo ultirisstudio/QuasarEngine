@@ -4,6 +4,7 @@
 
 #include <quasar/core/Base.h>
 #include <quasar/core/Layer.h>
+#include <quasar/renderer/Environment.h>
 #include <quasar/renderer/Material.h>
 #include <quasar/renderer/Mesh.h>
 #include <quasar/renderer/PbrTextures.h>
@@ -72,7 +73,7 @@ namespace Quasar::Sandbox
         Entity m_Ground;
         FlyCameraController m_CameraController;
         PerformancePanel m_Performance;
-        Scope<TextureCube> m_SkyMap;
+        Scope<Environment> m_SkyMap;
         Scope<Mesh> m_Cube;
         Scope<Mesh> m_Sphere;
         Scope<Mesh> m_GroundMesh;

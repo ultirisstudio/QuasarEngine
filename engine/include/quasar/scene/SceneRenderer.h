@@ -97,7 +97,7 @@ namespace Quasar
         /// and for the shadow map.
         ///
         /// The sky of the first SkyboxComponent that has a map is drawn behind the meshes, instead of the background
-        /// color.
+        /// color, and lights the scene: see SceneLights::Environment.
         ///
         /// Each step is a section of the profiler of the graphics context: "Gather and cull", "Sort and batch",
         /// "Shadows", "Depth prepass", "Ambient occlusion", "Scene", "Sky" and "Post-processing", which holds a section
@@ -154,13 +154,6 @@ namespace Quasar
             Scope<FullscreenPass> SkyPass;
         };
 
-        struct SkyDraw
-        {
-            TextureCube* Map = nullptr;
-            float Intensity = 1.0f;
-            glm::mat4 WorldToSky{1.0f};
-        };
-
         enum class DrawPasses : std::uint8_t
         {
             Scene,
@@ -194,7 +187,7 @@ namespace Quasar
         static void AddToBatches(std::vector<Batch>& batches, const Batch& object);
         DirectionalShadow RenderShadows(const ShadowCamera& shadow);
         SceneAmbientOcclusion RenderAmbientOcclusion(const Camera& camera, glm::uvec2 size);
-        void RenderSky(const Camera& camera, const SkyDraw& sky);
+        void RenderSky(const Camera& camera, const SceneEnvironment& sky);
 
         Renderer* m_Renderer;
         SceneRendererSettings m_Settings;
@@ -209,7 +202,6 @@ namespace Quasar
         Scope<Shader> m_SkyShader;
         Scope<Pipeline> m_SkyPipeline;
         Scope<FullscreenPass> m_SkyPass;
-        std::optional<SkyDraw> m_Sky;
         SceneLights m_Lights;
         std::vector<glm::mat4> m_DrawList;
         std::vector<DrawKey> m_DrawOrder;

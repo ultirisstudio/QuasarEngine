@@ -83,7 +83,7 @@ void main()
     }
 
     float occlusion = ReadAmbientOcclusion();
-    color = color * GetDirectOcclusion(occlusion) + u_DirectionalColor * base.rgb * u_DirectionalAmbient * occlusion;
+    color = color * GetDirectOcclusion(occlusion) + GetEnvironmentDiffuse(normal) * base.rgb * occlusion;
 
     o_Color = vec4(color, base.a);
 }
