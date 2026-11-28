@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 namespace Quasar
 {
@@ -47,6 +48,27 @@ namespace Quasar
                 return mipmaps ? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST;
             }
             return mipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR;
+        }
+
+        bool CanBindImage(const OpenGLDevice& device, std::uint32_t unit, std::uint32_t level, std::uint32_t levels, TextureFormat format)
+        {
+            const std::uint32_t unitCount = device.GetLimits().ImageUnits;
+            if (unit >= unitCount)
+            {
+                QUASAR_ENGINE_ERROR("Cannot bind a texture to the image unit {}: OpenGL has the units 0 to {}", unit, unitCount - 1);
+                return false;
+            }
+            if (level >= levels)
+            {
+                QUASAR_ENGINE_ERROR("Cannot bind the level {} of a texture of {} levels as an image", level, levels);
+                return false;
+            }
+            if (format == TextureFormat::Srgba8)
+            {
+                QUASAR_ENGINE_ERROR("Cannot bind a texture of format Srgba8 as an image: the shaders cannot write sRGB");
+                return false;
+            }
+            return true;
         }
 
         GLint GetWrap(TextureWrap wrap)
@@ -133,6 +155,16 @@ namespace Quasar
             return;
         }
         m_Device->GetState().BindTexture(slot, m_Texture);
+    }
+
+    void OpenGLTexture2D::BindImage(std::uint32_t unit, std::uint32_t level)
+    {
+        if (!CanBindImage(*m_Device, unit, level, m_Levels, GetSpecification().Format))
+        {
+            return;
+        }
+        ++m_Device->GetStatistics().TextureBinds;
+        glBindImageTexture(unit, m_Texture, static_cast<GLint>(level), GL_FALSE, 0, GL_WRITE_ONLY, GetPixelFormat(GetSpecification().Format).Internal);
     }
 
     ImTextureID OpenGLTexture2D::GetImGuiTexture() const
@@ -225,20 +257,8 @@ namespace Quasar
 
     void OpenGLTextureCube::BindImage(std::uint32_t unit, std::uint32_t level)
     {
-        const std::uint32_t unitCount = m_Device->GetLimits().ImageUnits;
-        if (unit >= unitCount)
+        if (!CanBindImage(*m_Device, unit, level, GetLevelCount(), GetSpecification().Format))
         {
-            QUASAR_ENGINE_ERROR("Cannot bind a cube texture to the image unit {}: OpenGL has the units 0 to {}", unit, unitCount - 1);
-            return;
-        }
-        if (level >= GetLevelCount())
-        {
-            QUASAR_ENGINE_ERROR("Cannot bind the level {} of a cube texture of {} levels as an image", level, GetLevelCount());
-            return;
-        }
-        if (GetSpecification().Format == TextureFormat::Srgba8)
-        {
-            QUASAR_ENGINE_ERROR("Cannot bind a cube texture of format Srgba8 as an image: the shaders cannot write sRGB");
             return;
         }
         ++m_Device->GetStatistics().TextureBinds;
@@ -251,5 +271,18 @@ namespace Quasar
         {
             glGenerateTextureMipmap(m_Texture);
         }
+    }
+
+    std::vector<glm::vec4> OpenGLTextureCube::Read(std::uint32_t level) const
+    {
+        if (level >= GetLevelCount())
+        {
+            QUASAR_ENGINE_ERROR("Cannot read the level {} of a cube texture of {} levels", level, GetLevelCount());
+            return {};
+        }
+        const std::size_t size = std::max(GetSpecification().Size >> level, 1U);
+        std::vector<glm::vec4> pixels(size * size * 6);
+        glGetTextureImage(m_Texture, static_cast<GLint>(level), GL_RGBA, GL_FLOAT, static_cast<GLsizei>(pixels.size() * sizeof(glm::vec4)), pixels.data());
+        return pixels;
     }
 }

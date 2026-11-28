@@ -5,11 +5,14 @@
 /// \author Kurogenshi
 /// \date 2026-11-18
 
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 #include <imgui.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 namespace Quasar
 {
@@ -97,6 +100,13 @@ namespace Quasar
         /// @param slot The N of the sampler. A slot that the graphics API does not have is refused with an engine error.
         virtual void Bind(std::uint32_t slot) = 0;
 
+        /// @brief Makes the next dispatches write one level of the texture into a
+        /// `layout(binding = N, rgba16f) writeonly uniform image2D`, whose format matches the one of the texture.
+        /// @param unit The N of the image. A unit that the graphics API does not have is refused with an engine error.
+        /// @param level The level, 0 for the full size. A level that the texture does not have is refused with an engine
+        /// error, and so is a texture of format TextureFormat::Srgba8, which the shaders cannot write.
+        virtual void BindImage(std::uint32_t unit, std::uint32_t level) = 0;
+
         /// @brief Returns the texture that ImGui::Image() draws, upright with the default texture coordinates.
         virtual ImTextureID GetImGuiTexture() const = 0;
 
@@ -117,6 +127,14 @@ namespace Quasar
         TextureSpecification m_Specification;
     };
 
+    /// @brief Returns the direction, of length 1, of the center of a pixel of a face of a cube texture, as described in
+    /// TextureCube.
+    /// @param face The face, from 0 for +X to 5 for -Z.
+    /// @param x The column, from 0 on the left.
+    /// @param y The row, from 0 at the top.
+    /// @param size The size of the face, in pixels.
+    glm::vec3 GetTextureCubeDirection(std::uint32_t face, std::uint32_t x, std::uint32_t y, std::uint32_t size);
+
     /// @brief Settings of a cube texture.
     struct TextureCubeSpecification
     {
@@ -130,7 +148,9 @@ namespace Quasar
     ///
     /// A cube texture is created black with GraphicsContext::CreateTextureCube(), and a compute shader writes its faces,
     /// see BindImage(). It is read with linear filtering, across the edges of its faces. Its faces are, in order, +X,
-    /// -X, +Y, -Y, +Z and -Z, as the layers of an `imageCube`.
+    /// -X, +Y, -Y, +Z and -Z, as the layers of an `imageCube`. The pixel of column x and row y of a face of size s is in
+    /// the direction given, with `u = 2 (x + 0.5) / s - 1` and `v = 2 (y + 0.5) / s - 1`, by `(1, -v, -u)` for +X,
+    /// `(-1, -v, u)` for -X, `(u, 1, v)` for +Y, `(u, -1, -v)` for -Y, `(u, -v, 1)` for +Z and `(-u, -v, -1)` for -Z.
     class TextureCube
     {
     public:
@@ -159,6 +179,13 @@ namespace Quasar
         /// @brief Computes the smaller levels from the full size one, once its faces are written. It does nothing
         /// without mipmaps.
         virtual void GenerateMipmaps() = 0;
+
+        /// @brief Reads the pixels of one level back from the graphics card, for example to compute what the faces hold.
+        /// It waits for the graphics card, so it is meant for loading, not for each frame.
+        /// @param level The level, 0 for the full size.
+        /// @return The red, green, blue and alpha of the pixels of the 6 faces one after the other, each face from its
+        /// first row, or nothing if the texture does not have the level. The reason is logged as an engine error.
+        virtual std::vector<glm::vec4> Read(std::uint32_t level) const = 0;
 
         /// @brief Returns the specification of the texture.
         const TextureCubeSpecification& GetSpecification() const { return m_Specification; }

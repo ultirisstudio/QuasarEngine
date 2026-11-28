@@ -131,25 +131,25 @@ namespace Quasar
 
     void SceneRenderer::GatherSky(Scene& scene)
     {
-        m_Sky.reset();
+        m_Lights.Environment = {};
         for (const auto [handle, sky] : scene.GetRegistry().view<SkyboxComponent>().each())
         {
             if (sky.Map != nullptr)
             {
                 const glm::mat4 rotation = glm::mat4_cast(Entity(handle, &scene).GetWorldTransform().Rotation);
-                m_Sky = SkyDraw{.Map = sky.Map, .Intensity = sky.Intensity, .WorldToSky = glm::transpose(rotation)};
+                m_Lights.Environment = {.Map = sky.Map, .Intensity = sky.Intensity, .WorldToEnvironment = glm::transpose(rotation)};
                 return;
             }
         }
     }
 
-    void SceneRenderer::RenderSky(const Camera& camera, const SkyDraw& sky)
+    void SceneRenderer::RenderSky(const Camera& camera, const SceneEnvironment& sky)
     {
         const ProfilerSection section(&m_Renderer->GetContext().GetProfiler(), "Sky");
         const glm::mat4 viewRotation(glm::mat3(camera.GetView()));
-        m_SkyShader->SetMat4("u_ClipToSky", sky.WorldToSky * glm::inverse(camera.GetProjection() * viewRotation));
+        m_SkyShader->SetMat4("u_ClipToSky", sky.WorldToEnvironment * glm::inverse(camera.GetProjection() * viewRotation));
         m_SkyShader->SetFloat("u_Intensity", sky.Intensity);
-        sky.Map->Bind(0);
+        sky.Map->GetSky().Bind(0);
         m_SkyPass->Draw(*m_SkyPipeline, m_SceneFramebuffer.get());
     }
 
@@ -308,9 +308,9 @@ namespace Quasar
             }
             m_Renderer->EndScene();
         }
-        if (m_Sky)
+        if (m_Lights.Environment.Map != nullptr)
         {
-            RenderSky(camera, *m_Sky);
+            RenderSky(camera, m_Lights.Environment);
         }
 
         const ProfilerSection section(profiler, "Post-processing");

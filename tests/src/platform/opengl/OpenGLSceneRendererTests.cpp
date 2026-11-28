@@ -8,6 +8,7 @@
 #include <quasar/log/MemoryLogSink.h>
 #include <quasar/renderer/Bloom.h>
 #include <quasar/renderer/Camera.h>
+#include <quasar/renderer/Environment.h>
 #include <quasar/renderer/EnvironmentMap.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/Framebuffer.h>
@@ -997,7 +998,7 @@ TEST_CASE("The sky is drawn behind the meshes instead of the background, by its 
     const Quasar::Scope<Quasar::Texture2D> panorama =
         context.CreateTexture2D({.Width = 8, .Height = 4, .Format = Quasar::TextureFormat::Rgba16F, .Mipmaps = false}, std::as_bytes(std::span(pixels)));
     REQUIRE(panorama != nullptr);
-    const Quasar::Scope<Quasar::TextureCube> environment = Quasar::CreateEnvironmentMap(context, *panorama, 16);
+    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Create(context, Quasar::CreateEnvironmentMap(context, *panorama, 16));
     REQUIRE(environment != nullptr);
     Entity sky = fixture.GetScene().CreateEntity("Sky");
     sky.Add<Quasar::SkyboxComponent>(Quasar::SkyboxComponent{.Map = environment.get()});

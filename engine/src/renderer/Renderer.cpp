@@ -2,7 +2,10 @@
 
 #include <renderer/LightsBuffer.h>
 
+#include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
+#include <quasar/renderer/Environment.h>
+#include <quasar/renderer/Shader.h>
 #include <quasar/renderer/ShaderBindings.h>
 
 #include <glm/gtc/matrix_inverse.hpp>
@@ -39,10 +42,41 @@ namespace Quasar
             const glm::mat3 normal = glm::inverseTranspose(glm::mat3(transform));
             return {.Model = transform, .NormalMatrix = {glm::vec4(normal[0], 0.0f), glm::vec4(normal[1], 0.0f), glm::vec4(normal[2], 0.0f)}};
         }
+
+        Scope<Texture2D> CreateReflectionLookup(GraphicsContext& context)
+        {
+            constexpr std::uint32_t size = 128;
+            constexpr std::uint32_t groupSize = 8;
+            const std::optional<ShaderSpecification> specification =
+                ShaderSpecification::FromFile(GetEngineResourcesDirectory() / "shaders" / "EnvironmentBRDF.glsl");
+            if (!specification)
+            {
+                QUASAR_ENGINE_ERROR("Cannot create a renderer: the shader of its reflection lookup cannot be read");
+                return nullptr;
+            }
+            const Scope<Shader> shader = context.CreateShader(*specification);
+            Scope<Texture2D> lookup = context.CreateTexture2D({.Width = size,
+                                                               .Height = size,
+                                                               .Format = TextureFormat::Rgba16F,
+                                                               .Filter = TextureFilter::Linear,
+                                                               .Wrap = TextureWrap::ClampToEdge,
+                                                               .Mipmaps = false},
+                                                              {});
+            if (shader == nullptr || lookup == nullptr)
+            {
+                QUASAR_ENGINE_ERROR("Cannot create the reflection lookup of a renderer");
+                return nullptr;
+            }
+            lookup->BindImage(0, 0);
+            context.DispatchCompute(*shader, glm::uvec3(size / groupSize, size / groupSize, 1));
+            return lookup;
+        }
     }
 
-    Renderer::Renderer(GraphicsContext& context, Scope<FrameUniformBuffer> camera, Scope<FrameStorageBuffer> objects, Scope<LightsBuffer> lights)
-        : m_Context(&context), m_CameraBuffer(std::move(camera)), m_ObjectBuffer(std::move(objects)), m_LightsBuffer(std::move(lights))
+    Renderer::Renderer(GraphicsContext& context, Scope<FrameUniformBuffer> camera, Scope<FrameStorageBuffer> objects, Scope<LightsBuffer> lights,
+                       Scope<Texture2D> reflectionLookup)
+        : m_Context(&context), m_CameraBuffer(std::move(camera)), m_ObjectBuffer(std::move(objects)), m_LightsBuffer(std::move(lights)),
+          m_ReflectionLookup(std::move(reflectionLookup))
     {
     }
 
@@ -53,11 +87,12 @@ namespace Quasar
         Scope<FrameUniformBuffer> camera = context.CreateFrameUniformBuffer(sizeof(CameraData), ShaderBindings::Camera);
         Scope<FrameStorageBuffer> objects = context.CreateFrameStorageBuffer(sizeof(ObjectData), ShaderBindings::Objects);
         Scope<LightsBuffer> lights = LightsBuffer::Create(context);
-        if (camera == nullptr || objects == nullptr || lights == nullptr)
+        Scope<Texture2D> reflectionLookup = CreateReflectionLookup(context);
+        if (camera == nullptr || objects == nullptr || lights == nullptr || reflectionLookup == nullptr)
         {
             return nullptr;
         }
-        return Scope<Renderer>(new Renderer(context, std::move(camera), std::move(objects), std::move(lights)));
+        return Scope<Renderer>(new Renderer(context, std::move(camera), std::move(objects), std::move(lights), std::move(reflectionLookup)));
     }
 
     void Renderer::BeginScene(const Camera& camera, Framebuffer* target, const SceneLights& lights)
@@ -89,6 +124,11 @@ namespace Quasar
         {
             lights.AmbientOcclusion.Map->BindColorTexture(0, ShaderBindings::AmbientOcclusionMap);
         }
+        if (lights.Environment.Map != nullptr)
+        {
+            lights.Environment.Map->GetReflections().Bind(ShaderBindings::ReflectionMap);
+        }
+        m_ReflectionLookup->Bind(ShaderBindings::ReflectionLookup);
         if (m_Target != nullptr)
         {
             m_Target->Bind();

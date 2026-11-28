@@ -14,6 +14,7 @@
 #include <quasar/renderer/Material.h>
 #include <quasar/renderer/Mesh.h>
 #include <quasar/renderer/Pipeline.h>
+#include <quasar/renderer/Texture.h>
 
 #include <glm/mat4x4.hpp>
 
@@ -68,13 +69,15 @@ namespace Quasar
     /// layout(std140, binding = 3) uniform Lights
     /// {
     ///     vec3 u_DirectionalDirection; // The direction in which the light goes, with a length of 1.
-    ///     float u_DirectionalAmbient;
-    ///     vec3 u_DirectionalColor;     // The linear color multiplied by the intensity, black without a directional light.
     ///     int u_PointLightCount;
+    ///     vec3 u_DirectionalColor;     // The linear color multiplied by the intensity, black without a directional light.
     ///     int u_SpotLightCount;
     ///     mat4 u_ShadowViewProjection; // DirectionalShadow::ViewProjection.
     ///     vec4 u_Shadow;               // 1 with shadows, the depth bias, the normal bias and 1 / the size of the map.
     ///     vec4 u_AmbientOcclusion;     // 1 with ambient occlusion and the share applied to the direct lights.
+    ///     mat4 u_WorldToEnvironment;   // SceneEnvironment::WorldToEnvironment.
+    ///     vec4 u_Environment;          // 1 with an environment, Environment::GetRoughLevel() and the intensity.
+    ///     vec4 u_EnvironmentDiffuse[9]; // SphericalHarmonics::GetDiffuseCoefficients() by the intensity, in rgb.
     ///     PointLight u_PointLights[32];
     ///     SpotLight u_SpotLights[32];
     /// };
@@ -82,9 +85,15 @@ namespace Quasar
     /// The bindings are the ones of ShaderBindings, and the shadow map is read from the texture slot
     /// ShaderBindings::ShadowMap, with `layout(binding = 15) uniform sampler2DShadow u_ShadowMap;`. The ambient
     /// occlusion is read from the slot ShaderBindings::AmbientOcclusionMap, with
-    /// `layout(binding = 14) uniform sampler2D u_AmbientOcclusionMap;`, at the pixel being drawn. A scene uses at most
-    /// MaxPointLights point lights and MaxSpotLights spot lights. The next ones are not used, and an engine warning is
-    /// logged once until the scene has few enough lights again.
+    /// `layout(binding = 14) uniform sampler2D u_AmbientOcclusionMap;`, at the pixel being drawn. Without an
+    /// environment, `u_EnvironmentDiffuse[0]` holds the ambient of the directional light, so that it lights every
+    /// direction evenly. The reflections of the environment are read from the slot ShaderBindings::ReflectionMap, with
+    /// `layout(binding = 12) uniform samplerCube u_ReflectionMap;`. The slot ShaderBindings::ReflectionLookup always
+    /// holds, with `layout(binding = 13) uniform sampler2D u_ReflectionLookup;`, the share of the light that a GGX
+    /// surface reflects, for the cosine between its normal and the view in x and its perceptual roughness in y: red
+    /// multiplied by the reflectance plus green. A scene uses at most MaxPointLights point lights and MaxSpotLights spot
+    /// lights. The next ones are not used, and an engine warning is logged once until the scene has few enough lights
+    /// again.
     ///
     /// The vertex shaders read the object of each instance with `u_Objects[gl_BaseInstanceARB + gl_InstanceID]`, after
     /// `#extension GL_ARB_shader_draw_parameters : require` on the line after `#version`.
@@ -161,7 +170,8 @@ namespace Quasar
         GraphicsContext& GetContext() const { return *m_Context; }
 
     private:
-        Renderer(GraphicsContext& context, Scope<FrameUniformBuffer> camera, Scope<FrameStorageBuffer> objects, Scope<LightsBuffer> lights);
+        Renderer(GraphicsContext& context, Scope<FrameUniformBuffer> camera, Scope<FrameStorageBuffer> objects, Scope<LightsBuffer> lights,
+                 Scope<Texture2D> reflectionLookup);
 
         bool CanDraw(PlacedObject first, std::uint32_t count) const;
         void BindPipeline(Pipeline& pipeline);
@@ -171,6 +181,7 @@ namespace Quasar
         Scope<FrameUniformBuffer> m_CameraBuffer;
         Scope<FrameStorageBuffer> m_ObjectBuffer;
         Scope<LightsBuffer> m_LightsBuffer;
+        Scope<Texture2D> m_ReflectionLookup;
         Framebuffer* m_Target = nullptr;
         const Pipeline* m_BoundPipeline = nullptr;
         const Material* m_BoundMaterial = nullptr;

@@ -15,7 +15,7 @@
 #include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
 #include <quasar/renderer/Bloom.h>
-#include <quasar/renderer/EnvironmentMap.h>
+#include <quasar/renderer/Environment.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/GraphicsContext.h>
 #include <quasar/renderer/Lights.h>
@@ -247,7 +247,10 @@ namespace Quasar::Sandbox
             ImGui::TextUnformatted(FormatVector("Direction", m_Sun.Get<TransformComponent>().GetForward()).c_str());
             auto& sun = m_Sun.Get<DirectionalLightComponent>();
             ImGui::SliderFloat("Intensity", &sun.Intensity, 0.0f, 2.0f, "%.2f");
-            ImGui::SliderFloat("Ambient", &sun.Ambient, 0.0f, 1.0f, "%.2f");
+            if (m_SkyMap == nullptr)
+            {
+                ImGui::SliderFloat("Ambient", &sun.Ambient, 0.0f, 1.0f, "%.2f");
+            }
         }
     }
 
@@ -312,7 +315,7 @@ namespace Quasar::Sandbox
         std::error_code error;
         if (std::filesystem::is_regular_file(skyFile, error))
         {
-            m_SkyMap = LoadEnvironmentMap(*context, skyFile);
+            m_SkyMap = Environment::Load(*context, skyFile);
         }
         else
         {

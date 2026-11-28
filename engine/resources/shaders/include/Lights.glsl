@@ -14,17 +14,21 @@ struct SpotLight
 layout(std140, binding = 3) uniform Lights
 {
     vec3 u_DirectionalDirection;
-    float u_DirectionalAmbient;
-    vec3 u_DirectionalColor;
     int u_PointLightCount;
+    vec3 u_DirectionalColor;
     int u_SpotLightCount;
     mat4 u_ShadowViewProjection;
     vec4 u_Shadow;
     vec4 u_AmbientOcclusion;
+    mat4 u_WorldToEnvironment;
+    vec4 u_Environment;
+    vec4 u_EnvironmentDiffuse[9];
     PointLight u_PointLights[32];
     SpotLight u_SpotLights[32];
 };
 
+layout(binding = 12) uniform samplerCube u_ReflectionMap;
+layout(binding = 13) uniform sampler2D u_ReflectionLookup;
 layout(binding = 14) uniform sampler2D u_AmbientOcclusionMap;
 layout(binding = 15) uniform sampler2DShadow u_ShadowMap;
 
@@ -36,6 +40,26 @@ float ReadAmbientOcclusion()
 float GetDirectOcclusion(float occlusion)
 {
     return mix(1.0, occlusion, u_AmbientOcclusion.y);
+}
+
+vec3 GetEnvironmentDiffuse(vec3 normal)
+{
+    vec3 n = mat3(u_WorldToEnvironment) * normal;
+    vec3 light = u_EnvironmentDiffuse[0].rgb + u_EnvironmentDiffuse[1].rgb * n.y + u_EnvironmentDiffuse[2].rgb * n.z + u_EnvironmentDiffuse[3].rgb * n.x +
+                 u_EnvironmentDiffuse[4].rgb * (n.x * n.y) + u_EnvironmentDiffuse[5].rgb * (n.y * n.z) +
+                 u_EnvironmentDiffuse[6].rgb * (3.0 * n.z * n.z - 1.0) + u_EnvironmentDiffuse[7].rgb * (n.x * n.z) +
+                 u_EnvironmentDiffuse[8].rgb * (n.x * n.x - n.y * n.y);
+    return max(light, vec3(0.0));
+}
+
+vec3 GetEnvironmentReflection(vec3 direction, float perceptualRoughness)
+{
+    if (u_Environment.x == 0.0)
+    {
+        return GetEnvironmentDiffuse(direction);
+    }
+    float level = u_Environment.y * perceptualRoughness * (2.0 - perceptualRoughness);
+    return textureLod(u_ReflectionMap, mat3(u_WorldToEnvironment) * direction, level).rgb * u_Environment.z;
 }
 
 float Attenuate(vec3 toLight, float range)

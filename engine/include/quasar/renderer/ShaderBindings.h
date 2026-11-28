@@ -9,14 +9,16 @@
 
 /// @brief The bindings of the blocks and the texture slots that the shaders share with the Renderer.
 ///
-/// The Renderer fills the uniform blocks Camera and Lights, the storage block Objects and the slots AmbientOcclusionMap
-/// and ShadowMap, so a Material cannot use them. See Renderer for the content of the blocks.
+/// The Renderer fills the uniform blocks Camera and Lights, the storage block Objects and the slots ReflectionMap,
+/// ReflectionLookup, AmbientOcclusionMap and ShadowMap, so a Material cannot use them. See Renderer for the content of the blocks.
 namespace Quasar::ShaderBindings
 {
     inline constexpr std::uint32_t Camera = 0;               ///< The `Camera` block, filled by the Renderer for each scene.
     inline constexpr std::uint32_t Material = 1;             ///< The block of the values of a Material, by default.
     inline constexpr std::uint32_t Objects = 2;              ///< The `Objects` storage block, filled by the Renderer for each frame.
     inline constexpr std::uint32_t Lights = 3;               ///< The `Lights` block, filled by the Renderer for each scene.
+    inline constexpr std::uint32_t ReflectionMap = 12;       ///< The texture slot of the `u_ReflectionMap`, bound by the Renderer.
+    inline constexpr std::uint32_t ReflectionLookup = 13;    ///< The texture slot of the `u_ReflectionLookup`, bound by the Renderer.
     inline constexpr std::uint32_t AmbientOcclusionMap = 14; ///< The texture slot of the `u_AmbientOcclusionMap`, bound by the Renderer.
     inline constexpr std::uint32_t ShadowMap = 15;           ///< The texture slot of the `u_ShadowMap`, bound by the Renderer.
 
@@ -30,6 +32,6 @@ namespace Quasar::ShaderBindings
     /// @brief Returns true if the Renderer binds a texture to this slot.
     constexpr bool IsBoundByRenderer(std::uint32_t slot)
     {
-        return slot == AmbientOcclusionMap || slot == ShadowMap;
+        return slot >= ReflectionMap && slot <= ShadowMap;
     }
 }

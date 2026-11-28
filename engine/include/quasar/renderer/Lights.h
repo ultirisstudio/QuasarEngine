@@ -18,6 +18,8 @@
 
 namespace Quasar
 {
+    class Environment;
+
     inline constexpr std::size_t MaxPointLights = 32; ///< The most point lights of a scene, the size of the `u_PointLights` array of the shaders.
     inline constexpr std::size_t MaxSpotLights = 32;  ///< The most spot lights of a scene, the size of the `u_SpotLights` array of the shaders.
 
@@ -28,7 +30,9 @@ namespace Quasar
         glm::vec3 Direction{-0.4f, -1.0f, -0.6f};
         glm::vec3 Color{1.0f};  ///< The color of the light, in sRGB as in a color picker.
         float Intensity = 1.0f; ///< The factor of the color.
-        float Ambient = 0.1f;   ///< The part of the light that reaches every surface, even the ones that face away.
+        /// The part of the light that reaches every surface, even the ones that face away, when the scene has no
+        /// environment.
+        float Ambient = 0.1f;
     };
 
     /// @brief A light that shines from a point in every direction, such as a bulb.
@@ -83,7 +87,19 @@ namespace Quasar
         float DirectLightingStrength = 0.0f;
     };
 
-    /// @brief The lights of a scene: at most one directional light, with its shadows, and point lights and spot lights.
+    /// @brief The environment of a scene, such as a sky, which lights its surfaces from every direction.
+    struct SceneEnvironment
+    {
+        /// The environment, or nullptr for none: the ambient of the directional light then lights every surface evenly.
+        /// It must stay alive until Renderer::EndScene().
+        Environment* Map = nullptr;
+
+        float Intensity = 1.0f;             ///< The factor of the light of the environment.
+        glm::mat4 WorldToEnvironment{1.0f}; ///< The rotation that turns the directions of the world into the ones of the environment.
+    };
+
+    /// @brief The lights of a scene: at most one directional light, with its shadows, point lights, spot lights and an
+    /// environment.
     struct SceneLights
     {
         std::optional<DirectionalLight> Directional = DirectionalLight{}; ///< The directional light, if the scene has one.
@@ -91,5 +107,6 @@ namespace Quasar
         std::vector<PointLight> Points{};                                 ///< The point lights.
         std::vector<SpotLight> Spots{};                                   ///< The spot lights.
         SceneAmbientOcclusion AmbientOcclusion{};                         ///< How much ambient light reaches each pixel.
+        SceneEnvironment Environment{};                                   ///< The light that surrounds the scene.
     };
 }

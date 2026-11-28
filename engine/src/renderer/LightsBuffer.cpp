@@ -2,6 +2,7 @@
 
 #include <quasar/log/Log.h>
 #include <quasar/renderer/Color.h>
+#include <quasar/renderer/Environment.h>
 #include <quasar/renderer/ShaderBindings.h>
 
 #include <glm/geometric.hpp>
@@ -38,19 +39,20 @@ namespace Quasar
         struct LightsData
         {
             glm::vec3 DirectionalDirection{0.0f, -1.0f, 0.0f};
-            float DirectionalAmbient = 0.0f;
-            glm::vec3 DirectionalColor{0.0f};
             std::int32_t PointLightCount = 0;
+            glm::vec3 DirectionalColor{0.0f};
             std::int32_t SpotLightCount = 0;
-            std::array<std::int32_t, 3> Padding{};
             glm::mat4 ShadowViewProjection{1.0f};
             glm::vec4 Shadow{0.0f};
             glm::vec4 AmbientOcclusion{0.0f};
+            glm::mat4 WorldToEnvironment{1.0f};
+            glm::vec4 Environment{0.0f};
+            std::array<glm::vec4, 9> EnvironmentDiffuse{};
             std::array<PointLightData, MaxPointLights> PointLights{};
             std::array<SpotLightData, MaxSpotLights> SpotLights{};
         };
 
-        static_assert(sizeof(LightsData) == 144 + (32 * MaxPointLights) + (48 * MaxSpotLights), "The Lights block follows std140");
+        static_assert(sizeof(LightsData) == 352 + (32 * MaxPointLights) + (48 * MaxSpotLights), "The Lights block follows std140");
 
         glm::vec3 Normalize(const glm::vec3& direction, const glm::vec3& fallback)
         {
@@ -68,9 +70,29 @@ namespace Quasar
             if (light)
             {
                 data.DirectionalDirection = Normalize(light->Direction, glm::vec3(0.0f, -1.0f, 0.0f));
-                data.DirectionalAmbient = light->Ambient;
                 data.DirectionalColor = ToRadiance(light->Color, light->Intensity);
             }
+        }
+
+        void SetEnvironment(LightsData& data, const SceneLights& lights)
+        {
+            if (lights.Environment.Map == nullptr)
+            {
+                if (lights.Directional)
+                {
+                    data.EnvironmentDiffuse[0] = glm::vec4(data.DirectionalColor * lights.Directional->Ambient, 0.0f);
+                }
+                return;
+            }
+            const Environment& environment = *lights.Environment.Map;
+            const float intensity = lights.Environment.Intensity;
+            const std::array<glm::vec3, 9> coefficients = environment.GetDiffuse().GetDiffuseCoefficients();
+            for (std::size_t index = 0; index < coefficients.size(); ++index)
+            {
+                data.EnvironmentDiffuse.at(index) = glm::vec4(coefficients.at(index) * intensity, 0.0f);
+            }
+            data.WorldToEnvironment = lights.Environment.WorldToEnvironment;
+            data.Environment = {1.0f, static_cast<float>(environment.GetRoughLevel()), intensity, 0.0f};
         }
 
         void SetPoints(LightsData& data, const std::vector<PointLight>& lights)
@@ -104,6 +126,7 @@ namespace Quasar
         {
             LightsData data;
             SetDirectional(data, lights.Directional);
+            SetEnvironment(data, lights);
             if (lights.Shadow.Map != nullptr)
             {
                 data.ShadowViewProjection = lights.Shadow.ViewProjection;

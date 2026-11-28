@@ -9,6 +9,8 @@
 #include <quasar/io/EngineResources.h>
 #include <quasar/log/MemoryLogSink.h>
 #include <quasar/renderer/Camera.h>
+#include <quasar/renderer/Environment.h>
+#include <quasar/renderer/EnvironmentMap.h>
 #include <quasar/renderer/Framebuffer.h>
 #include <quasar/renderer/GraphicsContext.h>
 #include <quasar/renderer/Material.h>
@@ -129,6 +131,23 @@ namespace
         material->SetFloat("Roughness", roughness);
         material->SetFloat("Metallic", metallic);
         return material;
+    }
+
+    Quasar::Scope<Quasar::Environment> CreateEnvironment(Quasar::GraphicsContext& context, float top, float bottom)
+    {
+        constexpr std::uint32_t width = 16;
+        constexpr std::uint32_t height = 8;
+        std::vector<glm::vec4> pixels;
+        for (std::uint32_t y = 0; y < height; ++y)
+        {
+            pixels.insert(pixels.end(), width, glm::vec4(glm::vec3(y < height / 2 ? top : bottom), 1.0f));
+        }
+        const Quasar::Scope<Quasar::Texture2D> panorama = context.CreateTexture2D(
+            {.Width = width, .Height = height, .Format = Quasar::TextureFormat::Rgba16F, .Mipmaps = false}, std::as_bytes(std::span(pixels)));
+        REQUIRE(panorama != nullptr);
+        Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Create(context, Quasar::CreateEnvironmentMap(context, *panorama, 32));
+        REQUIRE(environment != nullptr);
+        return environment;
     }
 
     Quasar::Scope<Quasar::Texture2D> CreatePixel(Quasar::GraphicsContext& context, std::array<std::uint8_t, 4> pixel)
@@ -444,7 +463,7 @@ TEST_CASE("A PBR metal reflects the light in its own color and has no diffuse co
 
     const Quasar::Scope<Quasar::Material> metal = CreatePbr(fixture.GetLibrary(), 1.0f, 1.0f);
     metal->SetVec4("Color", {1.0f, 0.0f, 0.0f, 1.0f});
-    CHECK(IsNear(fixture.Draw(*metal, light), {32, 0, 0, 255}));
+    CHECK(IsNear(fixture.Draw(*metal, light), {102, 0, 0, 255}));
 
     const Quasar::Scope<Quasar::Material> plastic = CreatePbr(fixture.GetLibrary(), 1.0f, 0.0f);
     plastic->SetVec4("Color", {1.0f, 0.0f, 0.0f, 1.0f});
@@ -464,8 +483,8 @@ TEST_CASE("A smooth PBR surface reflects the light only around the mirror direct
     const Quasar::SceneLights aside = Sun({.Direction = {0.0f, -Sin60, -0.5f}, .Ambient = 0.0f});
 
     const Quasar::Scope<Quasar::Material> rough = CreatePbr(fixture.GetLibrary(), 1.0f, 1.0f);
-    CHECK(IsNear(fixture.Draw(*rough, mirror), Gray(64)));
-    CHECK(IsNear(fixture.Draw(*rough, aside), Gray(43)));
+    CHECK(IsNear(fixture.Draw(*rough, mirror), Gray(204)));
+    CHECK(IsNear(fixture.Draw(*rough, aside), Gray(137)));
 
     const Quasar::Scope<Quasar::Material> smooth = CreatePbr(fixture.GetLibrary(), 0.2f, 1.0f);
     CHECK(IsNear(fixture.Draw(*smooth, mirror), Gray(255)));
@@ -541,7 +560,7 @@ TEST_CASE("PBR textures give their maps to a PBR material, and the factors of th
 
     const Quasar::PbrTextures metal = Quasar::PbrTextures::Load(fixture.GetContext(), Quasar::PbrTextureFiles::FromFolder(folder.GetPath()));
     metal.ApplyTo(*material);
-    CHECK(IsNear(fixture.Draw(*material, light), {32, 0, 0, 255}));
+    CHECK(IsNear(fixture.Draw(*material, light), {102, 0, 0, 255}));
 
     TestHelpers::WriteGrayTga(folder.GetPath() / "Red_Metalness.tga", 0);
     const Quasar::PbrTextures plastic = Quasar::PbrTextures::Load(fixture.GetContext(), Quasar::PbrTextureFiles::FromFolder(folder.GetPath()));
@@ -553,4 +572,59 @@ TEST_CASE("PBR textures give their maps to a PBR material, and the factors of th
     color.ApplyTo(*plain);
     CHECK(IsNear(fixture.Draw(*plain, light), {129, 1, 1, 255}));
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("In a sky of one color, every PBR surface shows that color, whatever its roughness and its metalness")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    REQUIRE(fixture.GetLibrary().AddDefaults());
+    const Quasar::Scope<Quasar::Environment> environment = CreateEnvironment(fixture.GetContext(), 0.5f, 0.5f);
+    const Quasar::SceneLights sky{.Directional = std::nullopt, .Environment = {.Map = environment.get()}};
+
+    for (const float metallic : {0.0f, 1.0f})
+    {
+        for (const float roughness : {0.0f, 0.2f, 0.5f, 1.0f})
+        {
+            CAPTURE(metallic);
+            CAPTURE(roughness);
+            const Quasar::Scope<Quasar::Material> material = CreatePbr(fixture.GetLibrary(), roughness, metallic);
+            CHECK(IsNear(fixture.Draw(*material, sky), Gray(128), 3));
+        }
+    }
+
+    const Quasar::Scope<Quasar::Material> matte = CreatePbr(fixture.GetLibrary());
+    CHECK(IsNear(fixture.Draw(*matte, {.Directional = std::nullopt, .Environment = {.Map = environment.get(), .Intensity = 0.5f}}), Gray(64), 2));
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("The light of a PBR surface comes from the sky around its normal, and a smooth metal reflects the sky behind the camera")
+{
+    const Fixture fixture;
+    REQUIRE(fixture.GetLibrary().AddDefaults());
+    const Quasar::Scope<Quasar::Environment> environment = CreateEnvironment(fixture.GetContext(), 0.8f, 0.0f);
+    const Quasar::SceneLights level{.Directional = std::nullopt, .Environment = {.Map = environment.get()}};
+    const glm::mat4 upTowardCamera = glm::rotate(glm::mat4(1.0f), glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+    const Quasar::SceneLights turned{.Directional = std::nullopt, .Environment = {.Map = environment.get(), .WorldToEnvironment = upTowardCamera}};
+
+    const Quasar::Scope<Quasar::Material> matte = CreatePbr(fixture.GetLibrary());
+    CHECK(IsNear(fixture.Draw(*matte, level), Gray(102), 4));
+    CHECK(IsNear(fixture.Draw(*matte, turned), Gray(204), 4));
+
+    const Quasar::Scope<Quasar::Material> mirror = CreatePbr(fixture.GetLibrary(), 0.0f, 1.0f);
+    CHECK(IsNear(fixture.Draw(*mirror, turned), Gray(204), 4));
+    const glm::mat4 downTowardCamera = glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+    CHECK(IsNear(fixture.Draw(*mirror, {.Directional = std::nullopt, .Environment = {.Map = environment.get(), .WorldToEnvironment = downTowardCamera}}),
+                 Gray(0), 2));
+}
+
+TEST_CASE("Without a sky, the ambient of the directional light lights a PBR surface evenly, in its diffuse color and its reflections")
+{
+    const Fixture fixture;
+    REQUIRE(fixture.GetLibrary().AddDefaults());
+    const Quasar::SceneLights ambient = Sun({.Direction = {0.0f, 0.0f, 1.0f}, .Intensity = 1.0f, .Ambient = 0.5f});
+    const Quasar::Scope<Quasar::Material> matte = CreatePbr(fixture.GetLibrary());
+    CHECK(IsNear(fixture.Draw(*matte, ambient), Gray(128), 3));
+    const Quasar::Scope<Quasar::Material> metal = CreatePbr(fixture.GetLibrary(), 0.3f, 1.0f);
+    CHECK(IsNear(fixture.Draw(*metal, ambient), Gray(128), 3));
 }
