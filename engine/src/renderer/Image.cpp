@@ -80,13 +80,13 @@ namespace Quasar
 
     std::optional<Image> Image::CombineChannels(const std::array<ImageChannel, 4>& channels)
     {
-        const auto* const first = std::ranges::find_if(channels, [](const ImageChannel& channel) { return channel.Source != nullptr; });
-        if (first == channels.end())
+        const auto hasSource = [](const ImageChannel& channel) { return channel.Source != nullptr; };
+        if (std::ranges::none_of(channels, hasSource))
         {
             QUASAR_ENGINE_ERROR("Cannot combine the channels of images without any image");
             return std::nullopt;
         }
-        const Image& size = *first->Source;
+        const Image& size = *std::ranges::find_if(channels, hasSource)->Source;
         const std::size_t bytes = std::size_t{size.Width} * size.Height * Channels;
         for (const ImageChannel& channel : channels)
         {

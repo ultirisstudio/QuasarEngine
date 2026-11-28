@@ -50,6 +50,18 @@ namespace Quasar
             return text;
         }
 
+        std::string_view FindSuffix(std::string_view name)
+        {
+            for (const MapSuffix& map : MapSuffixes)
+            {
+                if (name.ends_with(map.Suffix))
+                {
+                    return map.Suffix;
+                }
+            }
+            return {};
+        }
+
         std::optional<std::vector<std::filesystem::path>> ListFiles(const std::filesystem::path& folder)
         {
             std::vector<std::filesystem::path> files;
@@ -108,14 +120,14 @@ namespace Quasar
                 continue;
             }
             const std::string name = ToLower(file.stem().string());
-            const auto* const suffix = std::ranges::find_if(MapSuffixes, [&name](const MapSuffix& map) { return name.ends_with(map.Suffix); });
-            if (suffix == MapSuffixes.end())
+            const std::string_view suffix = FindSuffix(name);
+            if (suffix.empty())
             {
                 continue;
             }
             for (const MapSuffix& map : MapSuffixes)
             {
-                if (map.Suffix == suffix->Suffix && (found.*map.Map).empty())
+                if (map.Suffix == suffix && (found.*map.Map).empty())
                 {
                     found.*map.Map = file;
                 }
