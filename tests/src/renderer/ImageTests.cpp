@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <initializer_list>
 #include <optional>
 #include <span>
@@ -164,4 +165,60 @@ TEST_CASE("Channels are not combined without a source, from sources of different
         CHECK_FALSE(Image::CombineChannels(channels).has_value());
         CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
     }
+}
+
+TEST_CASE("A Radiance HDR image is decoded into linear floats that can go above 1")
+{
+    const TestHelpers::ScopedLog log;
+    const std::string header = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n";
+    std::vector<std::byte> hdr;
+    for (const char character : header)
+    {
+        hdr.push_back(static_cast<std::byte>(character));
+    }
+    for (const int value : {128, 64, 32, 129, 128, 128, 128, 131})
+    {
+        hdr.push_back(static_cast<std::byte>(value));
+    }
+
+    const std::optional<Quasar::HdrImage> image = Quasar::HdrImage::FromMemory(hdr);
+
+    REQUIRE(image.has_value());
+    CHECK(image->Width == 2);
+    CHECK(image->Height == 1);
+    CHECK(image->Pixels == std::vector<float>{1.0f, 0.5f, 0.25f, 1.0f, 4.0f, 4.0f, 4.0f, 1.0f});
+
+    std::string content;
+    for (const std::byte value : hdr)
+    {
+        content.push_back(static_cast<char>(value));
+    }
+    const TestHelpers::TemporaryFile file("Sky.hdr", content);
+    const std::optional<Quasar::HdrImage> read = Quasar::HdrImage::FromFile(file.GetPath());
+    REQUIRE(read.has_value());
+    CHECK(read->Pixels == image->Pixels);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("An 8-bit image is decoded as HDR with linear colors, and data that is not an image gives no HDR image")
+{
+    {
+        const TestHelpers::ScopedLog log;
+        const std::optional<Quasar::HdrImage> gray = Quasar::HdrImage::FromMemory(AsBytes(GrayPng));
+        REQUIRE(gray.has_value());
+        CHECK(gray->Width == 3);
+        CHECK(gray->Pixels.at(0) == 0.0f);
+        CHECK(gray->Pixels.at(8) == 1.0f);
+        CHECK(gray->Pixels.at(4) > 0.1f);
+        CHECK(gray->Pixels.at(4) < 0.2f);
+    }
+    for (const std::vector<std::byte>& data : {ToBytes({1, 2, 3}), std::vector<std::byte>{}})
+    {
+        const TestHelpers::ScopedLog log;
+        CHECK_FALSE(Quasar::HdrImage::FromMemory(data).has_value());
+        CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+    }
+    const TestHelpers::ScopedLog log;
+    CHECK_FALSE(Quasar::HdrImage::FromFile(std::filesystem::temp_directory_path() / "Missing.hdr").has_value());
+    CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
 }

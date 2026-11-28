@@ -23,32 +23,46 @@ namespace Quasar
     {
         constexpr std::size_t Channels = 4;
 
+        template <typename Pixel>
         struct PixelsDeleter
         {
-            void operator()(stbi_uc* pixels) const { stbi_image_free(pixels); }
+            void operator()(Pixel* pixels) const { stbi_image_free(pixels); }
         };
 
-        std::optional<Image> Decode(std::span<const std::byte> encoded, const std::string& name)
+        bool CanDecode(std::span<const std::byte> encoded, const std::string& name)
         {
             if (encoded.empty())
             {
                 QUASAR_ENGINE_ERROR("Cannot decode the image {}: the data is empty", name);
-                return std::nullopt;
+                return false;
             }
             if (encoded.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
             {
                 QUASAR_ENGINE_ERROR("Cannot decode the image {}: it is larger than 2 GB", name);
+                return false;
+            }
+            return true;
+        }
+
+        const stbi_uc* AsStbBytes(std::span<const std::byte> encoded)
+        {
+            // stb reads the bytes as unsigned characters, which hold the same values
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+            return reinterpret_cast<const stbi_uc*>(encoded.data());
+        }
+
+        std::optional<Image> Decode(std::span<const std::byte> encoded, const std::string& name)
+        {
+            if (!CanDecode(encoded, name))
+            {
                 return std::nullopt;
             }
 
             int width = 0;
             int height = 0;
             int fileChannels = 0;
-            // stb reads the bytes as unsigned characters, which hold the same values
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-            const auto* data = reinterpret_cast<const stbi_uc*>(encoded.data());
-            const std::unique_ptr<stbi_uc, PixelsDeleter> pixels(
-                stbi_load_from_memory(data, static_cast<int>(encoded.size()), &width, &height, &fileChannels, static_cast<int>(Channels)));
+            const std::unique_ptr<stbi_uc, PixelsDeleter<stbi_uc>> pixels(
+                stbi_load_from_memory(AsStbBytes(encoded), static_cast<int>(encoded.size()), &width, &height, &fileChannels, static_cast<int>(Channels)));
             if (pixels == nullptr)
             {
                 QUASAR_ENGINE_ERROR("Cannot decode the image {}: {}", name, stbi_failure_reason());
@@ -60,6 +74,29 @@ namespace Quasar
             const std::span<const std::byte> bytes = std::as_bytes(std::span<const stbi_uc>(pixels.get(), size));
             image.Pixels.assign(bytes.begin(), bytes.end());
             return image;
+        }
+
+        std::optional<HdrImage> DecodeHdr(std::span<const std::byte> encoded, const std::string& name)
+        {
+            if (!CanDecode(encoded, name))
+            {
+                return std::nullopt;
+            }
+
+            int width = 0;
+            int height = 0;
+            int fileChannels = 0;
+            const std::unique_ptr<float, PixelsDeleter<float>> pixels(
+                stbi_loadf_from_memory(AsStbBytes(encoded), static_cast<int>(encoded.size()), &width, &height, &fileChannels, static_cast<int>(Channels)));
+            if (pixels == nullptr)
+            {
+                QUASAR_ENGINE_ERROR("Cannot decode the image {}: {}", name, stbi_failure_reason());
+                return std::nullopt;
+            }
+
+            const std::size_t size = std::size_t{static_cast<std::uint32_t>(width)} * static_cast<std::uint32_t>(height) * Channels;
+            const std::span<const float> values(pixels.get(), size);
+            return HdrImage{.Width = static_cast<std::uint32_t>(width), .Height = static_cast<std::uint32_t>(height), .Pixels = {values.begin(), values.end()}};
         }
     }
 
@@ -76,6 +113,21 @@ namespace Quasar
     std::optional<Image> Image::FromMemory(std::span<const std::byte> encoded)
     {
         return Decode(encoded, "in memory");
+    }
+
+    std::optional<HdrImage> HdrImage::FromFile(const std::filesystem::path& file)
+    {
+        const std::optional<std::vector<std::byte>> encoded = ReadBinaryFile(file);
+        if (!encoded)
+        {
+            return std::nullopt;
+        }
+        return DecodeHdr(*encoded, "'" + file.generic_string() + "'");
+    }
+
+    std::optional<HdrImage> HdrImage::FromMemory(std::span<const std::byte> encoded)
+    {
+        return DecodeHdr(encoded, "in memory");
     }
 
     std::optional<Image> Image::CombineChannels(const std::array<ImageChannel, 4>& channels)
