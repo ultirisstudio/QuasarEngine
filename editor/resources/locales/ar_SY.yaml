@@ -12,7 +12,25 @@ menu:
 
 panel:
   console: "وحدة التحكم"
+  content_browser: "مستعرض المحتوى"
   gamepad: "يد التحكم"
+
+content_browser:
+  delete: "حذف"
+  delete_confirm: "حذف {name}؟ لا يمكن التراجع عن ذلك."
+  delete_folder_confirm: "حذف المجلد {name} وكل محتوياته؟ لا يمكن التراجع عن ذلك."
+  empty_folder: "هذا المجلد فارغ"
+  new_file: "ملف جديد"
+  new_folder: "مجلد جديد"
+  no_project: "لا يوجد مشروع مفتوح"
+  parent_folder: "المجلد الأب"
+  rename: "إعادة تسمية"
+  error:
+    create_file: "تعذّر إنشاء الملف {name}: {reason}"
+    delete: "تعذّر حذف {name}: {reason}"
+    exists: "{name} موجود مسبقاً"
+    invalid_name: "{name} ليس اسماً صالحاً"
+    rename: "تعذّرت إعادة تسمية {name}: {reason}"
 
 console:
   clear: "مسح"

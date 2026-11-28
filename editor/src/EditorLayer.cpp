@@ -3,6 +3,7 @@
 #include "EditorText.h"
 
 #include "panels/ConsolePanel.h"
+#include "panels/ContentBrowserPanel.h"
 #include "panels/GamepadPanel.h"
 
 #include <quasar/core/Application.h>
@@ -30,6 +31,7 @@ namespace Quasar::Editor
         m_ProjectPopups.SetParentWindow(&Application::Get().GetWindow());
         AddPanel<ConsolePanel>();
         AddPanel<GamepadPanel>(Application::Get().GetGamepads());
+        AddPanel<ContentBrowserPanel>();
     }
 
     void EditorLayer::OnDetach()

@@ -12,7 +12,25 @@ menu:
 
 panel:
   console: "Console"
+  content_browser: "Content Browser"
   gamepad: "Gamepad"
+
+content_browser:
+  delete: "Delete"
+  delete_confirm: "Delete {name}? This cannot be undone."
+  delete_folder_confirm: "Delete the folder {name} and everything it contains? This cannot be undone."
+  empty_folder: "This folder is empty"
+  new_file: "New File"
+  new_folder: "New Folder"
+  no_project: "No project is open"
+  parent_folder: "Parent folder"
+  rename: "Rename"
+  error:
+    create_file: "Cannot create the file {name}: {reason}"
+    delete: "Cannot delete {name}: {reason}"
+    exists: "{name} already exists"
+    invalid_name: "{name} is not a valid name"
+    rename: "Cannot rename {name}: {reason}"
 
 console:
   clear: "Clear"
