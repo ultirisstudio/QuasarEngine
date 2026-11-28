@@ -59,6 +59,7 @@ target_sources(QuasarEngine
         src/renderer/Buffer.cpp
         src/renderer/Camera.cpp
         src/renderer/Color.cpp
+        src/renderer/Environment.cpp
         src/renderer/EnvironmentMap.cpp
         src/renderer/Framebuffer.cpp
         src/renderer/Frustum.cpp
@@ -138,6 +139,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/Buffer.h
             include/quasar/renderer/Camera.h
             include/quasar/renderer/Color.h
+            include/quasar/renderer/Environment.h
             include/quasar/renderer/EnvironmentMap.h
             include/quasar/renderer/Framebuffer.h
             include/quasar/renderer/Frustum.h
