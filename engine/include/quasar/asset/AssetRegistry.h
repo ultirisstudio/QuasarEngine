@@ -50,6 +50,10 @@ namespace Quasar
     {
         float Scale = 1.0f; ///< The factor of the size of the model, for example 0.01 for a model in centimeters.
 
+        /// Whether the maps that a material of the file lacks are taken from the files next to its base color, see
+        /// PbrTextureFiles::FromColorFile().
+        bool FindMaps = true;
+
         /// @brief Compares the settings one by one.
         bool operator==(const ModelImportSettings&) const = default;
     };
@@ -100,6 +104,7 @@ namespace Quasar
     ///     Type: Model
     ///     Path: Models/Helmet.glb
     ///     Scale: 1
+    ///     FindMaps: true
     ///   - Id: 64e0f3c9a1b25d87
     ///     Type: Mesh
     ///     Path: Models/Helmet.glb

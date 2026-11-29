@@ -27,6 +27,7 @@
 namespace Quasar
 {
     struct ImportedModel;
+    struct PbrTextureFiles;
 
     /// @brief Loads the assets of a folder, such as the `Assets` folder of a project, and owns them.
     ///
@@ -124,10 +125,15 @@ namespace Quasar
         /// the model, named `<model name>_<number>.<format>`. The colors of the base color and of the emission become
         /// textures in sRGB, and the other maps textures of data. The tangents come from the file, or are computed with
         /// MeshData::GenerateTangents() when it has none.
-        /// @param file The file, relative to the folder of the assets or absolute.
+        ///
+        /// With ModelImportSettings::FindMaps, the maps that a material lacks are taken from the files next to its base
+        /// color, as PbrTextureFiles::FromColorFile() finds them, for example the normal map of a model whose file lost
+        /// it. The maps of the file are kept. Grayscale roughness and metalness maps are packed as by
+        /// ImportPbrMaterial(), into `<base color name>_ORM.png` in the `Textures` folder.
         ///
         /// The file is read once: the model and its meshes are ready for Get() at once. A file already registered is not
         /// read again, and keeps its own settings, its materials and its textures.
+        /// @param file The file, relative to the folder of the assets or absolute.
         /// @param settings How the file becomes a model.
         /// @return The handle of the model, whose meshes are found with AssetRegistry::FindMesh(), or an empty handle if
         /// the file cannot be read. The reason is logged as an engine error.
@@ -210,6 +216,7 @@ namespace Quasar
         MaterialEntry* FindMaterial(AssetHandle<Material> handle);
         Scope<Model> LoadModel(const AssetMetadata& metadata);
         Scope<Model> BuildModel(const AssetMetadata& metadata, const ImportedModel& imported);
+        std::size_t AddMissingMaps(MaterialDescription& description, const PbrTextureFiles& files, const std::filesystem::path& packedFile);
         Scope<Mesh> MakeBuiltinMesh(AssetHandle<Mesh> handle) const;
         Material* GetMissingMaterial();
         void Clear();

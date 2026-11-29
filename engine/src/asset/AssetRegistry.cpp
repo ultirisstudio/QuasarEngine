@@ -86,6 +86,7 @@ namespace Quasar
                 {
                     metadata.Model.Scale = *scale;
                 }
+                ReadBool(node["FindMaps"], metadata.Model.FindMaps);
             }
             else if (metadata.Type == AssetType::Mesh)
             {
@@ -109,6 +110,7 @@ namespace Quasar
             else if (metadata.Type == AssetType::Model)
             {
                 out << YAML::Key << "Scale" << YAML::Value << FormatNumber(metadata.Model.Scale);
+                out << YAML::Key << "FindMaps" << YAML::Value << metadata.Model.FindMaps;
             }
             else if (metadata.Type == AssetType::Mesh)
             {

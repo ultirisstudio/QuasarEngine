@@ -85,6 +85,12 @@ namespace Quasar
             return Image::CombineChannels({channel(occlusion, 255), channel(roughness, HalfRough), channel(metalness, 0), ImageChannel{}});
         }
 
+        bool WritePackedMaps(const PbrTextureFiles& files, const std::filesystem::path& file)
+        {
+            const std::optional<Image> packed = PackMetallicRoughness(files);
+            return packed && packed->WritePng(file);
+        }
+
         std::filesystem::path GetMaterialFile(const std::filesystem::path& model, const ImportedModel& imported, std::size_t index)
         {
             const std::string& name = imported.Materials[index].Name;
@@ -217,39 +223,45 @@ namespace Quasar
             return {};
         }
         MaterialDescription description;
-        const auto addMap = [this, &description](std::string_view slot, const std::filesystem::path& file, bool color)
+        AddMissingMaps(description, files, directory / (name.native() + PathFromUtf8("_ORM.png").native()));
+        return CreateMaterial(std::move(description), materialFile);
+    }
+
+    std::size_t AssetManager::AddMissingMaps(MaterialDescription& description, const PbrTextureFiles& files, const std::filesystem::path& packedFile)
+    {
+        std::size_t added = 0;
+        const auto addMap = [this, &description, &added](std::string_view slot, const std::filesystem::path& file, bool color)
         {
-            if (!file.empty())
+            if (!file.empty() && !description.Textures.contains(slot))
             {
                 description.Textures.insert_or_assign(std::string(slot), ImportTexture(file, {.Color = color}));
+                ++added;
+                return true;
             }
+            return false;
         };
         addMap("Texture", files.Color, true);
         addMap("NormalMap", files.Normal, false);
-        addMap("EmissiveMap", files.Emissive, true);
-        if (!files.Emissive.empty())
+        if (addMap("EmissiveMap", files.Emissive, true))
         {
             description.Values.insert_or_assign("Emissive", glm::vec3(1.0f));
         }
         std::filesystem::path metallicRoughness = files.MetallicRoughness;
-        if (metallicRoughness.empty() && (!files.Roughness.empty() || !files.Metalness.empty()))
+        if (metallicRoughness.empty() && (!files.Roughness.empty() || !files.Metalness.empty()) && !description.Textures.contains("MetallicRoughnessMap"))
         {
-            const std::optional<Image> packed = PackMetallicRoughness(files);
-            const std::filesystem::path packedFile = directory / (name.native() + PathFromUtf8("_ORM.png").native());
-            if (packed && packed->WritePng(packedFile))
+            if (Exists(packedFile) || WritePackedMaps(files, packedFile))
             {
                 metallicRoughness = packedFile;
             }
         }
-        if (!metallicRoughness.empty())
+        if (addMap("MetallicRoughnessMap", metallicRoughness, false))
         {
-            addMap("MetallicRoughnessMap", metallicRoughness, false);
             description.Values.insert_or_assign("Roughness", 1.0f);
             description.Values.insert_or_assign("Metallic", 1.0f);
         }
         const bool packed = files.MetallicRoughness.empty() && !metallicRoughness.empty();
         addMap("OcclusionMap", packed && !files.Occlusion.empty() ? metallicRoughness : files.Occlusion, false);
-        return CreateMaterial(std::move(description), materialFile);
+        return added;
     }
 
     AssetHandle<Model> AssetManager::ImportModel(const std::filesystem::path& file, const ModelImportSettings& settings)
@@ -276,6 +288,7 @@ namespace Quasar
             m_Registry.Add({.Type = AssetType::Mesh, .Path = path, .Index = index});
         }
         std::vector<AssetHandle<Texture2D>> textures;
+        std::vector<std::filesystem::path> textureFiles;
         for (std::size_t index = 0; index < imported->Textures.size(); ++index)
         {
             const ImportedTexture& texture = imported->Textures[index];
@@ -286,10 +299,12 @@ namespace Quasar
                 if (!WriteTexture(texture, textureFile))
                 {
                     textures.emplace_back();
+                    textureFiles.emplace_back();
                     continue;
                 }
             }
             textures.push_back(ImportTexture(textureFile, {.Color = texture.Color}));
+            textureFiles.push_back(texture.File);
         }
         for (std::size_t index = 0; index < imported->Materials.size(); ++index)
         {
@@ -300,7 +315,19 @@ namespace Quasar
             }
             else
             {
-                CreateMaterial(Describe(imported->Materials[index], textures), materialFile);
+                const ImportedMaterial& material = imported->Materials[index];
+                MaterialDescription description = Describe(material, textures);
+                if (settings.FindMaps && material.ColorTexture && !textureFiles.at(*material.ColorTexture).empty())
+                {
+                    const std::filesystem::path& color = textureFiles.at(*material.ColorTexture);
+                    const std::filesystem::path packedFile = model.parent_path() / "Textures" / (color.stem().native() + PathFromUtf8("_ORM.png").native());
+                    if (const std::size_t added = AddMissingMaps(description, PbrTextureFiles::FromColorFile(color), packedFile); added > 0)
+                    {
+                        QUASAR_ENGINE_INFO("The material '{}' of '{}' takes {} maps from the files next to its base color", material.Name, PathToUtf8(file),
+                                           added);
+                    }
+                }
+                CreateMaterial(std::move(description), materialFile);
             }
         }
         m_Models.insert_or_assign(id, BuildModel(*m_Registry.Find(id), *imported));

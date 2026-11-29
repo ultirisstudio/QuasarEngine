@@ -125,7 +125,7 @@ TEST_CASE("The meshes of a model file share its path and are found by their numb
 {
     const TestHelpers::ScopedLog log;
     AssetRegistry registry;
-    const UUID model = registry.Add({.Type = AssetType::Model, .Path = "Models/Helmet.glb", .Model = {.Scale = 0.01f}});
+    const UUID model = registry.Add({.Type = AssetType::Model, .Path = "Models/Helmet.glb", .Model = {.Scale = 0.01f, .FindMaps = false}});
     const UUID first = registry.Add({.Type = AssetType::Mesh, .Path = "Models/Helmet.glb", .Index = 0});
     const UUID second = registry.Add({.Type = AssetType::Mesh, .Path = "Models/Helmet.glb", .Index = 1});
 
@@ -142,6 +142,7 @@ TEST_CASE("The meshes of a model file share its path and are found by their numb
     REQUIRE(read.has_value());
     CHECK(read->GetAssets() == registry.GetAssets());
     CHECK(read->Find(model)->Model.Scale == 0.01f);
+    CHECK_FALSE(read->Find(model)->Model.FindMaps);
     CHECK(read->FindMesh("Models/Helmet.glb", 1) == second);
     CHECK(registry.Remove(first));
     CHECK_FALSE(registry.FindMesh("Models/Helmet.glb", 0).has_value());

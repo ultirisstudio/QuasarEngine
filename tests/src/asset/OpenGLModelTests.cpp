@@ -1,3 +1,4 @@
+#include "helpers/ImageFiles.h"
 #include "helpers/LogHelpers.h"
 #include "helpers/MathHelpers.h"
 #include "helpers/ModelFiles.h"
@@ -15,6 +16,7 @@
 #include <quasar/io/File.h>
 #include <quasar/log/MemoryLogSink.h>
 #include <quasar/renderer/Camera.h>
+#include <quasar/renderer/Image.h>
 #include <quasar/renderer/Renderer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
@@ -43,6 +45,8 @@
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -136,6 +140,44 @@ TEST_CASE("An imported model registers its meshes, writes its materials into its
     CHECK(glowing->Textures.at("NormalMap").GetId() == *normal);
     CHECK(glowing->Pipeline == Quasar::PipelineLibrary::PbrDoubleSided);
     CHECK(std::get<float>(glowing->Values.at("AlphaCutoff")) == 0.25f);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("The maps that a material of a model lacks are taken from the files next to its base color, unless its settings say not to")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    const std::filesystem::path models = fixture.GetFolder() / "Models";
+    std::optional<std::string> text = Quasar::ReadTextFile(models / "Quads.gltf");
+    REQUIRE(text.has_value());
+    text->replace(text->find("Color.png"), std::string_view("Color.png").size(), "Door_BaseColor.png");
+    REQUIRE(Quasar::WriteTextFile(models / "Door.gltf", *text));
+    REQUIRE(Quasar::WriteTextFile(models / "Plain.gltf", *text));
+    std::filesystem::copy_file(models / "Color.png", models / "Door_BaseColor.png");
+    TestHelpers::WriteTga(models / "Door_Normal.tga", 1, 1, {{128, 128, 255, 255}});
+    TestHelpers::WriteTga(models / "Door_Roughness.tga", 1, 1, {{51, 51, 51, 255}});
+    TestHelpers::WriteTga(models / "Window_Metalness.tga", 1, 1, {{255, 255, 255, 255}});
+    AssetManager& assets = fixture.GetAssets();
+
+    REQUIRE(assets.ImportModel("Models/Door.gltf").IsValid());
+    REQUIRE(assets.ImportModel("Models/Plain.gltf", {.FindMaps = false}).IsValid());
+
+    const Quasar::AssetRegistry& registry = assets.GetRegistry();
+    const Quasar::MaterialDescription* door = assets.GetDescription(AssetHandle<Quasar::Material>(*registry.FindByPath("Models/Materials/Door_Red.qmat")));
+    REQUIRE(door != nullptr);
+    CHECK(door->Textures.at("NormalMap").GetId() == registry.FindByPath("Models/Door_Normal.tga"));
+    CHECK(door->Textures.at("MetallicRoughnessMap").GetId() == registry.FindByPath("Models/Textures/Door_BaseColor_ORM.png"));
+    CHECK(std::get<float>(door->Values.at("Roughness")) == 1.0f);
+    const std::optional<Quasar::Image> packed = Quasar::Image::FromFile(models / "Textures" / "Door_BaseColor_ORM.png");
+    REQUIRE(packed.has_value());
+    CHECK(packed->Pixels.at(1) == std::byte{51});
+    CHECK(packed->Pixels.at(2) == std::byte{0});
+    CHECK(assets.GetDescription(AssetHandle<Quasar::Material>(*registry.FindByPath("Models/Materials/Door_Glow.qmat")))->Textures.size() == 1);
+    const Quasar::MaterialDescription* plain = assets.GetDescription(AssetHandle<Quasar::Material>(*registry.FindByPath("Models/Materials/Plain_Red.qmat")));
+    REQUIRE(plain != nullptr);
+    CHECK(plain->Textures.size() == 1);
+    CHECK(registry.Find(*registry.FindByPath("Models/Plain.gltf"))->Model.FindMaps == false);
+    CHECK(TestHelpers::CountLogs(Quasar::LogLevel::Info, "takes 2 maps") == 1);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 

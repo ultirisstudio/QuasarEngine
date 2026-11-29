@@ -37,6 +37,15 @@ namespace Quasar
         /// @return The files found, or no files if the folder cannot be read. The reason is logged as an engine error.
         static PbrTextureFiles FromFolder(const std::filesystem::path& folder);
 
+        /// @brief Finds the maps next to a base color whose names are its name with another end, as FromFolder() finds
+        /// them.
+        ///
+        /// For example the maps of `Door_BaseColor.png` are `Door_Normal.png` or `Door_Roughness.png` in its folder, and
+        /// not `Window_Normal.png`.
+        /// @return The files found, with the base color as Color, or no files if the name of the base color does not
+        /// end as the name of a base color, or if the folder cannot be read. The reason is logged as an engine error.
+        static PbrTextureFiles FromColorFile(const std::filesystem::path& color);
+
         /// @brief Returns true if no map has a file.
         bool IsEmpty() const;
     };
