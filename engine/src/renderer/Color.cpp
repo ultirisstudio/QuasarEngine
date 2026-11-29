@@ -10,7 +10,7 @@ namespace Quasar
         {
             return value > 0.0f ? value / 12.92f : 0.0f;
         }
-        return std::pow((value + 0.055f) / 1.055f, 2.4f);
+        return static_cast<float>(std::pow((static_cast<double>(value) + 0.055) / 1.055, 2.4));
     }
 
     float LinearToSrgb(float value)
@@ -19,7 +19,7 @@ namespace Quasar
         {
             return value > 0.0f ? value * 12.92f : 0.0f;
         }
-        return (1.055f * std::pow(value, 1.0f / 2.4f)) - 0.055f;
+        return static_cast<float>((1.055 * std::pow(static_cast<double>(value), 1.0 / 2.4)) - 0.055);
     }
 
     glm::vec3 SrgbToLinear(const glm::vec3& color)

@@ -60,3 +60,15 @@ TEST_CASE("A material leaves out the values and the textures it cannot read, and
     CHECK_FALSE(MaterialDescription::Parse("Pipeline: [").has_value());
     CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
 }
+
+TEST_CASE("A material writes its numbers in their shortest exact form, and its empty lists on one line")
+{
+    const MaterialDescription material{.Values = {{"Roughness", 0.1f}, {"Metallic", 1.0f / 3.0f}}};
+    const std::string text = material.Serialize();
+
+    CHECK(text.find("Roughness: 0.1\n") != std::string::npos);
+    CHECK(text.find("Textures: {}") != std::string::npos);
+    const std::optional<MaterialDescription> read = MaterialDescription::Parse(text);
+    REQUIRE(read.has_value());
+    CHECK(*read == material);
+}

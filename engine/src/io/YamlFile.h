@@ -15,6 +15,8 @@ namespace Quasar
 
     std::optional<std::string> ReadScalar(const YAML::Node& node);
 
+    std::string FormatNumber(float number);
+
     template <typename Number>
     std::optional<Number> ReadNumber(const YAML::Node& node)
     {
