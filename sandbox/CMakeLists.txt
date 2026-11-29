@@ -6,6 +6,8 @@ target_sources(QuasarSandbox PRIVATE
     src/SandboxApplication.cpp
     src/SandboxLayer.cpp
     src/SandboxLayer.h
+    src/TestScene.cpp
+    src/TestScene.h
 )
 
 target_link_libraries(QuasarSandbox PRIVATE
