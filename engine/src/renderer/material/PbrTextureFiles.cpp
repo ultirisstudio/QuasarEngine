@@ -1,7 +1,6 @@
-#include <quasar/renderer/material/PbrTextures.h>
+#include <quasar/renderer/material/PbrTextureFiles.h>
 
 #include <quasar/log/Log.h>
-#include <quasar/renderer/Image.h>
 
 #include <algorithm>
 #include <array>
@@ -82,26 +81,6 @@ namespace Quasar
             std::ranges::sort(files);
             return files;
         }
-
-        Scope<Texture2D> LoadMap(GraphicsContext& context, const std::filesystem::path& file, TextureSpecification settings, TextureFormat format)
-        {
-            if (file.empty())
-            {
-                return nullptr;
-            }
-            settings.Format = format;
-            return Texture2D::Load(context, file, settings);
-        }
-
-        std::optional<Image> ReadGrayMap(const std::filesystem::path& file)
-        {
-            return file.empty() ? std::nullopt : Image::FromFile(file);
-        }
-
-        ImageChannel ChannelOf(const std::optional<Image>& image)
-        {
-            return {.Source = image ? &*image : nullptr};
-        }
     }
 
     PbrTextureFiles PbrTextureFiles::FromFolder(const std::filesystem::path& folder)
@@ -139,67 +118,5 @@ namespace Quasar
     bool PbrTextureFiles::IsEmpty() const
     {
         return Color.empty() && Normal.empty() && MetallicRoughness.empty() && Roughness.empty() && Metalness.empty() && Occlusion.empty() && Emissive.empty();
-    }
-
-    PbrTextures PbrTextures::Load(GraphicsContext& context, const PbrTextureFiles& files, const TextureSpecification& settings)
-    {
-        PbrTextures textures;
-        textures.m_Color = LoadMap(context, files.Color, settings, TextureFormat::Srgba8);
-        textures.m_Normal = LoadMap(context, files.Normal, settings, TextureFormat::Rgba8);
-        textures.m_Emissive = LoadMap(context, files.Emissive, settings, TextureFormat::Srgba8);
-
-        if (!files.MetallicRoughness.empty())
-        {
-            textures.m_MetallicRoughness = LoadMap(context, files.MetallicRoughness, settings, TextureFormat::Rgba8);
-            textures.m_HasRoughness = textures.m_MetallicRoughness != nullptr;
-            textures.m_HasMetalness = textures.m_MetallicRoughness != nullptr;
-            textures.m_OcclusionInMetallicRoughness = textures.m_MetallicRoughness != nullptr && files.Occlusion == files.MetallicRoughness;
-            if (files.Occlusion != files.MetallicRoughness)
-            {
-                textures.m_Occlusion = LoadMap(context, files.Occlusion, settings, TextureFormat::Rgba8);
-            }
-            return textures;
-        }
-
-        const std::optional<Image> roughness = ReadGrayMap(files.Roughness);
-        const std::optional<Image> metalness = ReadGrayMap(files.Metalness);
-        if (!roughness && !metalness)
-        {
-            textures.m_Occlusion = LoadMap(context, files.Occlusion, settings, TextureFormat::Rgba8);
-            return textures;
-        }
-
-        const std::optional<Image> occlusion = ReadGrayMap(files.Occlusion);
-        const std::optional<Image> packed = Image::CombineChannels({ChannelOf(occlusion), ChannelOf(roughness), ChannelOf(metalness), ImageChannel{}});
-        if (!packed)
-        {
-            return textures;
-        }
-        TextureSpecification specification = settings;
-        specification.Width = packed->Width;
-        specification.Height = packed->Height;
-        specification.Format = TextureFormat::Rgba8;
-        textures.m_MetallicRoughness = context.CreateTexture2D(specification, packed->Pixels);
-        textures.m_HasRoughness = textures.m_MetallicRoughness != nullptr && roughness.has_value();
-        textures.m_HasMetalness = textures.m_MetallicRoughness != nullptr && metalness.has_value();
-        textures.m_OcclusionInMetallicRoughness = textures.m_MetallicRoughness != nullptr && occlusion.has_value();
-        return textures;
-    }
-
-    void PbrTextures::ApplyTo(Material& material) const
-    {
-        material.SetTexture("Texture", GetColor());
-        material.SetTexture("NormalMap", GetNormal());
-        material.SetTexture("MetallicRoughnessMap", GetMetallicRoughness());
-        material.SetTexture("OcclusionMap", GetOcclusion());
-        material.SetTexture("EmissiveMap", GetEmissive());
-        if (m_HasRoughness)
-        {
-            material.SetFloat("Roughness", 1.0f);
-        }
-        if (m_HasMetalness)
-        {
-            material.SetFloat("Metallic", 1.0f);
-        }
     }
 }

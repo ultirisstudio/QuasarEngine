@@ -2,7 +2,7 @@
 #include "helpers/TemporaryFiles.h"
 
 #include <quasar/log/MemoryLogSink.h>
-#include <quasar/renderer/material/PbrTextures.h>
+#include <quasar/renderer/material/PbrTextureFiles.h>
 
 #include <doctest/doctest.h>
 

@@ -3,12 +3,14 @@
 #include "helpers/MathHelpers.h"
 #include "helpers/NullWindow.h"
 
+#include <quasar/asset/AssetManager.h>
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
 #include <quasar/imgui/GraphicsSettings.h>
 #include <quasar/imgui/PerformanceMonitor.h>
 #include <quasar/log/MemoryLogSink.h>
 #include <quasar/renderer/Renderer.h>
+#include <quasar/renderer/material/PipelineLibrary.h>
 #include <quasar/scene/SceneRenderer.h>
 #include <quasar/time/Timestep.h>
 
@@ -49,7 +51,9 @@ TEST_CASE("The performance monitor and the graphics settings draw in an ImGui wi
     REQUIRE(window != nullptr);
     const Quasar::Scope<Quasar::Renderer> renderer = Quasar::Renderer::Create(*window->GetGraphicsContext());
     REQUIRE(renderer != nullptr);
-    const Quasar::Scope<Quasar::SceneRenderer> sceneRenderer = Quasar::SceneRenderer::Create(*renderer, {.Exposure = 2.0f});
+    const Quasar::PipelineLibrary pipelines(*window->GetGraphicsContext());
+    Quasar::AssetManager assets(*window->GetGraphicsContext(), pipelines);
+    const Quasar::Scope<Quasar::SceneRenderer> sceneRenderer = Quasar::SceneRenderer::Create(*renderer, assets, {.Exposure = 2.0f});
     REQUIRE(sceneRenderer != nullptr);
     window->GetGraphicsContext()->GetProfiler().SetEnabled(true);
     PerformanceMonitor monitor;

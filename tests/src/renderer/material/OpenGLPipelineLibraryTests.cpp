@@ -4,6 +4,7 @@
 #include "helpers/RenderHelpers.h"
 #include "helpers/TemporaryFiles.h"
 
+#include <quasar/asset/AssetManager.h>
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
 #include <quasar/io/EngineResources.h>
@@ -17,7 +18,6 @@
 #include <quasar/renderer/api/Texture.h>
 #include <quasar/renderer/lighting/Environment.h>
 #include <quasar/renderer/material/Material.h>
-#include <quasar/renderer/material/PbrTextures.h>
 #include <quasar/renderer/material/PipelineLibrary.h>
 #include <quasar/renderer/mesh/Mesh.h>
 #include <quasar/renderer/mesh/Primitives.h>
@@ -35,6 +35,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -527,32 +528,29 @@ TEST_CASE("The PBR ambient light reaches the surface by its occlusion map, and t
     CHECK(IsNear(fixture.Draw(*material, Quasar::SceneLights{.Directional = std::nullopt}), Gray(0)));
 }
 
-TEST_CASE("PBR textures give their maps to a PBR material, and the factors of the maps they have become 1")
+TEST_CASE("An imported PBR material reads its maps, and the factors of the maps it has become 1")
 {
     const TestHelpers::ScopedLog log;
     const Fixture fixture;
     REQUIRE(fixture.GetLibrary().AddDefaults());
     const TestHelpers::TemporaryFolder folder;
     const Quasar::SceneLights light = Sun({.Direction = {0.0f, 0.0f, -1.0f}, .Intensity = 0.5f, .Ambient = 0.0f});
-    TestHelpers::WriteTga(folder.GetPath() / "Red_Color.tga", 1, 1, {{255, 0, 0, 255}});
-    TestHelpers::WriteGrayTga(folder.GetPath() / "Red_Roughness.tga", 255);
-    TestHelpers::WriteGrayTga(folder.GetPath() / "Red_Metalness.tga", 255);
-    const Quasar::Scope<Quasar::Material> material = fixture.GetLibrary().CreateMaterial(PipelineLibrary::Pbr);
-    REQUIRE(material != nullptr);
+    for (const char* name : {"Metal", "Plastic"})
+    {
+        std::filesystem::create_directories(folder.GetPath() / name);
+        TestHelpers::WriteTga(folder.GetPath() / name / "Red_Color.tga", 1, 1, {{255, 0, 0, 255}});
+        TestHelpers::WriteGrayTga(folder.GetPath() / name / "Red_Roughness.tga", 255);
+    }
+    TestHelpers::WriteGrayTga(folder.GetPath() / "Metal" / "Red_Metalness.tga", 255);
+    Quasar::AssetManager assets(fixture.GetContext(), fixture.GetLibrary());
+    REQUIRE(assets.Open(folder.GetPath()));
 
-    const Quasar::PbrTextures metal = Quasar::PbrTextures::Load(fixture.GetContext(), Quasar::PbrTextureFiles::FromFolder(folder.GetPath()));
-    metal.ApplyTo(*material);
-    CHECK(IsNear(fixture.Draw(*material, light), {102, 0, 0, 255}));
-
-    TestHelpers::WriteGrayTga(folder.GetPath() / "Red_Metalness.tga", 0);
-    const Quasar::PbrTextures plastic = Quasar::PbrTextures::Load(fixture.GetContext(), Quasar::PbrTextureFiles::FromFolder(folder.GetPath()));
-    plastic.ApplyTo(*material);
-    CHECK(IsNear(fixture.Draw(*material, light), {129, 1, 1, 255}));
-
-    const Quasar::Scope<Quasar::Material> plain = CreatePbr(fixture.GetLibrary(), 1.0f, 0.0f);
-    const Quasar::PbrTextures color = Quasar::PbrTextures::Load(fixture.GetContext(), {.Color = folder.GetPath() / "Red_Color.tga"});
-    color.ApplyTo(*plain);
-    CHECK(IsNear(fixture.Draw(*plain, light), {129, 1, 1, 255}));
+    Quasar::Material* metal = assets.Get(assets.ImportPbrMaterial("Metal"));
+    REQUIRE(metal != nullptr);
+    CHECK(IsNear(fixture.Draw(*metal, light), {102, 0, 0, 255}));
+    Quasar::Material* plastic = assets.Get(assets.ImportPbrMaterial("Plastic"));
+    REQUIRE(plastic != nullptr);
+    CHECK(IsNear(fixture.Draw(*plastic, light), {129, 1, 1, 255}));
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 

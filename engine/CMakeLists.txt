@@ -5,6 +5,7 @@ target_sources(QuasarEngine
     PRIVATE
         src/Version.cpp
         src/asset/AssetHandle.cpp
+        src/asset/AssetManager.cpp
         src/asset/AssetRegistry.cpp
         src/asset/MaterialDescription.cpp
         src/core/Application.cpp
@@ -89,7 +90,7 @@ target_sources(QuasarEngine
         src/renderer/lighting/Shadows.cpp
         src/renderer/lighting/SphericalHarmonics.cpp
         src/renderer/material/Material.cpp
-        src/renderer/material/PbrTextures.cpp
+        src/renderer/material/PbrTextureFiles.cpp
         src/renderer/material/PipelineLibrary.cpp
         src/renderer/mesh/Mesh.cpp
         src/renderer/mesh/Primitives.cpp
@@ -107,6 +108,7 @@ target_sources(QuasarEngine
         FILES
             include/quasar/Version.h
             include/quasar/asset/AssetHandle.h
+            include/quasar/asset/AssetManager.h
             include/quasar/asset/AssetRegistry.h
             include/quasar/asset/MaterialDescription.h
             include/quasar/core/Application.h
@@ -174,7 +176,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/lighting/Shadows.h
             include/quasar/renderer/lighting/SphericalHarmonics.h
             include/quasar/renderer/material/Material.h
-            include/quasar/renderer/material/PbrTextures.h
+            include/quasar/renderer/material/PbrTextureFiles.h
             include/quasar/renderer/material/PipelineLibrary.h
             include/quasar/renderer/mesh/Mesh.h
             include/quasar/renderer/mesh/Primitives.h

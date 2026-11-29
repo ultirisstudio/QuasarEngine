@@ -71,6 +71,7 @@ The engine is split in folders, with the same names in `engine/include/quasar/` 
 
 | Folder | Content |
 |---|---|
+| `asset` | The asset handles, the registry of the assets of a project, the material files and the asset manager |
 | `core` | The application, its layers and its window, the entry point, and the base macros and types |
 | `events` | The events and their dispatcher |
 | `imgui` | The ImGui layer, its theme, and the widgets that show the performance and change the graphics settings |
