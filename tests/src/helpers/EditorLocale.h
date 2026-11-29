@@ -1,6 +1,6 @@
 #pragma once
 
-#include <EditorText.h>
+#include <ui/EditorText.h>
 
 #include <doctest/doctest.h>
 

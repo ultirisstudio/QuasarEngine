@@ -1,15 +1,16 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
-#include <quasar/renderer/Framebuffer.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Mesh.h>
-#include <quasar/renderer/Pipeline.h>
-#include <quasar/renderer/Primitives.h>
-#include <quasar/renderer/RenderStatistics.h>
-#include <quasar/renderer/Shader.h>
+#include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Pipeline.h>
+#include <quasar/renderer/api/RenderStatistics.h>
+#include <quasar/renderer/api/Shader.h>
+#include <quasar/renderer/mesh/Mesh.h>
+#include <quasar/renderer/mesh/Primitives.h>
 
 #include <doctest/doctest.h>
 
@@ -51,10 +52,7 @@ TEST_CASE("DrawInstances draws each instance of a mesh with its number, from the
     const Quasar::Scope<Quasar::Window> window = TestHelpers::CreateWindowWithContext();
     REQUIRE(window != nullptr);
     Quasar::GraphicsContext& context = *window->GetGraphicsContext();
-    const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Instance", InstanceShader);
-    REQUIRE(specification.has_value());
-    const Quasar::Scope<Quasar::Shader> shader = context.CreateShader(*specification);
-    REQUIRE(shader != nullptr);
+    const Quasar::Scope<Quasar::Shader> shader = TestHelpers::CreateShader(context, InstanceShader, "Instance");
     const Quasar::Scope<Quasar::Pipeline> pipeline = context.CreatePipeline({.Shader = shader.get(), .DepthTest = false, .Culling = Quasar::CullMode::None});
     const Quasar::Scope<Quasar::Mesh> quad = Quasar::Mesh::Create(context, Quasar::Primitives::CreateQuad());
     const Quasar::Scope<Quasar::Framebuffer> target =

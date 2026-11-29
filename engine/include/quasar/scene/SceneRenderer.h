@@ -6,20 +6,20 @@
 /// \date 2026-11-19
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/AmbientOcclusion.h>
 #include <quasar/renderer/Camera.h>
-#include <quasar/renderer/Framebuffer.h>
 #include <quasar/renderer/Frustum.h>
-#include <quasar/renderer/FullscreenPass.h>
-#include <quasar/renderer/Lights.h>
-#include <quasar/renderer/Material.h>
-#include <quasar/renderer/Mesh.h>
-#include <quasar/renderer/Pipeline.h>
-#include <quasar/renderer/PostProcessing.h>
 #include <quasar/renderer/Renderer.h>
-#include <quasar/renderer/Shader.h>
-#include <quasar/renderer/Shadows.h>
-#include <quasar/renderer/Texture.h>
+#include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/Pipeline.h>
+#include <quasar/renderer/api/Shader.h>
+#include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/effects/AmbientOcclusion.h>
+#include <quasar/renderer/effects/FullscreenPass.h>
+#include <quasar/renderer/effects/PostProcessing.h>
+#include <quasar/renderer/lighting/Lights.h>
+#include <quasar/renderer/lighting/Shadows.h>
+#include <quasar/renderer/material/Material.h>
+#include <quasar/renderer/mesh/Mesh.h>
 #include <quasar/scene/Scene.h>
 
 #include <glm/mat4x4.hpp>

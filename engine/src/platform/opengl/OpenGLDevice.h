@@ -2,7 +2,7 @@
 
 #include <platform/opengl/OpenGLState.h>
 
-#include <quasar/renderer/RenderStatistics.h>
+#include <quasar/renderer/api/RenderStatistics.h>
 
 #include <array>
 #include <cstddef>

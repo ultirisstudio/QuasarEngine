@@ -1,6 +1,6 @@
 #pragma once
 
-#include <quasar/renderer/RenderStatistics.h>
+#include <quasar/renderer/api/RenderStatistics.h>
 
 #include <glad/gl.h>
 

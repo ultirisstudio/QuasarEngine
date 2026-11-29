@@ -43,6 +43,8 @@ layout(std140, binding = 1) uniform Material
     float u_Roughness;
     float u_NormalScale;
     float u_OcclusionStrength;
+    vec2 u_Tiling;
+    vec2 u_TilingOffset;
 };
 
 #include "include/Lights.glsl"
@@ -60,6 +62,7 @@ const float MinPerceptualRoughness = 0.045;
 const float DielectricReflectance = 0.04;
 const float SpecularAntiAliasingVariance = 0.15;
 const float SpecularAntiAliasingThreshold = 0.2;
+const float NormalLengthTolerance = 0.01;
 
 struct Surface
 {
@@ -73,21 +76,36 @@ struct Surface
     vec3 EnergyCompensation;
 };
 
-vec3 GetNormal(vec3 geometric, vec4 tangent)
+vec3 ReadNormalMap(vec2 texCoord)
 {
-    vec3 mapped = texture(u_NormalMap, v_TexCoord).xyz * 2.0 - 1.0;
+    return texture(u_NormalMap, texCoord).xyz * 2.0 - 1.0;
+}
+
+vec3 GetNormal(vec3 mapped, vec3 geometric, vec4 tangent)
+{
     mapped.xy *= u_NormalScale;
     vec3 bitangent = cross(geometric, tangent.xyz) * tangent.w;
     return normalize(tangent.xyz * mapped.x + bitangent * mapped.y + geometric * mapped.z);
 }
 
-float FilterRoughness(vec3 normal, float perceptualRoughness)
+float GetNormalMapKernel(vec3 mapped)
+{
+    float blended = min(length(mapped) + NormalLengthTolerance, 1.0);
+    if (blended >= 1.0)
+    {
+        return 0.0;
+    }
+    float sharpness = (3.0 * blended - blended * blended * blended) / (1.0 - blended * blended);
+    return u_NormalScale * u_NormalScale / sharpness;
+}
+
+float FilterRoughness(vec3 normal, float perceptualRoughness, float normalMapKernel)
 {
     vec3 alongX = dFdx(normal);
     vec3 alongY = dFdy(normal);
     float variance = SpecularAntiAliasingVariance * (dot(alongX, alongX) + dot(alongY, alongY));
     float roughness = perceptualRoughness * perceptualRoughness;
-    float kernel = min(2.0 * variance, SpecularAntiAliasingThreshold);
+    float kernel = min(2.0 * variance, SpecularAntiAliasingThreshold) + normalMapKernel;
     return sqrt(sqrt(clamp(roughness * roughness + kernel, 0.0, 1.0)));
 }
 
@@ -109,8 +127,9 @@ vec3 Shade(Surface surface, vec3 toLight, vec3 radiance)
 
 void main()
 {
-    vec4 base = texture(u_Texture, v_TexCoord) * vec4(SrgbToLinear(u_Color.rgb), u_Color.a);
-    vec2 metallicRoughness = texture(u_MetallicRoughnessMap, v_TexCoord).bg;
+    vec2 texCoord = v_TexCoord * u_Tiling + u_TilingOffset;
+    vec4 base = texture(u_Texture, texCoord) * vec4(SrgbToLinear(u_Color.rgb), u_Color.a);
+    vec2 metallicRoughness = texture(u_MetallicRoughnessMap, texCoord).bg;
     float metallic = clamp(u_Metallic * metallicRoughness.x, 0.0, 1.0);
 
     float facing = gl_FrontFacing ? 1.0 : -1.0;
@@ -118,12 +137,13 @@ void main()
     vec4 tangent = v_Tangent * facing;
 
     Surface surface;
-    surface.Normal = GetNormal(geometric, tangent);
+    vec3 mapped = ReadNormalMap(texCoord);
+    surface.Normal = GetNormal(mapped, geometric, tangent);
     surface.ToCamera = normalize(u_CameraPosition.xyz - v_Position);
     surface.NormalDotView = max(dot(surface.Normal, surface.ToCamera), 1e-4);
     surface.DiffuseColor = base.rgb * (1.0 - metallic);
     surface.Reflectance = mix(vec3(DielectricReflectance), base.rgb, metallic);
-    surface.PerceptualRoughness = FilterRoughness(geometric, clamp(u_Roughness * metallicRoughness.y, MinPerceptualRoughness, 1.0));
+    surface.PerceptualRoughness = FilterRoughness(geometric, clamp(u_Roughness * metallicRoughness.y, MinPerceptualRoughness, 1.0), GetNormalMapKernel(mapped));
     surface.Roughness = surface.PerceptualRoughness * surface.PerceptualRoughness;
     vec2 lookup = texture(u_ReflectionLookup, vec2(surface.NormalDotView, surface.PerceptualRoughness)).rg;
     vec3 specularColor = surface.Reflectance * lookup.x + lookup.y;
@@ -158,13 +178,13 @@ void main()
     }
 
     float screenOcclusion = ReadAmbientOcclusion();
-    float occlusion = screenOcclusion * mix(1.0, texture(u_OcclusionMap, v_TexCoord).r, u_OcclusionStrength);
+    float occlusion = screenOcclusion * mix(1.0, texture(u_OcclusionMap, texCoord).r, u_OcclusionStrength);
     vec3 reflected = reflect(-surface.ToCamera, surface.Normal);
     float horizon = min(1.0 + dot(reflected, geometric), 1.0);
     vec3 diffuse = surface.DiffuseColor * (1.0 - specularColor) * GetEnvironmentDiffuse(surface.Normal) * occlusion;
     vec3 specular = GetEnvironmentReflection(mix(reflected, surface.Normal, surface.Roughness * surface.Roughness), surface.PerceptualRoughness) *
                     specularColor * surface.EnergyCompensation * (GetSpecularOcclusion(surface.NormalDotView, occlusion, surface.Roughness) * horizon * horizon);
-    vec3 emission = SrgbToLinear(u_Emissive) * u_EmissiveIntensity * texture(u_EmissiveMap, v_TexCoord).rgb;
+    vec3 emission = SrgbToLinear(u_Emissive) * u_EmissiveIntensity * texture(u_EmissiveMap, texCoord).rgb;
 
     o_Color = vec4(color * GetDirectOcclusion(screenOcclusion) + diffuse + specular + emission, base.a);
 }

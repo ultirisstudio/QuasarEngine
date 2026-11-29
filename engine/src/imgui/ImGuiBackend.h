@@ -1,7 +1,7 @@
 #pragma once
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/GraphicsAPI.h>
+#include <quasar/renderer/api/GraphicsAPI.h>
 
 namespace Quasar
 {

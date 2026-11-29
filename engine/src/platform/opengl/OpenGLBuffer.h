@@ -3,8 +3,8 @@
 #include <platform/opengl/OpenGLFrameMemory.h>
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/Buffer.h>
-#include <quasar/renderer/VertexLayout.h>
+#include <quasar/renderer/api/Buffer.h>
+#include <quasar/renderer/api/VertexLayout.h>
 
 #include <cstddef>
 #include <cstdint>

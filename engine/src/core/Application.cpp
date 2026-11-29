@@ -4,10 +4,10 @@
 #include <quasar/io/UserDataDirectory.h>
 #include <quasar/log/Log.h>
 #include <quasar/renderer/FrameProfiler.h>
-#include <quasar/renderer/GraphicsAPI.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/PipelineLibrary.h>
 #include <quasar/renderer/Renderer.h>
+#include <quasar/renderer/api/GraphicsAPI.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/material/PipelineLibrary.h>
 #include <quasar/scene/SceneRenderer.h>
 
 #include <spdlog/fmt/std.h>

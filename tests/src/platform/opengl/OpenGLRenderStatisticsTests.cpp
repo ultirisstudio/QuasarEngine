@@ -1,18 +1,19 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Application.h>
 #include <quasar/core/Base.h>
 #include <quasar/core/Layer.h>
 #include <quasar/core/Window.h>
-#include <quasar/renderer/Framebuffer.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Mesh.h>
-#include <quasar/renderer/Pipeline.h>
-#include <quasar/renderer/Primitives.h>
-#include <quasar/renderer/RenderStatistics.h>
-#include <quasar/renderer/Shader.h>
-#include <quasar/renderer/Texture.h>
+#include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Pipeline.h>
+#include <quasar/renderer/api/RenderStatistics.h>
+#include <quasar/renderer/api/Shader.h>
+#include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/mesh/Mesh.h>
+#include <quasar/renderer/mesh/Primitives.h>
 
 #include <doctest/doctest.h>
 
@@ -52,10 +53,7 @@ void main()
     {
         explicit Drawing(Quasar::GraphicsContext& context)
         {
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Value", ValueShader);
-            REQUIRE(specification.has_value());
-            Shader = context.CreateShader(*specification);
-            REQUIRE(Shader != nullptr);
+            Shader = TestHelpers::CreateShader(context, ValueShader, "Value");
             Pipeline = context.CreatePipeline({.Shader = Shader.get(), .DepthTest = false});
             Quad = Quasar::Mesh::Create(context, Quasar::Primitives::CreateQuad());
             REQUIRE(Pipeline != nullptr);

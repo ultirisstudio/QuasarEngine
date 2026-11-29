@@ -6,15 +6,15 @@
 /// \date 2026-11-18
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/Buffer.h>
 #include <quasar/renderer/Camera.h>
-#include <quasar/renderer/Framebuffer.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Lights.h>
-#include <quasar/renderer/Material.h>
-#include <quasar/renderer/Mesh.h>
-#include <quasar/renderer/Pipeline.h>
-#include <quasar/renderer/Texture.h>
+#include <quasar/renderer/api/Buffer.h>
+#include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Pipeline.h>
+#include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/lighting/Lights.h>
+#include <quasar/renderer/material/Material.h>
+#include <quasar/renderer/mesh/Mesh.h>
 
 #include <glm/mat4x4.hpp>
 

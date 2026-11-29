@@ -1,6 +1,6 @@
 #include "EditorLayer.h"
 
-#include "EditorText.h"
+#include "ui/EditorText.h"
 
 #include "panels/ConsolePanel.h"
 #include "panels/GamepadPanel.h"

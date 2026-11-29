@@ -9,8 +9,8 @@
 #include <quasar/events/Event.h>
 #include <quasar/input/KeyCodes.h>
 #include <quasar/input/MouseCodes.h>
-#include <quasar/renderer/GraphicsAPI.h>
-#include <quasar/renderer/GraphicsContext.h>
+#include <quasar/renderer/api/GraphicsAPI.h>
+#include <quasar/renderer/api/GraphicsContext.h>
 
 #include <glm/vec2.hpp>
 

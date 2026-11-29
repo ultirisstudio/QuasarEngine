@@ -60,9 +60,9 @@ and format the files you change with `clang-format -i <file>` or with format on 
 - Types and functions use PascalCase. Members start with `m_`, static members with `s_`.
 - Public headers go in `engine/include/quasar/`, source files in `engine/src/`, in the folder of their area (see
   below). Include engine headers with `#include <quasar/...>`, and private headers of `engine/src/` with their folder,
-  for example `#include <renderer/GraphicsContextFactory.h>`.
+  for example `#include <renderer/api/GraphicsContextFactory.h>`.
 - Only the code of `platform/<api>` may use a graphics API, such as OpenGL, glad or the ImGui renderer backend of
-  that API. The rest of the engine uses the interfaces of the `renderer` folder, so that another API can be added
+  that API. The rest of the engine uses the interfaces of the `renderer/api` folder, so that another API can be added
   without changing it.
 - New engine files must be added to `target_sources` in `engine/CMakeLists.txt`.
 - Errors are reported with `std::optional` or `bool`, and a `QUASAR_ENGINE_ERROR` message. Do not throw exceptions.
@@ -73,12 +73,19 @@ The engine is split in folders, with the same names in `engine/include/quasar/` 
 |---|---|
 | `core` | The application, its layers and its window, the entry point, and the base macros and types |
 | `events` | The events and their dispatcher |
-| `imgui` | The ImGui layer and its theme |
+| `imgui` | The ImGui layer, its theme, and the widgets that show the performance and change the graphics settings |
 | `input` | The keyboard, the mouse and the gamepads, with their codes and the `Input` functions |
 | `io` | Files, paths and the folders of the application |
+| `localization` | The translated texts and their layout |
 | `log` | The engine and application loggers |
 | `platform` | The code of each graphics API, in `platform/<api>`, such as `platform/opengl` |
-| `renderer` | The interfaces that do not depend on a graphics API, such as `GraphicsAPI` and `GraphicsContext` |
+| `renderer` | The Renderer, the cameras, the colors, the images and the frame profiler |
+| `renderer/api` | The interfaces that do not depend on a graphics API, such as `GraphicsContext`, `Shader` and `Texture2D` |
+| `renderer/effects` | The fullscreen passes, the ambient occlusion and the post-processing, such as the bloom and the tone mapping |
+| `renderer/lighting` | The lights, the shadows and the environments that light a scene |
+| `renderer/material` | The materials, their pipelines and the textures that they read |
+| `renderer/mesh` | The meshes and the primitive shapes |
+| `scene` | The scenes, their entities and components, and the SceneRenderer that draws them |
 | `time` | Timers and the duration of a frame |
 
 ## Static analysis
@@ -105,7 +112,9 @@ Application* s_Instance = nullptr;
 ## Tests
 
 Tests use [doctest](https://github.com/doctest/doctest) and live in `tests/src/`, one file per class, in the folder of
-the engine area that they test, for example `tests/src/core/UUIDTests.cpp`. The tests of the editor are in
+the engine area that they test, for example `tests/src/core/UUIDTests.cpp` or
+`tests/src/renderer/lighting/OpenGLEnvironmentTests.cpp`. The tests that need an OpenGL context start with `OpenGL`,
+and the tests of the OpenGL classes themselves are in `tests/src/platform/opengl/`. The tests of the editor are in
 `tests/src/editor/`. New files are found automatically after the next CMake configure.
 
 Each `TEST_CASE` becomes its own CTest test, so its name must not contain a comma or `*`. Write it as a short
@@ -152,6 +161,12 @@ The helpers shared by the tests are in `tests/src/helpers/`, and are included wi
 | `TestLayers.h` | `ClosingLayer`, which closes the application after a number of frames |
 | `TemporaryFiles.h` | `TemporaryFolder`, `TemporaryFile` and `ScopedCurrentDirectory`, removed or put back at the end of the test |
 | `ScopedEnvironmentVariable.h` | Changes an environment variable during a test (Linux only) |
+| `MathHelpers.h` | `IsNear()` for floats and vectors, with a tolerance |
+| `RenderHelpers.h` | The colors read from a framebuffer or the window, `CreateShader()` from GLSL text, `CreatePanorama()` and `CreateHorizonEnvironment()` |
+| `ImageFiles.h` | Writes small image files, such as TGA, for the tests that load images |
+| `HeadlessImGui.h` | An ImGui context without a window, which draws frames, types, presses keys, clicks and keeps the text copied to the clipboard |
+| `EditorLocale.h` | `UseEditorLocale()`, which loads the texts of the editor in a known language |
+| `FakeFileDialog.h` | A file dialog backend that records its requests, for the tests of the folder pickers |
 
 ### Coverage
 

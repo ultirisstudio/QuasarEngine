@@ -7,7 +7,7 @@
 #include <quasar/events/WindowEvent.h>
 #include <quasar/input/KeyCodes.h>
 #include <quasar/input/MouseCodes.h>
-#include <quasar/renderer/GraphicsAPI.h>
+#include <quasar/renderer/api/GraphicsAPI.h>
 
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_scancode.h>

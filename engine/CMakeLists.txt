@@ -11,7 +11,9 @@ target_sources(QuasarEngine
         src/imgui/ImGuiBackend.cpp
         src/imgui/ImGuiBackend.h
         src/imgui/ImGuiLayer.cpp
+        src/imgui/GraphicsSettings.cpp
         src/imgui/ImGuiTheme.cpp
+        src/imgui/PerformanceMonitor.cpp
         src/input/Gamepads.cpp
         src/input/Input.cpp
         src/input/SdlGamepadBackend.cpp
@@ -53,40 +55,40 @@ target_sources(QuasarEngine
         src/platform/opengl/OpenGLVertexArray.h
         src/platform/opengl/OpenGLImGuiBackend.cpp
         src/platform/opengl/OpenGLImGuiBackend.h
-        src/renderer/AmbientOcclusion.cpp
-        src/renderer/Bloom.cpp
+        src/renderer/api/Buffer.cpp
+        src/renderer/api/Framebuffer.cpp
+        src/renderer/api/GraphicsContext.cpp
+        src/renderer/api/GraphicsContextFactory.cpp
+        src/renderer/api/GraphicsContextFactory.h
+        src/renderer/api/Pipeline.cpp
+        src/renderer/api/Shader.cpp
+        src/renderer/api/Texture.cpp
+        src/renderer/api/UniformBlockLayout.cpp
+        src/renderer/api/VertexArray.cpp
+        src/renderer/api/VertexLayout.cpp
         src/renderer/BoundingBox.cpp
-        src/renderer/Buffer.cpp
         src/renderer/Camera.cpp
         src/renderer/Color.cpp
-        src/renderer/Environment.cpp
-        src/renderer/EnvironmentMap.cpp
-        src/renderer/Framebuffer.cpp
-        src/renderer/Frustum.cpp
-        src/renderer/FullscreenPass.cpp
+        src/renderer/effects/AmbientOcclusion.cpp
+        src/renderer/effects/Bloom.cpp
+        src/renderer/effects/FullscreenPass.cpp
+        src/renderer/effects/PostProcessing.cpp
+        src/renderer/effects/ToneMapper.cpp
+        src/renderer/EngineShaders.cpp
         src/renderer/FrameProfiler.cpp
-        src/renderer/GraphicsContext.cpp
-        src/renderer/GraphicsContextFactory.cpp
-        src/renderer/GraphicsContextFactory.h
+        src/renderer/Frustum.cpp
         src/renderer/Image.cpp
-        src/renderer/LightsBuffer.cpp
-        src/renderer/LightsBuffer.h
-        src/renderer/Material.cpp
-        src/renderer/Mesh.cpp
-        src/renderer/PbrTextures.cpp
-        src/renderer/Pipeline.cpp
-        src/renderer/PipelineLibrary.cpp
-        src/renderer/PostProcessing.cpp
-        src/renderer/Primitives.cpp
+        src/renderer/lighting/Environment.cpp
+        src/renderer/lighting/LightsBuffer.cpp
+        src/renderer/lighting/LightsBuffer.h
+        src/renderer/lighting/Shadows.cpp
+        src/renderer/lighting/SphericalHarmonics.cpp
+        src/renderer/material/Material.cpp
+        src/renderer/material/PbrTextures.cpp
+        src/renderer/material/PipelineLibrary.cpp
+        src/renderer/mesh/Mesh.cpp
+        src/renderer/mesh/Primitives.cpp
         src/renderer/Renderer.cpp
-        src/renderer/Shader.cpp
-        src/renderer/Shadows.cpp
-        src/renderer/SphericalHarmonics.cpp
-        src/renderer/Texture.cpp
-        src/renderer/ToneMapper.cpp
-        src/renderer/UniformBlockLayout.cpp
-        src/renderer/VertexArray.cpp
-        src/renderer/VertexLayout.cpp
         src/scene/Entity.cpp
         src/scene/FlyCameraController.cpp
         src/scene/Scene.cpp
@@ -113,8 +115,10 @@ target_sources(QuasarEngine
             include/quasar/events/KeyEvent.h
             include/quasar/events/MouseEvent.h
             include/quasar/events/WindowEvent.h
+            include/quasar/imgui/GraphicsSettings.h
             include/quasar/imgui/ImGuiLayer.h
             include/quasar/imgui/ImGuiTheme.h
+            include/quasar/imgui/PerformanceMonitor.h
             include/quasar/input/GamepadBackend.h
             include/quasar/input/GamepadCodes.h
             include/quasar/input/GamepadState.h
@@ -133,41 +137,41 @@ target_sources(QuasarEngine
             include/quasar/localization/Localization.h
             include/quasar/localization/TextLayout.h
             include/quasar/platform/opengl/OpenGLContext.h
-            include/quasar/renderer/AmbientOcclusion.h
-            include/quasar/renderer/Bloom.h
+            include/quasar/renderer/api/Buffer.h
+            include/quasar/renderer/api/Framebuffer.h
+            include/quasar/renderer/api/GraphicsAPI.h
+            include/quasar/renderer/api/GraphicsContext.h
+            include/quasar/renderer/api/Pipeline.h
+            include/quasar/renderer/api/RenderStatistics.h
+            include/quasar/renderer/api/Shader.h
+            include/quasar/renderer/api/Texture.h
+            include/quasar/renderer/api/TimestampQuery.h
+            include/quasar/renderer/api/UniformBlockLayout.h
+            include/quasar/renderer/api/VertexArray.h
+            include/quasar/renderer/api/VertexLayout.h
             include/quasar/renderer/BoundingBox.h
-            include/quasar/renderer/Buffer.h
             include/quasar/renderer/Camera.h
             include/quasar/renderer/Color.h
-            include/quasar/renderer/Environment.h
-            include/quasar/renderer/EnvironmentMap.h
-            include/quasar/renderer/Framebuffer.h
-            include/quasar/renderer/Frustum.h
-            include/quasar/renderer/FullscreenPass.h
+            include/quasar/renderer/effects/AmbientOcclusion.h
+            include/quasar/renderer/effects/Bloom.h
+            include/quasar/renderer/effects/FullscreenPass.h
+            include/quasar/renderer/effects/PostProcessing.h
+            include/quasar/renderer/effects/ToneMapper.h
+            include/quasar/renderer/EngineShaders.h
             include/quasar/renderer/FrameProfiler.h
-            include/quasar/renderer/GraphicsAPI.h
-            include/quasar/renderer/GraphicsContext.h
+            include/quasar/renderer/Frustum.h
             include/quasar/renderer/Image.h
-            include/quasar/renderer/Lights.h
-            include/quasar/renderer/Material.h
-            include/quasar/renderer/Mesh.h
-            include/quasar/renderer/PbrTextures.h
-            include/quasar/renderer/Pipeline.h
-            include/quasar/renderer/PipelineLibrary.h
-            include/quasar/renderer/PostProcessing.h
-            include/quasar/renderer/Primitives.h
-            include/quasar/renderer/RenderStatistics.h
+            include/quasar/renderer/lighting/Environment.h
+            include/quasar/renderer/lighting/Lights.h
+            include/quasar/renderer/lighting/Shadows.h
+            include/quasar/renderer/lighting/SphericalHarmonics.h
+            include/quasar/renderer/material/Material.h
+            include/quasar/renderer/material/PbrTextures.h
+            include/quasar/renderer/material/PipelineLibrary.h
+            include/quasar/renderer/mesh/Mesh.h
+            include/quasar/renderer/mesh/Primitives.h
             include/quasar/renderer/Renderer.h
-            include/quasar/renderer/Shader.h
             include/quasar/renderer/ShaderBindings.h
-            include/quasar/renderer/Shadows.h
-            include/quasar/renderer/SphericalHarmonics.h
-            include/quasar/renderer/Texture.h
-            include/quasar/renderer/TimestampQuery.h
-            include/quasar/renderer/ToneMapper.h
-            include/quasar/renderer/UniformBlockLayout.h
-            include/quasar/renderer/VertexArray.h
-            include/quasar/renderer/VertexLayout.h
             include/quasar/scene/Entity.h
             include/quasar/scene/FlyCameraController.h
             include/quasar/scene/Scene.h

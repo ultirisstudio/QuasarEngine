@@ -1,14 +1,13 @@
 #pragma once
 
-#include "PerformancePanel.h"
-
 #include <quasar/core/Base.h>
 #include <quasar/core/Layer.h>
-#include <quasar/renderer/Environment.h>
-#include <quasar/renderer/Material.h>
-#include <quasar/renderer/Mesh.h>
-#include <quasar/renderer/PbrTextures.h>
-#include <quasar/renderer/Texture.h>
+#include <quasar/imgui/PerformanceMonitor.h>
+#include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/lighting/Environment.h>
+#include <quasar/renderer/material/Material.h>
+#include <quasar/renderer/material/PbrTextures.h>
+#include <quasar/renderer/mesh/Mesh.h>
 #include <quasar/scene/Entity.h>
 #include <quasar/scene/FlyCameraController.h>
 #include <quasar/scene/Scene.h>
@@ -72,11 +71,11 @@ namespace Quasar::Sandbox
         Entity m_Sky;
         Entity m_Ground;
         FlyCameraController m_CameraController;
-        PerformancePanel m_Performance;
+        PerformanceMonitor m_Performance;
         Scope<Environment> m_SkyMap;
         Scope<Mesh> m_Cube;
         Scope<Mesh> m_Sphere;
-        Scope<Mesh> m_GroundMesh;
+        Scope<Mesh> m_Quad;
         std::vector<PbrTextures> m_Textures;
         std::vector<Scope<Material>> m_Materials;
         Material* m_GroundMaterial = nullptr;

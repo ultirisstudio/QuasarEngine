@@ -12,7 +12,7 @@
 #include <quasar/core/Layer.h>
 #include <quasar/core/PlatformDetection.h>
 #include <quasar/log/MemoryLogSink.h>
-#include <quasar/renderer/GraphicsAPI.h>
+#include <quasar/renderer/api/GraphicsAPI.h>
 
 #include <doctest/doctest.h>
 

@@ -8,11 +8,11 @@
 #include <quasar/core/Layer.h>
 #include <quasar/core/Window.h>
 #include <quasar/log/MemoryLogSink.h>
-#include <quasar/renderer/Framebuffer.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Shader.h>
-#include <quasar/renderer/Texture.h>
-#include <quasar/renderer/VertexArray.h>
+#include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Shader.h>
+#include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/api/VertexArray.h>
 
 #include <doctest/doctest.h>
 
@@ -436,8 +436,8 @@ TEST_CASE("A texture is loaded from an image file, with its size and the other s
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     const TestHelpers::TemporaryFile file("Sprite.png", std::string(reinterpret_cast<const char*>(png.data()), png.size()));
 
-    const Quasar::Scope<Quasar::Texture2D> texture = scene.GetContext().LoadTexture2D(
-        file.GetPath(),
+    const Quasar::Scope<Quasar::Texture2D> texture = Quasar::Texture2D::Load(
+        scene.GetContext(), file.GetPath(),
         {.Width = 7, .Height = 9, .Format = TextureFormat::Rgba8, .Filter = TextureFilter::Nearest, .Wrap = TextureWrap::ClampToEdge, .Mipmaps = false});
 
     REQUIRE(texture != nullptr);
@@ -451,7 +451,7 @@ TEST_CASE("A texture is loaded from an image file, with its size and the other s
     CHECK(scene.Draw({.Channel = 0}) == std::vector<int>{255, 0, 0, 10});
     CHECK(scene.Draw({.Channel = 3}) == std::vector<int>{255, 128, 0, 40});
 
-    const Quasar::Scope<Quasar::Texture2D> srgb = scene.GetContext().LoadTexture2D(file.GetPath());
+    const Quasar::Scope<Quasar::Texture2D> srgb = Quasar::Texture2D::Load(scene.GetContext(), file.GetPath());
     REQUIRE(srgb != nullptr);
     CHECK(srgb->GetSpecification().Format == TextureFormat::Srgba8);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
@@ -463,10 +463,10 @@ TEST_CASE("No texture is loaded from a file that cannot be decoded, or into a fo
     const Scene scene;
     const TestHelpers::TemporaryFile file("Broken.png", "not an image");
 
-    CHECK(scene.GetContext().LoadTexture2D(file.GetPath()) == nullptr);
+    CHECK(Quasar::Texture2D::Load(scene.GetContext(), file.GetPath()) == nullptr);
     CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
 
-    CHECK(scene.GetContext().LoadTexture2D(file.GetPath(), {.Format = TextureFormat::R8}) == nullptr);
+    CHECK(Quasar::Texture2D::Load(scene.GetContext(), file.GetPath(), {.Format = TextureFormat::R8}) == nullptr);
     const std::vector<Quasar::LogMessage> messages = Quasar::Log::GetMemorySink()->GetMessages();
     CHECK(std::ranges::count_if(messages, [](const Quasar::LogMessage& message) { return message.Text.find("Rgba8 or Srgba8") != std::string::npos; }) == 1);
 }

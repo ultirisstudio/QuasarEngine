@@ -5,11 +5,11 @@
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
 #include <quasar/log/MemoryLogSink.h>
-#include <quasar/renderer/Framebuffer.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Pipeline.h>
-#include <quasar/renderer/Shader.h>
-#include <quasar/renderer/VertexArray.h>
+#include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Pipeline.h>
+#include <quasar/renderer/api/Shader.h>
+#include <quasar/renderer/api/VertexArray.h>
 
 #include <doctest/doctest.h>
 
@@ -87,14 +87,7 @@ void main()
         Quasar::Shader& GetShader() const { return *m_Shader; }
         Quasar::Framebuffer& GetFramebuffer() const { return *m_Framebuffer; }
 
-        Quasar::Scope<Quasar::Shader> CreateShader() const
-        {
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Triangle", TriangleShader);
-            REQUIRE(specification.has_value());
-            Quasar::Scope<Quasar::Shader> shader = GetContext().CreateShader(*specification);
-            REQUIRE(shader != nullptr);
-            return shader;
-        }
+        Quasar::Scope<Quasar::Shader> CreateShader() const { return TestHelpers::CreateShader(GetContext(), TriangleShader, "Triangle"); }
 
         Quasar::Scope<Quasar::Pipeline> CreatePipeline(PipelineSpecification specification) const
         {

@@ -1,28 +1,27 @@
 #include "SandboxLayer.h"
 
-#include "GraphicsPanel.h"
-
 #include <quasar/core/Application.h>
 #include <quasar/events/Event.h>
 #include <quasar/events/EventDispatcher.h>
 #include <quasar/events/KeyEvent.h>
 #include <quasar/events/MouseEvent.h>
 #include <quasar/events/WindowEvent.h>
+#include <quasar/imgui/GraphicsSettings.h>
 #include <quasar/input/GamepadCodes.h>
 #include <quasar/input/Input.h>
 #include <quasar/input/KeyCodes.h>
 #include <quasar/input/MouseCodes.h>
 #include <quasar/io/EngineResources.h>
 #include <quasar/log/Log.h>
-#include <quasar/renderer/Bloom.h>
-#include <quasar/renderer/Environment.h>
 #include <quasar/renderer/FrameProfiler.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Lights.h>
-#include <quasar/renderer/PbrTextures.h>
-#include <quasar/renderer/PipelineLibrary.h>
-#include <quasar/renderer/PostProcessing.h>
-#include <quasar/renderer/Primitives.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/effects/Bloom.h>
+#include <quasar/renderer/effects/PostProcessing.h>
+#include <quasar/renderer/lighting/Environment.h>
+#include <quasar/renderer/lighting/Lights.h>
+#include <quasar/renderer/material/PbrTextures.h>
+#include <quasar/renderer/material/PipelineLibrary.h>
+#include <quasar/renderer/mesh/Primitives.h>
 #include <quasar/scene/SceneRenderer.h>
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
@@ -162,9 +161,24 @@ namespace Quasar::Sandbox
 
     void SandboxLayer::OnImGuiRender()
     {
-        m_Performance.Draw(Application::Get().GetWindow().GetGraphicsContext(), Application::Get().GetSceneRenderer());
+        Window& window = Application::Get().GetWindow();
+        SceneRenderer* renderer = Application::Get().GetSceneRenderer();
+        ImGui::SetNextWindowPos({10.0f, 10.0f}, ImGuiCond_FirstUseEver);
+        if (ImGui::Begin("Performance", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            m_Performance.Draw(window, renderer);
+        }
+        ImGui::End();
         DrawScenePanel();
-        DrawGraphicsPanel();
+
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const ImGuiCond placement = ImGui::GetFrameCount() < 3 ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+        ImGui::SetNextWindowPos({viewport->WorkPos.x + viewport->WorkSize.x - 10.0f, viewport->WorkPos.y + 10.0f}, placement, {1.0f, 0.0f});
+        if (ImGui::Begin("Graphics", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            DrawGraphicsSettings(window, renderer);
+        }
+        ImGui::End();
     }
 
     void SandboxLayer::DrawScenePanel()
@@ -298,14 +312,15 @@ namespace Quasar::Sandbox
 
         m_Cube = Mesh::Create(*context, Primitives::CreateCube());
         m_Sphere = Mesh::Create(*context, Primitives::CreateSphere());
-        if (m_Cube == nullptr || m_Sphere == nullptr || !CreateMaterials(*context, *pipelines))
+        m_Quad = Mesh::Create(*context, Primitives::CreateQuad());
+        if (m_Cube == nullptr || m_Sphere == nullptr || m_Quad == nullptr || !CreateMaterials(*context, *pipelines))
         {
             return false;
         }
 
         m_Ground = m_Scene.CreateEntity("Ground");
         m_Ground.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-        m_Ground.Add<MeshRendererComponent>(MeshRendererComponent{.Material = m_GroundMaterial});
+        m_Ground.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = m_Quad.get(), .Material = m_GroundMaterial});
 
         m_Sun = m_Scene.CreateEntity("Sun");
         m_Sun.Add<DirectionalLightComponent>(DirectionalLightComponent{.Ambient = 0.25f});
@@ -330,7 +345,7 @@ namespace Quasar::Sandbox
         m_CameraController.SetRotation(CameraStartYaw, CameraStartPitch);
 
         BuildCube();
-        return m_GroundMesh != nullptr;
+        return true;
     }
 
     bool SandboxLayer::CreateMaterials(GraphicsContext& context, const PipelineLibrary& pipelines)
@@ -463,24 +478,8 @@ namespace Quasar::Sandbox
 
     void SandboxLayer::ResizeGround(float size)
     {
-        GraphicsContext* context = Application::Get().GetWindow().GetGraphicsContext();
-        if (context == nullptr)
-        {
-            return;
-        }
-        MeshData data = Primitives::CreateQuad();
-        for (Vertex& vertex : data.Vertices)
-        {
-            vertex.TexCoord *= size / GroundTileSize;
-        }
-        Scope<Mesh> mesh = Mesh::Create(*context, data);
-        if (mesh == nullptr)
-        {
-            return;
-        }
-        m_GroundMesh = std::move(mesh);
         m_Ground.Get<TransformComponent>().Scale = {size, size, 1.0f};
-        m_Ground.Get<MeshRendererComponent>().Mesh = m_GroundMesh.get();
+        m_GroundMaterial->SetVec2("Tiling", glm::vec2(size / GroundTileSize));
     }
 
     void SandboxLayer::UpdateSun()

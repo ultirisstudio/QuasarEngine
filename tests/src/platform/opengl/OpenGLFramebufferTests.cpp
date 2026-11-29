@@ -8,10 +8,10 @@
 #include <quasar/core/Layer.h>
 #include <quasar/core/Window.h>
 #include <quasar/log/MemoryLogSink.h>
-#include <quasar/renderer/Framebuffer.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Shader.h>
-#include <quasar/renderer/VertexArray.h>
+#include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Shader.h>
+#include <quasar/renderer/api/VertexArray.h>
 
 #include <doctest/doctest.h>
 

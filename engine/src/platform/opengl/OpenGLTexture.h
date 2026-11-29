@@ -1,7 +1,7 @@
 #pragma once
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/Texture.h>
+#include <quasar/renderer/api/Texture.h>
 
 #include <glm/vec4.hpp>
 

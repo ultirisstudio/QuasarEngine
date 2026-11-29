@@ -1,15 +1,16 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/MathHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
 #include <quasar/log/MemoryLogSink.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Pipeline.h>
-#include <quasar/renderer/RenderStatistics.h>
-#include <quasar/renderer/Shader.h>
-#include <quasar/renderer/Texture.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Pipeline.h>
+#include <quasar/renderer/api/RenderStatistics.h>
+#include <quasar/renderer/api/Shader.h>
+#include <quasar/renderer/api/Texture.h>
 
 #include <doctest/doctest.h>
 
@@ -45,14 +46,7 @@ void main()
 
         Quasar::GraphicsContext& GetContext() const { return *m_Window->GetGraphicsContext(); }
 
-        Quasar::Scope<Quasar::Shader> CreateShader(std::string_view text) const
-        {
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Test", text);
-            REQUIRE(specification.has_value());
-            Quasar::Scope<Quasar::Shader> shader = GetContext().CreateShader(*specification);
-            REQUIRE(shader != nullptr);
-            return shader;
-        }
+        Quasar::Scope<Quasar::Shader> CreateShader(std::string_view text) const { return TestHelpers::CreateShader(GetContext(), text); }
 
     private:
         Quasar::Scope<Quasar::Window> m_Window;

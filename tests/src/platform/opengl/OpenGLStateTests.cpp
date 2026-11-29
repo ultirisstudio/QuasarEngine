@@ -1,18 +1,19 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Application.h>
 #include <quasar/core/Base.h>
 #include <quasar/core/Layer.h>
 #include <quasar/core/Window.h>
-#include <quasar/renderer/Buffer.h>
-#include <quasar/renderer/Framebuffer.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Pipeline.h>
-#include <quasar/renderer/RenderStatistics.h>
-#include <quasar/renderer/Shader.h>
-#include <quasar/renderer/Texture.h>
-#include <quasar/renderer/VertexArray.h>
+#include <quasar/renderer/api/Buffer.h>
+#include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Pipeline.h>
+#include <quasar/renderer/api/RenderStatistics.h>
+#include <quasar/renderer/api/Shader.h>
+#include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/api/VertexArray.h>
 
 #include <doctest/doctest.h>
 
@@ -51,10 +52,7 @@ void main()
     {
         explicit Objects(Quasar::GraphicsContext& context)
         {
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Color", ColorShader);
-            REQUIRE(specification.has_value());
-            Shader = context.CreateShader(*specification);
-            REQUIRE(Shader != nullptr);
+            Shader = TestHelpers::CreateShader(context, ColorShader, "Color");
             Pipeline = context.CreatePipeline({.Shader = Shader.get()});
             Framebuffer = context.CreateFramebuffer({.Width = 4, .Height = 4});
             Texture = context.CreateTexture2D({.Width = 1, .Height = 1, .Mipmaps = false}, {});

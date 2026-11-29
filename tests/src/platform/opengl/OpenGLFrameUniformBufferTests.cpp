@@ -1,15 +1,16 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
-#include <quasar/renderer/Buffer.h>
-#include <quasar/renderer/Framebuffer.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Pipeline.h>
-#include <quasar/renderer/RenderStatistics.h>
-#include <quasar/renderer/Shader.h>
-#include <quasar/renderer/VertexArray.h>
+#include <quasar/renderer/api/Buffer.h>
+#include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Pipeline.h>
+#include <quasar/renderer/api/RenderStatistics.h>
+#include <quasar/renderer/api/Shader.h>
+#include <quasar/renderer/api/VertexArray.h>
 
 #include <doctest/doctest.h>
 
@@ -64,10 +65,7 @@ void main()
         Fixture() : m_Window(TestHelpers::CreateWindowWithContext())
         {
             REQUIRE(m_Window != nullptr);
-            const std::optional<Quasar::ShaderSpecification> specification = Quasar::ShaderSpecification::Parse("Value", ValueShader);
-            REQUIRE(specification.has_value());
-            m_Shader = GetContext().CreateShader(*specification);
-            REQUIRE(m_Shader != nullptr);
+            m_Shader = TestHelpers::CreateShader(GetContext(), ValueShader, "Value");
             m_Pipeline = GetContext().CreatePipeline({.Shader = m_Shader.get(), .DepthTest = false});
             m_VertexArray = GetContext().CreateVertexArray();
             m_Buffer = GetContext().CreateFrameUniformBuffer(sizeof(PartData), Binding);

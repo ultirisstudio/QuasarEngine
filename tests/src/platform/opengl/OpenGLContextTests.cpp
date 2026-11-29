@@ -10,10 +10,10 @@
 #include <quasar/log/MemoryLogSink.h>
 #include <quasar/platform/opengl/OpenGLContext.h>
 #include <quasar/renderer/FrameProfiler.h>
-#include <quasar/renderer/GraphicsAPI.h>
-#include <quasar/renderer/GraphicsContext.h>
-#include <quasar/renderer/Texture.h>
-#include <quasar/renderer/TimestampQuery.h>
+#include <quasar/renderer/api/GraphicsAPI.h>
+#include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/api/TimestampQuery.h>
 #include <quasar/time/Timestep.h>
 
 #include <doctest/doctest.h>

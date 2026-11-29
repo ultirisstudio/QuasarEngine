@@ -7,22 +7,24 @@ target_sources(QuasarEditorLibrary PRIVATE
     src/EditorContext.h
     src/EditorLayer.cpp
     src/EditorLayer.h
-    src/EditorPanel.cpp
-    src/EditorPanel.h
     src/EditorSettings.cpp
     src/EditorSettings.h
-    src/EditorText.cpp
-    src/EditorText.h
-    src/EditorUI.cpp
-    src/EditorUI.h
-    src/Project.cpp
-    src/Project.h
-    src/ProjectPopups.cpp
-    src/ProjectPopups.h
     src/panels/ConsolePanel.cpp
     src/panels/ConsolePanel.h
+    src/panels/GamepadDrawing.cpp
+    src/panels/GamepadDrawing.h
     src/panels/GamepadPanel.cpp
     src/panels/GamepadPanel.h
+    src/project/Project.cpp
+    src/project/Project.h
+    src/project/ProjectPopups.cpp
+    src/project/ProjectPopups.h
+    src/ui/EditorPanel.cpp
+    src/ui/EditorPanel.h
+    src/ui/EditorText.cpp
+    src/ui/EditorText.h
+    src/ui/EditorUI.cpp
+    src/ui/EditorUI.h
 )
 
 target_include_directories(QuasarEditorLibrary PUBLIC src)

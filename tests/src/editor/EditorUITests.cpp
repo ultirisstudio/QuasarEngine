@@ -2,8 +2,8 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/TemporaryFiles.h"
 
-#include <EditorText.h>
-#include <EditorUI.h>
+#include <ui/EditorText.h>
+#include <ui/EditorUI.h>
 
 #include <quasar/io/File.h>
 #include <quasar/log/MemoryLogSink.h>
