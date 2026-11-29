@@ -7,12 +7,24 @@
 #include <quasar/log/Log.h>
 
 #include <array>
+#include <cstdint>
+#include <string>
 #include <utility>
 
 namespace Quasar
 {
     namespace
     {
+        std::string GetKey(AssetType type, const std::string& path, std::uint32_t index)
+        {
+            return type == AssetType::Mesh ? path + "#" + std::to_string(index) : path;
+        }
+
+        std::string GetKey(const AssetMetadata& metadata)
+        {
+            return GetKey(metadata.Type, metadata.Path, metadata.Index);
+        }
+
         constexpr std::array<std::pair<TextureFilter, std::string_view>, 2> FilterNames{
             {{TextureFilter::Nearest, "Nearest"}, {TextureFilter::Linear, "Linear"}}};
         constexpr std::array<std::pair<TextureWrap, std::string_view>, 3> WrapNames{
@@ -68,6 +80,17 @@ namespace Quasar
                     metadata.Environment.Size = *size;
                 }
             }
+            else if (metadata.Type == AssetType::Model)
+            {
+                if (const std::optional<float> scale = ReadNumber<float>(node["Scale"]); scale && *scale > 0.0f)
+                {
+                    metadata.Model.Scale = *scale;
+                }
+            }
+            else if (metadata.Type == AssetType::Mesh)
+            {
+                metadata.Index = ReadNumber<std::uint32_t>(node["Index"]).value_or(0);
+            }
         }
 
         void WriteSettings(YAML::Emitter& out, const AssetMetadata& metadata)
@@ -83,6 +106,14 @@ namespace Quasar
             {
                 out << YAML::Key << "Size" << YAML::Value << metadata.Environment.Size;
             }
+            else if (metadata.Type == AssetType::Model)
+            {
+                out << YAML::Key << "Scale" << YAML::Value << FormatNumber(metadata.Model.Scale);
+            }
+            else if (metadata.Type == AssetType::Mesh)
+            {
+                out << YAML::Key << "Index" << YAML::Value << metadata.Index;
+            }
         }
     }
 
@@ -94,7 +125,7 @@ namespace Quasar
     UUID AssetRegistry::Add(AssetMetadata metadata)
     {
         metadata.Path = NormalizePath(PathFromUtf8(metadata.Path));
-        if (const auto found = m_Paths.find(metadata.Path); found != m_Paths.end())
+        if (const auto found = m_Paths.find(GetKey(metadata)); found != m_Paths.end())
         {
             if (m_Assets.at(found->second).Type != metadata.Type)
             {
@@ -120,12 +151,12 @@ namespace Quasar
             QUASAR_ENGINE_ERROR("Cannot register '{}' with the UUID {}: it is invalid or already used", metadata.Path, id);
             return false;
         }
-        if (metadata.Path.empty() || m_Paths.contains(metadata.Path))
+        if (metadata.Path.empty() || m_Paths.contains(GetKey(metadata)))
         {
             QUASAR_ENGINE_ERROR("Cannot register the asset {} at '{}': its path is empty or already registered", id, metadata.Path);
             return false;
         }
-        m_Paths.emplace(metadata.Path, id);
+        m_Paths.emplace(GetKey(metadata), id);
         m_Assets.emplace(id, std::move(metadata));
         return true;
     }
@@ -142,6 +173,12 @@ namespace Quasar
         return found != m_Paths.end() ? std::optional(found->second) : std::nullopt;
     }
 
+    std::optional<UUID> AssetRegistry::FindMesh(const std::filesystem::path& path, std::uint32_t index) const
+    {
+        const auto found = m_Paths.find(GetKey(AssetType::Mesh, NormalizePath(path), index));
+        return found != m_Paths.end() ? std::optional(found->second) : std::nullopt;
+    }
+
     bool AssetRegistry::Remove(UUID id)
     {
         const auto found = m_Assets.find(id);
@@ -149,7 +186,7 @@ namespace Quasar
         {
             return false;
         }
-        m_Paths.erase(found->second.Path);
+        m_Paths.erase(GetKey(found->second));
         m_Assets.erase(found);
         return true;
     }

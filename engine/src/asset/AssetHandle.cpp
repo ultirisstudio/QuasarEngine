@@ -7,8 +7,11 @@ namespace Quasar
 {
     namespace
     {
-        constexpr std::array<std::pair<AssetType, std::string_view>, 3> TypeNames{
-            {{AssetType::Texture, "Texture"}, {AssetType::Material, "Material"}, {AssetType::Environment, "Environment"}}};
+        constexpr std::array<std::pair<AssetType, std::string_view>, 5> TypeNames{{{AssetType::Texture, "Texture"},
+                                                                                   {AssetType::Material, "Material"},
+                                                                                   {AssetType::Environment, "Environment"},
+                                                                                   {AssetType::Mesh, "Mesh"},
+                                                                                   {AssetType::Model, "Model"}}};
     }
 
     std::string_view GetAssetTypeName(AssetType type)

@@ -45,6 +45,15 @@ namespace Quasar
         bool operator==(const EnvironmentImportSettings&) const = default;
     };
 
+    /// @brief How a model file, such as a glTF file, becomes a model with its meshes.
+    struct ModelImportSettings
+    {
+        float Scale = 1.0f; ///< The factor of the size of the model, for example 0.01 for a model in centimeters.
+
+        /// @brief Compares the settings one by one.
+        bool operator==(const ModelImportSettings&) const = default;
+    };
+
     /// @brief What the registry knows about an asset: its type, its file and how it is imported.
     struct AssetMetadata
     {
@@ -54,8 +63,13 @@ namespace Quasar
         /// `Textures/Bricks_Color.png`.
         std::string Path{};
 
+        /// The number of a mesh in its model file, from 0, unused by the other types. The meshes of a file share its
+        /// path, so a mesh is found by its path and its number.
+        std::uint32_t Index = 0;
+
         TextureImportSettings Texture{};         ///< The settings of a texture, unused by the other types.
         EnvironmentImportSettings Environment{}; ///< The settings of an environment, unused by the other types.
+        ModelImportSettings Model{};             ///< The settings of a model, unused by the other types.
 
         /// @brief Compares the metadata member by member.
         bool operator==(const AssetMetadata&) const = default;
@@ -64,7 +78,8 @@ namespace Quasar
     /// @brief The assets of a project, each with its UUID and its AssetMetadata, saved in a YAML file.
     ///
     /// The registry only describes the assets: an AssetManager loads them. Each file is registered once, so
-    /// registering a file again gives the UUID it already has. The file of the registry lists its assets by UUID:
+    /// registering a file again gives the UUID it already has, except the meshes of a model file, which are registered
+    /// once each by their number. The file of the registry lists its assets by UUID:
     /// ```yaml
     /// Assets:
     ///   - Id: 00ab3f9c12e45d07
@@ -81,6 +96,14 @@ namespace Quasar
     ///   - Id: 7d02b6e1fa94c358
     ///     Type: Material
     ///     Path: Bricks/Bricks.qmat
+    ///   - Id: 2a9c51e07b3d48f6
+    ///     Type: Model
+    ///     Path: Models/Helmet.glb
+    ///     Scale: 1
+    ///   - Id: 64e0f3c9a1b25d87
+    ///     Type: Mesh
+    ///     Path: Models/Helmet.glb
+    ///     Index: 0
     /// ```
     class AssetRegistry
     {
@@ -99,9 +122,15 @@ namespace Quasar
         /// @brief Returns the asset of a UUID, or nullptr if it is not registered.
         const AssetMetadata* Find(UUID id) const;
 
-        /// @brief Returns the UUID of the asset of a file, or nothing if the file is not registered.
+        /// @brief Returns the UUID of the asset of a file, or nothing if the file is not registered. The meshes of a
+        /// model file are found with FindMesh().
         /// @param path The file, relative to the folder of the registry. It is normalized with NormalizePath().
         std::optional<UUID> FindByPath(const std::filesystem::path& path) const;
+
+        /// @brief Returns the UUID of a mesh of a model file, or nothing if it is not registered.
+        /// @param path The model file, relative to the folder of the registry. It is normalized with NormalizePath().
+        /// @param index The number of the mesh in the file.
+        std::optional<UUID> FindMesh(const std::filesystem::path& path, std::uint32_t index) const;
 
         /// @brief Forgets an asset. Its file is not removed.
         /// @return True if the asset was registered.
