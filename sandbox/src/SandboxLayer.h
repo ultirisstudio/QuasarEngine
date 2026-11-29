@@ -43,6 +43,7 @@ namespace Quasar::Sandbox
         void DrawSkyOptions();
         void DrawSunOptions();
         void DrawModelOptions();
+        void FollowSkySun();
         void UpdateSun();
         void SetLooking(bool looking);
 
@@ -62,6 +63,7 @@ namespace Quasar::Sandbox
         float m_SkyRotation = 0.0f;
         float m_SunAzimuth = 30.0f;
         float m_SunElevation = 50.0f;
+        bool m_SunFollowsSky = true;
         bool m_Ready = false;
         bool m_Looking = false;
     };

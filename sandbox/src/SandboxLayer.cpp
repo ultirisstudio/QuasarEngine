@@ -21,6 +21,7 @@
 #include <quasar/renderer/effects/Bloom.h>
 #include <quasar/renderer/effects/PostProcessing.h>
 #include <quasar/renderer/lighting/Environment.h>
+#include <quasar/renderer/lighting/Panorama.h>
 #include <quasar/scene/ModelEntities.h>
 #include <quasar/scene/SceneRenderer.h>
 #include <quasar/scene/components/CameraComponent.h>
@@ -37,7 +38,9 @@
 #include <spdlog/fmt/fmt.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
+#include <optional>
 #include <string_view>
 #include <system_error>
 
@@ -46,6 +49,7 @@ namespace Quasar::Sandbox
     namespace
     {
         constexpr glm::vec3 SkyColor{0.45f, 0.62f, 0.85f};
+        constexpr float SkyIntensity = 0.25f;
         constexpr float StickLookSpeed = 1500.0f;
         constexpr GamepadId Gamepad{0};
         constexpr glm::vec3 CameraStart{-24.0f, 24.0f, 32.0f};
@@ -231,6 +235,11 @@ namespace Quasar::Sandbox
         if (ImGui::SliderFloat("Sky rotation", &m_SkyRotation, -180.0f, 180.0f, "%.0f deg"))
         {
             m_Sky.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(m_SkyRotation), glm::vec3(0.0f, 1.0f, 0.0f));
+            FollowSkySun();
+        }
+        if (environment->GetSun() && ImGui::Checkbox("Sun of the sky", &m_SunFollowsSky))
+        {
+            FollowSkySun();
         }
     }
 
@@ -242,8 +251,12 @@ namespace Quasar::Sandbox
             ImGui::TextUnformatted("No sun");
             return;
         }
+        const Environment* environment = m_Assets->Get(m_SkyMap);
+        const bool followed = m_SunFollowsSky && environment != nullptr && environment->GetSun();
+        ImGui::BeginDisabled(followed);
         const bool azimuthChanged = ImGui::SliderFloat("Azimuth", &m_SunAzimuth, -180.0f, 180.0f, "%.0f deg");
         const bool elevationChanged = ImGui::SliderFloat("Elevation", &m_SunElevation, 0.0f, 90.0f, "%.0f deg");
+        ImGui::EndDisabled();
         if (azimuthChanged || elevationChanged)
         {
             UpdateSun();
@@ -251,7 +264,7 @@ namespace Quasar::Sandbox
         ImGui::TextUnformatted(FormatVector("Direction", m_Sun.Get<TransformComponent>().GetForward()).c_str());
         auto& sun = m_Sun.Get<DirectionalLightComponent>();
         ImGui::SliderFloat("Intensity", &sun.Intensity, 0.0f, 4.0f, "%.2f");
-        if (m_Assets->Get(m_SkyMap) == nullptr)
+        if (environment == nullptr)
         {
             ImGui::SliderFloat("Ambient", &sun.Ambient, 0.0f, 1.0f, "%.2f");
         }
@@ -308,7 +321,8 @@ namespace Quasar::Sandbox
 
         m_SkyMap = m_Assets->ImportEnvironment(PathFromUtf8(SkyFile));
         m_Sky = m_Scene.CreateEntity("Sky");
-        m_Sky.Add<SkyboxComponent>(SkyboxComponent{.Map = m_SkyMap});
+        m_Sky.Add<SkyboxComponent>(SkyboxComponent{.Map = m_SkyMap, .Intensity = SkyIntensity});
+        FollowSkySun();
 
         const bool created = m_TestScene.Create(m_Scene, *m_Assets);
         m_Assets->Save();
@@ -343,6 +357,25 @@ namespace Quasar::Sandbox
             }
         }
         std::ranges::sort(m_FoundModels);
+    }
+
+    void SandboxLayer::FollowSkySun()
+    {
+        const Environment* environment = m_Assets->Get(m_SkyMap);
+        if (!m_SunFollowsSky || environment == nullptr || !m_Sun.IsValid())
+        {
+            return;
+        }
+        const std::optional<PanoramaSun>& sun = environment->GetSun();
+        if (!sun)
+        {
+            return;
+        }
+        const glm::vec3 toward = glm::angleAxis(glm::radians(m_SkyRotation), glm::vec3(0.0f, 1.0f, 0.0f)) * sun->Direction;
+        m_SunAzimuth = glm::degrees(std::atan2(toward.x, toward.z));
+        m_SunElevation = glm::degrees(std::asin(std::clamp(toward.y, -1.0f, 1.0f)));
+        m_Sun.Get<DirectionalLightComponent>().Color = sun->Color;
+        UpdateSun();
     }
 
     void SandboxLayer::UpdateSun()
