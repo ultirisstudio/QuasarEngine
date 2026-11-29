@@ -49,6 +49,11 @@ namespace Quasar
         /// @return The image, of the size of the sources, or nothing if no channel has a source or if the sources have
         /// different sizes. The reason is logged as an engine error.
         static std::optional<Image> CombineChannels(const std::array<ImageChannel, 4>& channels);
+
+        /// @brief Encodes the image as a PNG file, for example a texture made from other images when a material is
+        /// imported. The folders of the file must exist.
+        /// @return True if the file was written. The reason of a failure is logged as an engine error.
+        bool WritePng(const std::filesystem::path& file) const;
     };
 
     /// @brief The pixels of a decoded image of high dynamic range, such as the panorama of a sky in a Radiance `.hdr`

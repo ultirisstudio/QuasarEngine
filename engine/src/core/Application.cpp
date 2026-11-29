@@ -1,4 +1,6 @@
 #include <quasar/core/Application.h>
+
+#include <quasar/asset/AssetManager.h>
 #include <quasar/events/EventDispatcher.h>
 #include <quasar/events/WindowEvent.h>
 #include <quasar/io/UserDataDirectory.h>
@@ -29,7 +31,7 @@ namespace Quasar
 
     Application::Application(ApplicationSpecification specification, Scope<Window> window, Graphics graphics)
         : m_Specification(std::move(specification)), m_Window(std::move(window)), m_Pipelines(std::move(graphics.Pipelines)),
-          m_Renderer(std::move(graphics.Renderer)), m_SceneRenderer(std::move(graphics.SceneRenderer))
+          m_Assets(std::move(graphics.Assets)), m_Renderer(std::move(graphics.Renderer)), m_SceneRenderer(std::move(graphics.SceneRenderer))
     {
         s_Instance = this;
         m_Window->SetEventCallback([this](Event& event) { OnEvent(event); });
@@ -87,18 +89,19 @@ namespace Quasar
         Graphics graphics;
         if (GraphicsContext* context = window->GetGraphicsContext(); context != nullptr)
         {
+            graphics.Pipelines = CreateScope<PipelineLibrary>(*context);
+            graphics.Pipelines->AddDefaults();
+            graphics.Assets = CreateScope<AssetManager>(*context, *graphics.Pipelines);
             graphics.Renderer = Renderer::Create(*context);
             if (graphics.Renderer != nullptr)
             {
-                graphics.SceneRenderer = SceneRenderer::Create(*graphics.Renderer);
+                graphics.SceneRenderer = SceneRenderer::Create(*graphics.Renderer, *graphics.Assets);
             }
             if (graphics.SceneRenderer == nullptr)
             {
                 QUASAR_ENGINE_ERROR("Cannot create the application '{}': its renderer cannot be created", specification.Name);
                 return nullptr;
             }
-            graphics.Pipelines = CreateScope<PipelineLibrary>(*context);
-            graphics.Pipelines->AddDefaults();
         }
 
         QUASAR_ENGINE_INFO("Created the application '{}'", specification.Name);

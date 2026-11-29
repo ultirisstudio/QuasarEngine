@@ -222,3 +222,26 @@ TEST_CASE("An 8-bit image is decoded as HDR with linear colors, and data that is
     CHECK_FALSE(Quasar::HdrImage::FromFile(std::filesystem::temp_directory_path() / "Missing.hdr").has_value());
     CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
 }
+
+TEST_CASE("An image written as a PNG file is decoded with the same pixels, and an image without pixels is not written")
+{
+    const TestHelpers::ScopedLog log;
+    const TestHelpers::TemporaryFolder folder;
+    Image image{.Width = 2, .Height = 1, .Pixels = {}};
+    for (const int value : {10, 20, 30, 255, 200, 150, 100, 50})
+    {
+        image.Pixels.push_back(static_cast<std::byte>(value));
+    }
+
+    REQUIRE(image.WritePng(folder.GetPath() / "Image.png"));
+    const std::optional<Image> read = Image::FromFile(folder.GetPath() / "Image.png");
+    REQUIRE(read.has_value());
+    CHECK(read->Width == 2);
+    CHECK(read->Height == 1);
+    CHECK(read->Pixels == image.Pixels);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+
+    CHECK_FALSE(Image{}.WritePng(folder.GetPath() / "Empty.png"));
+    CHECK_FALSE(std::filesystem::exists(folder.GetPath() / "Empty.png"));
+    CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+}

@@ -2,6 +2,8 @@
 #include "helpers/NullWindow.h"
 #include "helpers/RenderHelpers.h"
 
+#include <quasar/asset/AssetHandle.h>
+#include <quasar/asset/AssetManager.h>
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
 #include <quasar/io/EngineResources.h>
@@ -67,6 +69,8 @@ using TestHelpers::ReadWindowPixel;
 
 namespace
 {
+    using MaterialHandle = Quasar::AssetHandle<Quasar::Material>;
+
     constexpr Color Black{0, 0, 0, 255};
     constexpr Color Red{255, 0, 0, 255};
     constexpr Color Blue{0, 0, 255, 255};
@@ -91,9 +95,11 @@ namespace
             REQUIRE(m_Framebuffer != nullptr);
             REQUIRE(m_Renderer != nullptr);
             REQUIRE(m_Quad != nullptr);
+            m_Pipelines = Quasar::CreateScope<Quasar::PipelineLibrary>(context);
+            m_Assets = Quasar::CreateScope<Quasar::AssetManager>(context, *m_Pipelines);
             m_Red = CreateColor({1.0f, 0.0f, 0.0f, 1.0f});
             m_Blue = CreateColor({0.0f, 0.0f, 1.0f, 1.0f});
-            m_SceneRenderer = Quasar::SceneRenderer::Create(*m_Renderer, {.Background = glm::vec3(0.0f), .Tonemap = Quasar::Tonemapping::None});
+            m_SceneRenderer = Quasar::SceneRenderer::Create(*m_Renderer, *m_Assets, {.Background = glm::vec3(0.0f), .Tonemap = Quasar::Tonemapping::None});
             REQUIRE(m_SceneRenderer != nullptr);
         }
 
@@ -101,21 +107,26 @@ namespace
         Quasar::Scene& GetScene() { return m_Scene; }
         Quasar::SceneRenderer& GetSceneRenderer() const { return *m_SceneRenderer; }
         Quasar::Framebuffer& GetFramebuffer() const { return *m_Framebuffer; }
-        Quasar::Material& GetRed() const { return *m_Red; }
-        Quasar::Material& GetBlue() const { return *m_Blue; }
+        MaterialHandle GetRed() const { return m_Red; }
+        MaterialHandle GetBlue() const { return m_Blue; }
+        Quasar::AssetManager& GetAssets() const { return *m_Assets; }
+        Quasar::Material& GetMaterial(MaterialHandle material) const { return *m_Assets->Get(material); }
 
-        Entity AddQuad(Quasar::Material& material, const TransformComponent& transform = {})
+        MaterialHandle Own(Quasar::Scope<Quasar::Material> material) const
+        {
+            REQUIRE(material != nullptr);
+            return m_Assets->Add(std::move(material));
+        }
+
+        Entity AddQuad(MaterialHandle material, const TransformComponent& transform = {})
         {
             Entity entity = m_Scene.CreateEntity("Quad");
             entity.Get<TransformComponent>() = transform;
-            entity.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = m_Quad.get(), .Material = &material});
+            entity.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = m_Quad.get(), .Material = material});
             return entity;
         }
 
-        void AddQuadWithoutMaterial()
-        {
-            m_Scene.CreateEntity("Without material").Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = m_Quad.get(), .Material = nullptr});
-        }
+        void AddQuadWithoutMaterial() { m_Scene.CreateEntity("Without material").Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = m_Quad.get()}); }
 
         Entity AddCamera(const glm::vec3& position, bool primary = true)
         {
@@ -142,14 +153,14 @@ namespace
 
         Color ReadColor(int x, int y) const { return TestHelpers::ReadColor(*m_Framebuffer, x, y); }
 
-        Quasar::Scope<Quasar::Material> CreateColor(glm::vec4 color) const
+        MaterialHandle CreateColor(glm::vec4 color) const
         {
             Quasar::Scope<Quasar::Material> material = Quasar::Material::Create(
                 *m_Window->GetGraphicsContext(),
                 {.Pipeline = m_Pipeline.get(), .Uniforms = {{"Color", Quasar::UniformType::Vec4}}, .Textures = {{.Name = "Texture", .Slot = 0}}});
             REQUIRE(material != nullptr);
             material->SetVec4("Color", color);
-            return material;
+            return Own(std::move(material));
         }
 
     private:
@@ -159,8 +170,10 @@ namespace
         Quasar::Scope<Quasar::Framebuffer> m_Framebuffer;
         Quasar::Scope<Quasar::Renderer> m_Renderer;
         Quasar::Scope<Quasar::Mesh> m_Quad;
-        Quasar::Scope<Quasar::Material> m_Red;
-        Quasar::Scope<Quasar::Material> m_Blue;
+        Quasar::Scope<Quasar::PipelineLibrary> m_Pipelines;
+        Quasar::Scope<Quasar::AssetManager> m_Assets;
+        MaterialHandle m_Red;
+        MaterialHandle m_Blue;
         Quasar::Scope<Quasar::SceneRenderer> m_SceneRenderer;
         Quasar::Scene m_Scene;
     };
@@ -307,7 +320,7 @@ TEST_CASE("The scene renderer draws the meshes that share a mesh and a material 
 
     for (const Entity& entity : blue)
     {
-        entity.Get<MeshRendererComponent>().Material = &fixture.GetRed();
+        entity.Get<MeshRendererComponent>().Material = fixture.GetRed();
     }
     const Quasar::RenderStatistics oneMaterial = render();
     CHECK(twoMaterials.Draws == oneMaterial.Draws + 1);
@@ -416,10 +429,9 @@ TEST_CASE("The scene renderer lights the scene with its directional light, and w
     Fixture fixture;
     Quasar::PipelineLibrary library(fixture.GetContext());
     REQUIRE(library.AddDefaults());
-    const Quasar::Scope<Quasar::Material> lit = library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong);
-    REQUIRE(lit != nullptr);
-    lit->SetFloat("Specular", 0.0f);
-    fixture.AddQuad(*lit);
+    const MaterialHandle lit = fixture.Own(library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong));
+    fixture.GetMaterial(lit).SetFloat("Specular", 0.0f);
+    fixture.AddQuad(lit);
     fixture.AddCamera({0.0f, 0.0f, 1.0f});
     const auto render = [&fixture]
     {
@@ -475,8 +487,8 @@ TEST_CASE("The scene renderer brings the linear colors of the scene back to sRGB
 {
     const TestHelpers::ScopedLog log;
     Fixture fixture;
-    const Quasar::Scope<Quasar::Material> gray = fixture.CreateColor({0.5f, 0.5f, 0.5f, 1.0f});
-    fixture.AddQuad(*gray);
+    const MaterialHandle gray = fixture.CreateColor({0.5f, 0.5f, 0.5f, 1.0f});
+    fixture.AddQuad(gray);
     fixture.AddCamera({0.0f, 0.0f, 1.0f});
     fixture.GetSceneRenderer().SetSettings({.Background = {0.25f, 0.5f, 1.0f}, .Tonemap = Quasar::Tonemapping::None});
 
@@ -491,8 +503,8 @@ TEST_CASE("The exposure and the tonemapping bring the colors above 1 back to the
 {
     const TestHelpers::ScopedLog log;
     Fixture fixture;
-    const Quasar::Scope<Quasar::Material> white = fixture.CreateColor(glm::vec4(1.0f));
-    fixture.AddQuad(*white);
+    const MaterialHandle white = fixture.CreateColor(glm::vec4(1.0f));
+    fixture.AddQuad(white);
     fixture.AddCamera({0.0f, 0.0f, 1.0f});
     const auto render = [&fixture](float exposure, Quasar::Tonemapping tonemap)
     {
@@ -545,10 +557,9 @@ TEST_CASE("The scene renderer lights the scene with its point and spot lights, a
     Fixture fixture;
     Quasar::PipelineLibrary library(fixture.GetContext());
     REQUIRE(library.AddDefaults());
-    const Quasar::Scope<Quasar::Material> lit = library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong);
-    REQUIRE(lit != nullptr);
-    lit->SetFloat("Specular", 0.0f);
-    fixture.AddQuad(*lit);
+    const MaterialHandle lit = fixture.Own(library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong));
+    fixture.GetMaterial(lit).SetFloat("Specular", 0.0f);
+    fixture.AddQuad(lit);
     fixture.AddCamera({0.0f, 0.0f, 1.0f});
     const auto render = [&fixture]
     {
@@ -587,12 +598,11 @@ namespace
         explicit ShadowScene(Fixture& fixture) : Library(fixture.GetContext())
         {
             REQUIRE(Library.AddDefaults());
-            Lit = Library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong);
-            REQUIRE(Lit != nullptr);
-            Lit->SetFloat("Specular", 0.0f);
+            Lit = fixture.Own(Library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong));
+            fixture.GetMaterial(Lit).SetFloat("Specular", 0.0f);
             const glm::quat facingUp = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-            fixture.AddQuad(*Lit, {.Rotation = facingUp, .Scale = glm::vec3(20.0f)});
-            Occluder = fixture.AddQuad(*Lit, {.Position = {0.0f, 3.0f, 0.0f}, .Rotation = facingUp, .Scale = glm::vec3(4.0f)});
+            fixture.AddQuad(Lit, {.Rotation = facingUp, .Scale = glm::vec3(20.0f)});
+            Occluder = fixture.AddQuad(Lit, {.Position = {0.0f, 3.0f, 0.0f}, .Rotation = facingUp, .Scale = glm::vec3(4.0f)});
             Camera = fixture.AddCamera({0.0f, 1.0f, 0.0f});
             Camera.Get<TransformComponent>().Rotation = facingUp;
             Sun = fixture.GetScene().CreateEntity("Sun");
@@ -601,7 +611,7 @@ namespace
         }
 
         Quasar::PipelineLibrary Library;
-        Quasar::Scope<Quasar::Material> Lit;
+        MaterialHandle Lit;
         Entity Occluder;
         Entity Camera;
         Entity Sun;
@@ -804,8 +814,8 @@ TEST_CASE("Several samples per pixel smooth the edges of the meshes, up to the l
 {
     const TestHelpers::ScopedLog log;
     Fixture fixture;
-    const Quasar::Scope<Quasar::Material> white = fixture.CreateColor(glm::vec4(1.0f));
-    fixture.AddQuad(*white, {.Rotation = glm::angleAxis(glm::radians(30.0f), glm::vec3(0.0f, 0.0f, 1.0f)), .Scale = glm::vec3(1.2f)});
+    const MaterialHandle white = fixture.CreateColor(glm::vec4(1.0f));
+    fixture.AddQuad(white, {.Rotation = glm::angleAxis(glm::radians(30.0f), glm::vec3(0.0f, 0.0f, 1.0f)), .Scale = glm::vec3(1.2f)});
     fixture.AddCamera({0.0f, 0.0f, 1.0f});
     const auto partlyCovered = [&fixture](std::uint32_t samples)
     {
@@ -845,12 +855,11 @@ TEST_CASE("The ambient occlusion darkens the ambient light where surfaces meet, 
     Fixture fixture;
     Quasar::PipelineLibrary library(fixture.GetContext());
     REQUIRE(library.AddDefaults());
-    const Quasar::Scope<Quasar::Material> lit = library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong);
-    REQUIRE(lit != nullptr);
-    lit->SetFloat("Specular", 0.0f);
+    const MaterialHandle lit = fixture.Own(library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong));
+    fixture.GetMaterial(lit).SetFloat("Specular", 0.0f);
     const glm::quat facingUp = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-    fixture.AddQuad(*lit, {.Rotation = facingUp, .Scale = glm::vec3(20.0f)});
-    fixture.AddQuad(*lit, {.Position = {0.0f, 1.0f, 0.0f}, .Scale = glm::vec3(2.0f)});
+    fixture.AddQuad(lit, {.Rotation = facingUp, .Scale = glm::vec3(20.0f)});
+    fixture.AddQuad(lit, {.Position = {0.0f, 1.0f, 0.0f}, .Scale = glm::vec3(2.0f)});
     Entity camera = fixture.AddCamera({0.0f, 1.5f, 2.5f});
     camera.Get<CameraComponent>().Camera.SetViewportSize(64, 64);
     camera.Get<TransformComponent>().Rotation =
@@ -900,22 +909,20 @@ TEST_CASE("The ambient occlusion sees the sides of the meshes that their materia
     Fixture fixture;
     Quasar::PipelineLibrary library(fixture.GetContext());
     REQUIRE(library.AddDefaults());
-    const Quasar::Scope<Quasar::Material> lit = library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong);
-    REQUIRE(lit != nullptr);
-    lit->SetFloat("Specular", 0.0f);
-    const Quasar::Scope<Quasar::Pipeline> twoSidedPipeline =
-        fixture.GetContext().CreatePipeline({.Shader = lit->GetSpecification().Pipeline->GetSpecification().Shader, .Culling = Quasar::CullMode::None});
+    const MaterialHandle lit = fixture.Own(library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong));
+    fixture.GetMaterial(lit).SetFloat("Specular", 0.0f);
+    const Quasar::Scope<Quasar::Pipeline> twoSidedPipeline = fixture.GetContext().CreatePipeline(
+        {.Shader = fixture.GetMaterial(lit).GetSpecification().Pipeline->GetSpecification().Shader, .Culling = Quasar::CullMode::None});
     REQUIRE(twoSidedPipeline != nullptr);
-    Quasar::MaterialSpecification twoSidedSpecification = lit->GetSpecification();
+    Quasar::MaterialSpecification twoSidedSpecification = fixture.GetMaterial(lit).GetSpecification();
     twoSidedSpecification.Pipeline = twoSidedPipeline.get();
-    const Quasar::Scope<Quasar::Material> twoSided = Quasar::Material::Create(fixture.GetContext(), twoSidedSpecification);
-    REQUIRE(twoSided != nullptr);
-    twoSided->SetFloat("Specular", 0.0f);
+    const MaterialHandle twoSided = fixture.Own(Quasar::Material::Create(fixture.GetContext(), twoSidedSpecification));
+    fixture.GetMaterial(twoSided).SetFloat("Specular", 0.0f);
 
     const glm::quat facingUp = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-    fixture.AddQuad(*lit, {.Rotation = facingUp, .Scale = glm::vec3(20.0f)});
+    fixture.AddQuad(lit, {.Rotation = facingUp, .Scale = glm::vec3(20.0f)});
     const Entity wall = fixture.AddQuad(
-        *lit, {.Position = {0.0f, 1.0f, 0.0f}, .Rotation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f)), .Scale = glm::vec3(2.0f)});
+        lit, {.Position = {0.0f, 1.0f, 0.0f}, .Rotation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f)), .Scale = glm::vec3(2.0f)});
     Entity camera = fixture.AddCamera({0.0f, 1.5f, 2.5f});
     camera.Get<CameraComponent>().Camera.SetViewportSize(64, 64);
     camera.Get<TransformComponent>().Rotation =
@@ -943,7 +950,7 @@ TEST_CASE("The ambient occlusion sees the sides of the meshes that their materia
     CHECK(ambient > 200);
     CHECK(std::abs(render(true) - ambient) <= 3);
 
-    wall.Get<MeshRendererComponent>().Material = twoSided.get();
+    wall.Get<MeshRendererComponent>().Material = twoSided;
     CHECK(render(true) < ambient - 20);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
@@ -987,10 +994,10 @@ TEST_CASE("The sky is drawn behind the meshes instead of the background, by its 
     Quasar::GraphicsContext& context = fixture.GetContext();
     const Quasar::Scope<Quasar::Texture2D> panorama = TestHelpers::CreatePanorama(
         context, {8, 4}, [](glm::uvec2 pixel) { return pixel.x < 4 ? glm::vec4(1.0f, 0.0f, 0.0f, 1.0f) : glm::vec4(0.0f, 0.0f, 1.0f, 1.0f); });
-    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::FromPanorama(context, *panorama, 16);
-    REQUIRE(environment != nullptr);
+    const Quasar::AssetHandle<Quasar::Environment> environment = fixture.GetAssets().Add(Quasar::Environment::FromPanorama(context, *panorama, 16));
+    REQUIRE(environment.IsValid());
     Entity sky = fixture.GetScene().CreateEntity("Sky");
-    sky.Add<Quasar::SkyboxComponent>(Quasar::SkyboxComponent{.Map = environment.get()});
+    sky.Add<Quasar::SkyboxComponent>(Quasar::SkyboxComponent{.Map = environment});
     const glm::quat towardCamera = glm::angleAxis(glm::radians(-90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     fixture.AddQuad(fixture.GetRed(), {.Position = {2.0f, 0.0f, 0.0f}, .Rotation = towardCamera});
     Quasar::Camera camera = Fixture::CreateCamera();
@@ -1029,7 +1036,7 @@ TEST_CASE("The sky is drawn behind the meshes instead of the background, by its 
     CHECK(std::ranges::any_of(profiler.GetTimings(), [](const Quasar::SectionTiming& timing) { return timing.Name == "Sky" && timing.Depth == 0; }));
     profiler.SetEnabled(false);
 
-    sky.Get<Quasar::SkyboxComponent>().Map = nullptr;
+    sky.Get<Quasar::SkyboxComponent>().Map = {};
     render();
     CHECK(IsNear(fixture.ReadColor(0, 0), Black));
     CHECK(glGetError() == GL_NO_ERROR);

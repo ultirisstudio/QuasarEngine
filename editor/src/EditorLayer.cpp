@@ -5,6 +5,7 @@
 #include "panels/ConsolePanel.h"
 #include "panels/GamepadPanel.h"
 
+#include <quasar/asset/AssetManager.h>
 #include <quasar/core/Application.h>
 #include <quasar/events/Event.h>
 #include <quasar/io/Path.h>
@@ -161,9 +162,18 @@ namespace Quasar::Editor
         ImGui::EndMenu();
     }
 
+    void EditorLayer::RequestOpenProject(std::filesystem::path projectDirectory)
+    {
+        m_ProjectPopups.RequestOpenProject(std::move(projectDirectory));
+    }
+
     void EditorLayer::SetProject(const ProjectResult& project)
     {
         m_Context.ProjectDirectory = project.Directory;
         QUASAR_INFO("Project opened: {} ({})", project.Name, PathToUtf8(project.Directory));
+        if (AssetManager* assets = Application::Get().GetAssets(); assets != nullptr && !assets->Open(GetAssetsDirectory(project.Directory)))
+        {
+            QUASAR_WARN("The assets of the project '{}' start empty: their registry cannot be read", project.Name);
+        }
     }
 }

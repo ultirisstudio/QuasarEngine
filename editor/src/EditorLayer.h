@@ -43,6 +43,8 @@ namespace Quasar::Editor
 
         void OnEvent(Event& event) override;
 
+        void RequestOpenProject(std::filesystem::path projectDirectory);
+
         template <std::derived_from<EditorPanel> T, typename... Args>
         T& AddPanel(Args&&... args)
         {

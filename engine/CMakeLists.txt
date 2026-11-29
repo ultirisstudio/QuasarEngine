@@ -4,6 +4,10 @@ add_library(Quasar::Engine ALIAS QuasarEngine)
 target_sources(QuasarEngine
     PRIVATE
         src/Version.cpp
+        src/asset/AssetHandle.cpp
+        src/asset/AssetManager.cpp
+        src/asset/AssetRegistry.cpp
+        src/asset/MaterialDescription.cpp
         src/core/Application.cpp
         src/core/LayerStack.cpp
         src/core/UUID.cpp
@@ -28,6 +32,8 @@ target_sources(QuasarEngine
         src/io/SdlFileDialogBackend.h
         src/io/UserDataDirectory.cpp
         src/io/UserFolders.cpp
+        src/io/YamlFile.cpp
+        src/io/YamlFile.h
         src/log/Log.cpp
         src/log/MemoryLogSink.cpp
         src/localization/Localization.cpp
@@ -84,7 +90,7 @@ target_sources(QuasarEngine
         src/renderer/lighting/Shadows.cpp
         src/renderer/lighting/SphericalHarmonics.cpp
         src/renderer/material/Material.cpp
-        src/renderer/material/PbrTextures.cpp
+        src/renderer/material/PbrTextureFiles.cpp
         src/renderer/material/PipelineLibrary.cpp
         src/renderer/mesh/Mesh.cpp
         src/renderer/mesh/Primitives.cpp
@@ -101,6 +107,10 @@ target_sources(QuasarEngine
         BASE_DIRS include
         FILES
             include/quasar/Version.h
+            include/quasar/asset/AssetHandle.h
+            include/quasar/asset/AssetManager.h
+            include/quasar/asset/AssetRegistry.h
+            include/quasar/asset/MaterialDescription.h
             include/quasar/core/Application.h
             include/quasar/core/Base.h
             include/quasar/core/EntryPoint.h
@@ -166,7 +176,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/lighting/Shadows.h
             include/quasar/renderer/lighting/SphericalHarmonics.h
             include/quasar/renderer/material/Material.h
-            include/quasar/renderer/material/PbrTextures.h
+            include/quasar/renderer/material/PbrTextureFiles.h
             include/quasar/renderer/material/PipelineLibrary.h
             include/quasar/renderer/mesh/Mesh.h
             include/quasar/renderer/mesh/Primitives.h

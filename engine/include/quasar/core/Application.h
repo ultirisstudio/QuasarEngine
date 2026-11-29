@@ -25,6 +25,7 @@
 namespace Quasar
 {
     class FrameProfiler;
+    class AssetManager;
     class PipelineLibrary;
     class Renderer;
     class SceneRenderer;
@@ -161,6 +162,11 @@ namespace Quasar
         /// PipelineLibrary::AddDefaults(), or nullptr when the window has no graphics context.
         PipelineLibrary* GetPipelines() { return m_Pipelines.get(); }
 
+        /// @brief Returns the assets of the application, whose materials use GetPipelines() and which the scene renderer
+        /// reads, or nullptr when the window has no graphics context. Its folder is the current directory until
+        /// AssetManager::Open() is called.
+        AssetManager* GetAssets() { return m_Assets.get(); }
+
         /// @brief Returns the layers and overlays of the application, from the bottom of the stack to the top.
         ///
         /// Layers added or removed during a frame only appear in it, or leave it, at the end of the frame.
@@ -182,6 +188,7 @@ namespace Quasar
         struct Graphics
         {
             Scope<PipelineLibrary> Pipelines;
+            Scope<AssetManager> Assets;
             Scope<Quasar::Renderer> Renderer;
             Scope<Quasar::SceneRenderer> SceneRenderer;
         };
@@ -212,6 +219,7 @@ namespace Quasar
 
         Scope<Window> m_Window;
         Scope<PipelineLibrary> m_Pipelines;
+        Scope<AssetManager> m_Assets;
         Scope<Renderer> m_Renderer;
         Scope<SceneRenderer> m_SceneRenderer;
         Gamepads m_Gamepads;

@@ -19,7 +19,7 @@
 #include <quasar/renderer/effects/PostProcessing.h>
 #include <quasar/renderer/lighting/Environment.h>
 #include <quasar/renderer/lighting/Lights.h>
-#include <quasar/renderer/material/PbrTextures.h>
+#include <quasar/renderer/material/PbrTextureFiles.h>
 #include <quasar/renderer/material/PipelineLibrary.h>
 #include <quasar/renderer/mesh/Primitives.h>
 #include <quasar/scene/SceneRenderer.h>
@@ -235,7 +235,7 @@ namespace Quasar::Sandbox
     void SandboxLayer::DrawSkyOptions()
     {
         ImGui::SeparatorText("Sky");
-        if (m_SkyMap == nullptr)
+        if (m_Assets == nullptr || m_Assets->Get(m_SkyMap) == nullptr)
         {
             ImGui::TextUnformatted("No sky: add resources/sandbox/skyboxes/Sky.hdr");
             return;
@@ -261,7 +261,7 @@ namespace Quasar::Sandbox
             ImGui::TextUnformatted(FormatVector("Direction", m_Sun.Get<TransformComponent>().GetForward()).c_str());
             auto& sun = m_Sun.Get<DirectionalLightComponent>();
             ImGui::SliderFloat("Intensity", &sun.Intensity, 0.0f, 2.0f, "%.2f");
-            if (m_SkyMap == nullptr)
+            if (m_Assets == nullptr || m_Assets->Get(m_SkyMap) == nullptr)
             {
                 ImGui::SliderFloat("Ambient", &sun.Ambient, 0.0f, 1.0f, "%.2f");
             }
@@ -304,16 +304,17 @@ namespace Quasar::Sandbox
     {
         Application& application = Application::Get();
         GraphicsContext* context = application.GetWindow().GetGraphicsContext();
-        const PipelineLibrary* pipelines = application.GetPipelines();
-        if (context == nullptr || pipelines == nullptr)
+        m_Assets = application.GetAssets();
+        if (context == nullptr || m_Assets == nullptr)
         {
             return false;
         }
+        m_Assets->Open(GetResourcesDirectory() / "sandbox");
 
         m_Cube = Mesh::Create(*context, Primitives::CreateCube());
         m_Sphere = Mesh::Create(*context, Primitives::CreateSphere());
         m_Quad = Mesh::Create(*context, Primitives::CreateQuad());
-        if (m_Cube == nullptr || m_Sphere == nullptr || m_Quad == nullptr || !CreateMaterials(*context, *pipelines))
+        if (m_Cube == nullptr || m_Sphere == nullptr || m_Quad == nullptr || !CreateMaterials())
         {
             return false;
         }
@@ -326,18 +327,18 @@ namespace Quasar::Sandbox
         m_Sun.Add<DirectionalLightComponent>(DirectionalLightComponent{.Ambient = 0.25f});
         UpdateSun();
 
-        const std::filesystem::path skyFile = GetResourcesDirectory() / "sandbox" / "skyboxes" / "Sky.hdr";
+        const std::filesystem::path skyFile = std::filesystem::path("skyboxes") / "Sky.hdr";
         std::error_code error;
-        if (std::filesystem::is_regular_file(skyFile, error))
+        if (std::filesystem::is_regular_file(m_Assets->GetDirectory() / skyFile, error))
         {
-            m_SkyMap = Environment::Load(*context, skyFile);
+            m_SkyMap = m_Assets->ImportEnvironment(skyFile);
         }
         else
         {
-            QUASAR_WARN("The sandbox has no sky until a panorama is in '{}'", skyFile.generic_string());
+            QUASAR_WARN("The sandbox has no sky until a panorama is in '{}'", (m_Assets->GetDirectory() / skyFile).generic_string());
         }
         m_Sky = m_Scene.CreateEntity("Sky");
-        m_Sky.Add<SkyboxComponent>(SkyboxComponent{.Map = m_SkyMap.get()});
+        m_Sky.Add<SkyboxComponent>(SkyboxComponent{.Map = m_SkyMap});
 
         m_Camera = m_Scene.CreateEntity("Camera");
         m_Camera.Get<TransformComponent>().Position = CameraStart;
@@ -345,68 +346,46 @@ namespace Quasar::Sandbox
         m_CameraController.SetRotation(CameraStartYaw, CameraStartPitch);
 
         BuildCube();
+        m_Assets->Save();
         return true;
     }
 
-    bool SandboxLayer::CreateMaterials(GraphicsContext& context, const PipelineLibrary& pipelines)
+    bool SandboxLayer::CreateMaterials()
     {
-        m_GroundMaterial = AddPbrMaterial(context, pipelines, GroundMaterial);
-        if (m_GroundMaterial == nullptr)
-        {
-            return false;
-        }
+        m_GroundMaterial = ImportPbrMaterial(GroundMaterial);
         for (std::size_t index = 0; index < m_ObjectMaterials.size(); ++index)
         {
-            m_ObjectMaterials.at(index) = AddPbrMaterial(context, pipelines, ObjectMaterials.at(index));
-            if (m_ObjectMaterials.at(index) == nullptr)
-            {
-                return false;
-            }
+            m_ObjectMaterials.at(index) = ImportPbrMaterial(ObjectMaterials.at(index));
         }
         for (const glm::vec3& color : LightColors)
         {
-            m_BulbMaterials.push_back(AddUnlitMaterial(pipelines, glm::vec4(color * BulbBrightness, 1.0f)));
+            m_BulbMaterials.push_back(
+                m_Assets->CreateMaterial({.Pipeline = std::string(PipelineLibrary::Unlit), .Values = {{"Color", glm::vec4(color * BulbBrightness, 1.0f)}}}));
         }
-        return std::ranges::none_of(m_BulbMaterials, [](const Material* bulb) { return bulb == nullptr; });
+        const auto created = [](AssetHandle<Material> material) { return material.IsValid(); };
+        return m_GroundMaterial.IsValid() && std::ranges::all_of(m_ObjectMaterials, created) && std::ranges::all_of(m_BulbMaterials, created);
     }
 
-    Material* SandboxLayer::AddPbrMaterial(GraphicsContext& context, const PipelineLibrary& pipelines, const SandboxMaterial& description)
+    AssetHandle<Material> SandboxLayer::ImportPbrMaterial(const SandboxMaterial& description)
     {
-        Scope<Material> material = pipelines.CreateMaterial(PipelineLibrary::Pbr);
-        if (material == nullptr)
-        {
-            return nullptr;
-        }
-        const std::filesystem::path resources = GetResourcesDirectory() / "sandbox";
-        const std::filesystem::path folder = resources / "materials" / description.Name;
+        const std::filesystem::path folder = std::filesystem::path("materials") / description.Name;
         std::error_code error;
-        PbrTextureFiles files = std::filesystem::is_directory(folder, error) ? PbrTextureFiles::FromFolder(folder) : PbrTextureFiles{};
-        if (files.IsEmpty())
+        if (std::filesystem::is_directory(m_Assets->GetDirectory() / folder, error) &&
+            !PbrTextureFiles::FromFolder(m_Assets->GetDirectory() / folder).IsEmpty())
         {
-            QUASAR_WARN("The sandbox draws the material '{}' with a test texture, until its maps are in '{}'", description.Name, folder.generic_string());
-            files.Color = resources / "textures" / description.TestTexture;
+            return m_Assets->ImportPbrMaterial(folder);
         }
-        m_Textures.push_back(PbrTextures::Load(context, files));
-        m_Textures.back().ApplyTo(*material);
-        return m_Materials.emplace_back(std::move(material)).get();
+        QUASAR_WARN("The sandbox draws the material '{}' with a test texture, until its maps are in '{}'", description.Name,
+                    (m_Assets->GetDirectory() / folder).generic_string());
+        const AssetHandle<Texture2D> texture = m_Assets->ImportTexture(std::filesystem::path("textures") / description.TestTexture);
+        return m_Assets->CreateMaterial({.Textures = {{"Texture", texture}}});
     }
 
-    Material* SandboxLayer::AddUnlitMaterial(const PipelineLibrary& pipelines, glm::vec4 color)
-    {
-        Scope<Material> material = pipelines.CreateMaterial(PipelineLibrary::Unlit);
-        if (material == nullptr)
-        {
-            return nullptr;
-        }
-        material->SetVec4("Color", color);
-        return m_Materials.emplace_back(std::move(material)).get();
-    }
-
-    Entity SandboxLayer::AddObject(std::string name, const Mesh& mesh, Material& material, const TransformComponent& transform)
+    Entity SandboxLayer::AddObject(std::string name, const Mesh& mesh, AssetHandle<Material> material, const TransformComponent& transform)
     {
         Entity entity = m_Scene.CreateEntity(std::move(name));
         entity.Get<TransformComponent>() = transform;
-        entity.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = &mesh, .Material = &material});
+        entity.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = &mesh, .Material = material});
         m_CubeEntities.push_back(entity);
         return entity;
     }
@@ -429,7 +408,7 @@ namespace Quasar::Sandbox
                 for (std::size_t x = 0; x < side; ++x)
                 {
                     const bool cube = (x + y + z) % 2 == 0;
-                    Material& material = *m_ObjectMaterials.at(((z % 2) * 2) + (x % 2));
+                    const AssetHandle<Material> material = m_ObjectMaterials.at(((z % 2) * 2) + (x % 2));
                     const glm::vec3 position(start + (m_Spacing * static_cast<float>(x)), m_Spacing * static_cast<float>(y + 1),
                                              start + (m_Spacing * static_cast<float>(z)));
                     Entity object = AddObject("Object", cube ? *m_Cube : *m_Sphere, material, {.Position = position});
@@ -466,7 +445,7 @@ namespace Quasar::Sandbox
                 {
                     const std::size_t colorIndex = m_LightCount % LightColors.size();
                     const glm::vec3 position(gapPosition(x), gapPosition(y) - start + m_Spacing, gapPosition(z));
-                    Entity bulb = AddObject("Point light", *m_Sphere, *m_BulbMaterials.at(colorIndex), {.Position = position, .Scale = glm::vec3(BulbSize)});
+                    Entity bulb = AddObject("Point light", *m_Sphere, m_BulbMaterials.at(colorIndex), {.Position = position, .Scale = glm::vec3(BulbSize)});
                     bulb.Get<MeshRendererComponent>().CastShadows = false;
                     bulb.Add<PointLightComponent>(
                         PointLightComponent{.Color = LightColors.at(colorIndex), .Intensity = LightIntensity, .Range = 3.0f * m_Spacing});
@@ -479,7 +458,12 @@ namespace Quasar::Sandbox
     void SandboxLayer::ResizeGround(float size)
     {
         m_Ground.Get<TransformComponent>().Scale = {size, size, 1.0f};
-        m_GroundMaterial->SetVec2("Tiling", glm::vec2(size / GroundTileSize));
+        if (const MaterialDescription* ground = m_Assets->GetDescription(m_GroundMaterial); ground != nullptr)
+        {
+            MaterialDescription tiled = *ground;
+            tiled.Values.insert_or_assign("Tiling", glm::vec2(size / GroundTileSize));
+            m_Assets->SetDescription(m_GroundMaterial, std::move(tiled));
+        }
     }
 
     void SandboxLayer::UpdateSun()

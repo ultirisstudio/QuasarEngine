@@ -5,6 +5,7 @@
 /// \author Kurogenshi
 /// \date 2026-11-19
 
+#include <quasar/asset/AssetManager.h>
 #include <quasar/core/Base.h>
 #include <quasar/renderer/Camera.h>
 #include <quasar/renderer/Frustum.h>
@@ -78,11 +79,12 @@ namespace Quasar
     class SceneRenderer
     {
     public:
-        /// @brief Creates a scene renderer that draws with a renderer, which must outlive it.
+        /// @brief Creates a scene renderer that draws with a renderer and gives the materials and the skies of the
+        /// components from an asset manager, which must both outlive it.
         /// @return The scene renderer, or nullptr if the shaders of its shadows or of its tone mapping cannot be read from
         /// the engine resources, or if its framebuffers or its pipelines cannot be created. The reason is logged as an
         /// engine error.
-        static Scope<SceneRenderer> Create(Renderer& renderer, const SceneRendererSettings& settings = {});
+        static Scope<SceneRenderer> Create(Renderer& renderer, AssetManager& assets, const SceneRendererSettings& settings = {});
 
         ~SceneRenderer() = default;
 
@@ -178,7 +180,7 @@ namespace Quasar
             std::uint32_t Count = 0;
         };
 
-        SceneRenderer(Renderer& renderer, Resources resources, const SceneRendererSettings& settings);
+        SceneRenderer(Renderer& renderer, AssetManager& assets, Resources resources, const SceneRendererSettings& settings);
 
         bool GatherLights(Scene& scene);
         void GatherSky(Scene& scene);
@@ -190,6 +192,7 @@ namespace Quasar
         void RenderSky(const Camera& camera, const SceneEnvironment& sky);
 
         Renderer* m_Renderer;
+        AssetManager* m_Assets;
         SceneRendererSettings m_Settings;
         Scope<PostProcessStack> m_PostProcessing;
         Scope<Framebuffer> m_SceneFramebuffer;

@@ -27,6 +27,7 @@
 #include <glm/vec4.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -35,8 +36,37 @@
 
 namespace Quasar
 {
-    SceneRenderer::SceneRenderer(Renderer& renderer, Resources resources, const SceneRendererSettings& settings)
-        : m_Renderer(&renderer), m_Settings(settings), m_PostProcessing(std::move(resources.PostProcessing)),
+    namespace
+    {
+        class RecentMaterials
+        {
+        public:
+            explicit RecentMaterials(AssetManager& assets) : m_Assets(&assets) {}
+
+            Material* Get(AssetHandle<Material> handle)
+            {
+                for (const auto& [recent, material] : m_Recent)
+                {
+                    if (recent == handle)
+                    {
+                        return material;
+                    }
+                }
+                Material* material = m_Assets->Get(handle);
+                m_Recent.at(m_Next) = {handle, material};
+                m_Next = (m_Next + 1) % m_Recent.size();
+                return material;
+            }
+
+        private:
+            AssetManager* m_Assets;
+            std::array<std::pair<AssetHandle<Material>, Material*>, 8> m_Recent{};
+            std::size_t m_Next = 0;
+        };
+    }
+
+    SceneRenderer::SceneRenderer(Renderer& renderer, AssetManager& assets, Resources resources, const SceneRendererSettings& settings)
+        : m_Renderer(&renderer), m_Assets(&assets), m_Settings(settings), m_PostProcessing(std::move(resources.PostProcessing)),
           m_SceneFramebuffer(std::move(resources.SceneFramebuffer)), m_ShadowShader(std::move(resources.ShadowShader)),
           m_ShadowPipeline(std::move(resources.ShadowPipeline)), m_DepthPipelines(std::move(resources.DepthPipelines)),
           m_ShadowMap(std::move(resources.ShadowMap)), m_DepthPrepass(std::move(resources.DepthPrepass)),
@@ -45,7 +75,7 @@ namespace Quasar
     {
     }
 
-    Scope<SceneRenderer> SceneRenderer::Create(Renderer& renderer, const SceneRendererSettings& settings)
+    Scope<SceneRenderer> SceneRenderer::Create(Renderer& renderer, AssetManager& assets, const SceneRendererSettings& settings)
     {
         GraphicsContext& context = renderer.GetContext();
         Resources resources;
@@ -80,7 +110,7 @@ namespace Quasar
             QUASAR_ENGINE_ERROR("Cannot create a scene renderer: its post-processing, its pipelines or its framebuffers cannot be created");
             return nullptr;
         }
-        return Scope<SceneRenderer>(new SceneRenderer(renderer, std::move(resources), settings));
+        return Scope<SceneRenderer>(new SceneRenderer(renderer, assets, std::move(resources), settings));
     }
 
     bool SceneRenderer::GatherLights(Scene& scene)
@@ -126,10 +156,10 @@ namespace Quasar
         m_Lights.Environment = {};
         for (const auto [handle, sky] : scene.GetRegistry().view<SkyboxComponent>().each())
         {
-            if (sky.Map != nullptr)
+            if (Environment* environment = m_Assets->Get(sky.Map); environment != nullptr)
             {
                 const glm::mat4 rotation = glm::mat4_cast(Entity(handle, &scene).GetWorldTransform().Rotation);
-                m_Lights.Environment = {.Map = sky.Map, .Intensity = sky.Intensity, .WorldToEnvironment = glm::transpose(rotation)};
+                m_Lights.Environment = {.Map = environment, .Intensity = sky.Intensity, .WorldToEnvironment = glm::transpose(rotation)};
                 return;
             }
         }
@@ -150,11 +180,13 @@ namespace Quasar
         m_DrawList.clear();
         m_DrawOrder.clear();
         m_Statistics = {};
+        RecentMaterials materials(*m_Assets);
         scene.ForEach<TransformComponent, MeshRendererComponent, RelationshipComponent>(
-            [this, &view, &light](Entity entity, const TransformComponent& transform, const MeshRendererComponent& renderer,
-                                  const RelationshipComponent& relationship)
+            [this, &view, &light, &materials](Entity entity, const TransformComponent& transform, const MeshRendererComponent& renderer,
+                                              const RelationshipComponent& relationship)
             {
-                if (renderer.Mesh == nullptr || renderer.Material == nullptr)
+                Material* material = renderer.Mesh != nullptr ? materials.Get(renderer.Material) : nullptr;
+                if (material == nullptr)
                 {
                     return;
                 }
@@ -178,8 +210,8 @@ namespace Quasar
                 {
                     passes = DrawPasses::Shadow;
                 }
-                m_DrawOrder.push_back({.Pipeline = renderer.Material->GetSpecification().Pipeline,
-                                       .Material = renderer.Material,
+                m_DrawOrder.push_back({.Pipeline = material->GetSpecification().Pipeline,
+                                       .Material = material,
                                        .Mesh = renderer.Mesh,
                                        .Passes = passes,
                                        .Item = static_cast<std::uint32_t>(m_DrawList.size())});

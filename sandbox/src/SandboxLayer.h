@@ -1,12 +1,13 @@
 #pragma once
 
+#include <quasar/asset/AssetHandle.h>
+#include <quasar/asset/AssetManager.h>
 #include <quasar/core/Base.h>
 #include <quasar/core/Layer.h>
 #include <quasar/imgui/PerformanceMonitor.h>
 #include <quasar/renderer/api/Texture.h>
 #include <quasar/renderer/lighting/Environment.h>
 #include <quasar/renderer/material/Material.h>
-#include <quasar/renderer/material/PbrTextures.h>
 #include <quasar/renderer/mesh/Mesh.h>
 #include <quasar/scene/Entity.h>
 #include <quasar/scene/FlyCameraController.h>
@@ -26,7 +27,6 @@ namespace Quasar
 {
     class Event;
     class GraphicsContext;
-    class PipelineLibrary;
 }
 
 namespace Quasar::Sandbox
@@ -51,10 +51,9 @@ namespace Quasar::Sandbox
 
     private:
         bool CreateScene();
-        bool CreateMaterials(GraphicsContext& context, const PipelineLibrary& pipelines);
-        Material* AddPbrMaterial(GraphicsContext& context, const PipelineLibrary& pipelines, const SandboxMaterial& description);
-        Material* AddUnlitMaterial(const PipelineLibrary& pipelines, glm::vec4 color);
-        Entity AddObject(std::string name, const Mesh& mesh, Material& material, const TransformComponent& transform);
+        bool CreateMaterials();
+        AssetHandle<Material> ImportPbrMaterial(const SandboxMaterial& description);
+        Entity AddObject(std::string name, const Mesh& mesh, AssetHandle<Material> material, const TransformComponent& transform);
         void BuildCube();
         void PlaceLights(std::size_t side, float start);
         void ResizeGround(float size);
@@ -72,15 +71,14 @@ namespace Quasar::Sandbox
         Entity m_Ground;
         FlyCameraController m_CameraController;
         PerformanceMonitor m_Performance;
-        Scope<Environment> m_SkyMap;
+        AssetManager* m_Assets = nullptr;
+        AssetHandle<Environment> m_SkyMap;
         Scope<Mesh> m_Cube;
         Scope<Mesh> m_Sphere;
         Scope<Mesh> m_Quad;
-        std::vector<PbrTextures> m_Textures;
-        std::vector<Scope<Material>> m_Materials;
-        Material* m_GroundMaterial = nullptr;
-        std::array<Material*, 4> m_ObjectMaterials{};
-        std::vector<Material*> m_BulbMaterials;
+        AssetHandle<Material> m_GroundMaterial;
+        std::array<AssetHandle<Material>, 4> m_ObjectMaterials{};
+        std::vector<AssetHandle<Material>> m_BulbMaterials;
         std::vector<Entity> m_CubeEntities;
         std::size_t m_LightCount = 0;
         int m_CubeSize = 1;
