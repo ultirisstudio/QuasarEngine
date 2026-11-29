@@ -7,9 +7,12 @@
 #include <EditorContext.h>
 #include <EditorLayer.h>
 #include <EditorSettings.h>
+#include <project/Project.h>
 #include <ui/EditorPanel.h>
 #include <ui/EditorText.h>
 
+#include <quasar/asset/AssetManager.h>
+#include <quasar/asset/AssetRegistry.h>
 #include <quasar/core/Application.h>
 #include <quasar/core/Base.h>
 #include <quasar/events/Event.h>
@@ -234,5 +237,28 @@ TEST_CASE("The editor layer shows its texts in the language saved in its setting
     CHECK(Quasar::Editor::GetLocalization().GetLocale() == "fr_FR");
     CHECK(std::string_view(Quasar::Editor::Tr("menu.file")) == "Fichier");
     TestHelpers::UseEditorLocale();
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("Opening a project makes the assets of the application read the registry of its Assets folder")
+{
+    const TestHelpers::ScopedLog log;
+    const TestHelpers::TemporaryFolder folder("quasar_editor_assets");
+    const Quasar::Editor::ProjectResult project = Quasar::Editor::CreateProject(folder.GetPath(), "Game");
+    REQUIRE(project.IsValid());
+    Quasar::AssetRegistry registry;
+    const Quasar::UUID texture = registry.Add({.Type = Quasar::AssetType::Texture, .Path = "Textures/Grass.png"});
+    REQUIRE(registry.Save(Quasar::Editor::GetAssetsDirectory(project.Directory) / Quasar::AssetManager::RegistryFileName));
+    const Quasar::Scope<Quasar::Application> application = CreateEditorApplication();
+    REQUIRE(application != nullptr);
+    Quasar::Editor::EditorLayer& editor = AddEditorLayer(*application);
+
+    editor.RequestOpenProject(project.Directory);
+    RunFrames(*application, 2);
+
+    REQUIRE(application->GetAssets() != nullptr);
+    CHECK(editor.GetContext().ProjectDirectory == project.Directory);
+    CHECK(application->GetAssets()->GetDirectory() == Quasar::Editor::GetAssetsDirectory(project.Directory));
+    CHECK(application->GetAssets()->GetRegistry().FindByPath("Textures/Grass.png") == texture);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
