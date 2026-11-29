@@ -173,6 +173,10 @@ namespace Quasar::Sandbox
         }
         ImGui::End();
         DrawScenePanel();
+        if (m_Assets != nullptr)
+        {
+            m_EntitiesPanel.Draw(m_Scene, *m_Assets);
+        }
 
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         const ImGuiCond placement = ImGui::GetFrameCount() < 3 ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
@@ -238,7 +242,7 @@ namespace Quasar::Sandbox
     void SandboxLayer::DrawSkyOptions()
     {
         ImGui::SeparatorText("Sky");
-        if (m_Assets == nullptr || m_Assets->Get(m_SkyMap) == nullptr)
+        if (m_Assets == nullptr || m_Assets->Get(m_SkyMap) == nullptr || !m_Sky.IsValid())
         {
             ImGui::TextUnformatted("No sky: add resources/sandbox/skyboxes/Sky.hdr");
             return;

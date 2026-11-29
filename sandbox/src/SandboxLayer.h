@@ -1,5 +1,7 @@
 #pragma once
 
+#include "EntitiesPanel.h"
+
 #include <quasar/asset/AssetHandle.h>
 #include <quasar/asset/AssetManager.h>
 #include <quasar/core/Base.h>
@@ -72,6 +74,7 @@ namespace Quasar::Sandbox
         Entity m_Ground;
         FlyCameraController m_CameraController;
         PerformanceMonitor m_Performance;
+        EntitiesPanel m_EntitiesPanel;
         AssetManager* m_Assets = nullptr;
         AssetHandle<Environment> m_SkyMap;
         Entity m_Model;
