@@ -6,6 +6,7 @@ target_sources(QuasarEngine
         src/Version.cpp
         src/asset/AssetHandle.cpp
         src/asset/AssetRegistry.cpp
+        src/asset/MaterialDescription.cpp
         src/core/Application.cpp
         src/core/LayerStack.cpp
         src/core/UUID.cpp
@@ -107,6 +108,7 @@ target_sources(QuasarEngine
             include/quasar/Version.h
             include/quasar/asset/AssetHandle.h
             include/quasar/asset/AssetRegistry.h
+            include/quasar/asset/MaterialDescription.h
             include/quasar/core/Application.h
             include/quasar/core/Base.h
             include/quasar/core/EntryPoint.h
