@@ -9,6 +9,7 @@
 #include <quasar/asset/AssetHandle.h>
 #include <quasar/asset/AssetRegistry.h>
 #include <quasar/asset/MaterialDescription.h>
+#include <quasar/asset/Model.h>
 #include <quasar/core/Base.h>
 #include <quasar/core/UUID.h>
 #include <quasar/renderer/api/GraphicsContext.h>
@@ -16,6 +17,7 @@
 #include <quasar/renderer/lighting/Environment.h>
 #include <quasar/renderer/material/Material.h>
 #include <quasar/renderer/material/PipelineLibrary.h>
+#include <quasar/renderer/mesh/Mesh.h>
 
 #include <filesystem>
 #include <string_view>
@@ -24,6 +26,8 @@
 
 namespace Quasar
 {
+    struct ImportedModel;
+
     /// @brief Loads the assets of a folder, such as the `Assets` folder of a project, and owns them.
     ///
     /// The folder holds an AssetRegistry in its file RegistryFileName, which gives each asset a UUID, so that the
@@ -33,7 +37,10 @@ namespace Quasar
     ///
     /// An asset that cannot be loaded is reported once as an engine error. A texture is then replaced by a magenta and
     /// black checkerboard, see GetMissingTexture(), and a material by a `PBR` material with this checkerboard, so that
-    /// the problem is seen at once. An environment that cannot be loaded gives nullptr.
+    /// the problem is seen at once. An environment, a mesh or a model that cannot be loaded gives nullptr.
+    ///
+    /// The meshes of the Primitives are given by every manager without a file, with the handles CubeMesh, SphereMesh
+    /// and QuadMesh.
     ///
     /// Assets can also be added without a file, for example made by code: they have a handle, but they are not in the
     /// registry and are lost with the manager. The manager must outlive the uses of its assets, and Open() replaces all
@@ -43,6 +50,15 @@ namespace Quasar
     public:
         /// The name of the file of the registry, in the folder of the assets.
         static constexpr std::string_view RegistryFileName = "AssetRegistry.yaml";
+
+        /// The mesh of Primitives::CreateCube().
+        static constexpr AssetHandle<Mesh> CubeMesh{UUID(0x5155415341520001)};
+
+        /// The mesh of Primitives::CreateSphere().
+        static constexpr AssetHandle<Mesh> SphereMesh{UUID(0x5155415341520002)};
+
+        /// The mesh of Primitives::CreateQuad().
+        static constexpr AssetHandle<Mesh> QuadMesh{UUID(0x5155415341520003)};
 
         /// @brief Creates a manager without assets, whose folder is the current directory.
         /// @param context The context that creates the textures and the environments, which must outlive the manager.
@@ -99,6 +115,24 @@ namespace Quasar
         /// written. The reason is logged as an engine error.
         AssetHandle<Material> ImportPbrMaterial(const std::filesystem::path& folder);
 
+        /// @brief Reads a model file, such as a glTF, GLB, FBX or OBJ file, and registers it with its meshes, its
+        /// materials and its textures.
+        ///
+        /// Each material becomes a material file in the `Materials` folder next to the model, named
+        /// `<model name>_<material name>.qmat`, written only if it does not exist yet, so that the changes made to it
+        /// are kept. The textures inside the file, as in a GLB file, are written once into the `Textures` folder next to
+        /// the model, named `<model name>_<number>.<format>`. The colors of the base color and of the emission become
+        /// textures in sRGB, and the other maps textures of data. The tangents come from the file, or are computed with
+        /// MeshData::GenerateTangents() when it has none.
+        /// @param file The file, relative to the folder of the assets or absolute.
+        ///
+        /// The file is read once: the model and its meshes are ready for Get() at once. A file already registered is not
+        /// read again, and keeps its own settings, its materials and its textures.
+        /// @param settings How the file becomes a model.
+        /// @return The handle of the model, whose meshes are found with AssetRegistry::FindMesh(), or an empty handle if
+        /// the file cannot be read. The reason is logged as an engine error.
+        AssetHandle<Model> ImportModel(const std::filesystem::path& file, const ModelImportSettings& settings = {});
+
         /// @brief Makes a material from its description and gives it a handle.
         /// @param description The description, whose pipeline must be in the PipelineLibrary.
         /// @param file The material file to write and register, relative to the folder of the assets or absolute, or an
@@ -131,6 +165,14 @@ namespace Quasar
         /// @brief Returns an environment, made the first time.
         /// @return The environment, or nullptr if it cannot be made or for an empty handle.
         Environment* Get(AssetHandle<Environment> handle);
+
+        /// @brief Returns a mesh, read with all the meshes of its model file the first time, or one of the Primitives.
+        /// @return The mesh, or nullptr if it cannot be read or for an empty handle.
+        Mesh* Get(AssetHandle<Mesh> handle);
+
+        /// @brief Returns a model, read from its file the first time, with its meshes.
+        /// @return The model, or nullptr if it cannot be read or for an empty handle.
+        const Model* Get(AssetHandle<Model> handle);
 
         /// @brief Returns the description of a material, read the first time, for example to edit it.
         /// @return The description, or nullptr if the material cannot be read or was added without a description.
@@ -166,6 +208,9 @@ namespace Quasar
         const AssetMetadata* FindMetadata(UUID id, AssetType type);
         Scope<Quasar::Material> MakeMaterial(const MaterialDescription& description);
         MaterialEntry* FindMaterial(AssetHandle<Material> handle);
+        Scope<Model> LoadModel(const AssetMetadata& metadata);
+        Scope<Model> BuildModel(const AssetMetadata& metadata, const ImportedModel& imported);
+        Scope<Mesh> MakeBuiltinMesh(AssetHandle<Mesh> handle) const;
         Material* GetMissingMaterial();
         void Clear();
 
@@ -176,6 +221,8 @@ namespace Quasar
         Scope<Texture2D> m_MissingTexture;
         std::unordered_map<UUID, Scope<Texture2D>> m_Textures;
         std::unordered_map<UUID, Scope<Environment>> m_Environments;
+        std::unordered_map<UUID, Scope<Mesh>> m_Meshes;
+        std::unordered_map<UUID, Scope<Model>> m_Models;
         Scope<Quasar::Material> m_MissingMaterial;
         std::unordered_map<UUID, MaterialEntry> m_Materials;
         std::unordered_set<UUID> m_Reported;

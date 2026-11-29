@@ -53,7 +53,8 @@ namespace Quasar::Sandbox
         bool CreateScene();
         bool CreateMaterials();
         AssetHandle<Material> ImportPbrMaterial(const SandboxMaterial& description);
-        Entity AddObject(std::string name, const Mesh& mesh, AssetHandle<Material> material, const TransformComponent& transform);
+        Entity AddObject(std::string name, AssetHandle<Mesh> mesh, AssetHandle<Material> material, const TransformComponent& transform);
+        void PlaceModel();
         void BuildCube();
         void PlaceLights(std::size_t side, float start);
         void ResizeGround(float size);
@@ -73,9 +74,7 @@ namespace Quasar::Sandbox
         PerformanceMonitor m_Performance;
         AssetManager* m_Assets = nullptr;
         AssetHandle<Environment> m_SkyMap;
-        Scope<Mesh> m_Cube;
-        Scope<Mesh> m_Sphere;
-        Scope<Mesh> m_Quad;
+        Entity m_Model;
         AssetHandle<Material> m_GroundMaterial;
         std::array<AssetHandle<Material>, 4> m_ObjectMaterials{};
         std::vector<AssetHandle<Material>> m_BulbMaterials;

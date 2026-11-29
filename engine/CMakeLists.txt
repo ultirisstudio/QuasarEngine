@@ -8,6 +8,8 @@ target_sources(QuasarEngine
         src/asset/AssetManager.cpp
         src/asset/AssetRegistry.cpp
         src/asset/MaterialDescription.cpp
+        src/asset/ModelImporter.cpp
+        src/asset/ModelImporter.h
         src/core/Application.cpp
         src/core/LayerStack.cpp
         src/core/UUID.cpp
@@ -97,6 +99,7 @@ target_sources(QuasarEngine
         src/renderer/Renderer.cpp
         src/scene/Entity.cpp
         src/scene/FlyCameraController.cpp
+        src/scene/ModelEntities.cpp
         src/scene/Scene.cpp
         src/scene/SceneRenderer.cpp
         src/scene/components/TransformComponent.cpp
@@ -111,6 +114,7 @@ target_sources(QuasarEngine
             include/quasar/asset/AssetManager.h
             include/quasar/asset/AssetRegistry.h
             include/quasar/asset/MaterialDescription.h
+            include/quasar/asset/Model.h
             include/quasar/core/Application.h
             include/quasar/core/Base.h
             include/quasar/core/EntryPoint.h
@@ -184,6 +188,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/ShaderBindings.h
             include/quasar/scene/Entity.h
             include/quasar/scene/FlyCameraController.h
+            include/quasar/scene/ModelEntities.h
             include/quasar/scene/Scene.h
             include/quasar/scene/SceneRenderer.h
             include/quasar/scene/components/CameraComponent.h
@@ -231,6 +236,7 @@ target_link_libraries(QuasarEngine
         stb::image
         yaml-cpp::yaml-cpp
         SheenBidi::SheenBidi
+        assimp::assimp
 )
 
 target_compile_definitions(QuasarEngine PRIVATE

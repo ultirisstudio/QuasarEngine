@@ -21,7 +21,7 @@
 #include <quasar/renderer/lighting/Lights.h>
 #include <quasar/renderer/material/PbrTextureFiles.h>
 #include <quasar/renderer/material/PipelineLibrary.h>
-#include <quasar/renderer/mesh/Primitives.h>
+#include <quasar/scene/ModelEntities.h>
 #include <quasar/scene/SceneRenderer.h>
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
@@ -62,6 +62,9 @@ namespace Quasar::Sandbox
                                                        glm::vec3(1.0f, 0.3f, 0.8f), glm::vec3(1.0f, 0.9f, 0.3f), glm::vec3(0.3f, 1.0f, 1.0f)};
 
         static_assert(MaxLightsPerSide * MaxLightsPerSide * MaxLightsPerSide <= MaxPointLights);
+
+        constexpr std::array<std::string_view, 4> ModelExtensions{".gltf", ".glb", ".fbx", ".obj"};
+        constexpr glm::vec3 ModelPosition{-20.0f, 0.0f, 0.0f};
 
         constexpr glm::vec3 CameraStart{-24.0f, 24.0f, 32.0f};
         constexpr float CameraStartYaw = -37.0f;
@@ -311,17 +314,14 @@ namespace Quasar::Sandbox
         }
         m_Assets->Open(GetResourcesDirectory() / "sandbox");
 
-        m_Cube = Mesh::Create(*context, Primitives::CreateCube());
-        m_Sphere = Mesh::Create(*context, Primitives::CreateSphere());
-        m_Quad = Mesh::Create(*context, Primitives::CreateQuad());
-        if (m_Cube == nullptr || m_Sphere == nullptr || m_Quad == nullptr || !CreateMaterials())
+        if (!CreateMaterials())
         {
             return false;
         }
 
         m_Ground = m_Scene.CreateEntity("Ground");
         m_Ground.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-        m_Ground.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = m_Quad.get(), .Material = m_GroundMaterial});
+        m_Ground.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = AssetManager::QuadMesh, .Material = m_GroundMaterial});
 
         m_Sun = m_Scene.CreateEntity("Sun");
         m_Sun.Add<DirectionalLightComponent>(DirectionalLightComponent{.Ambient = 0.25f});
@@ -346,6 +346,7 @@ namespace Quasar::Sandbox
         m_CameraController.SetRotation(CameraStartYaw, CameraStartPitch);
 
         BuildCube();
+        PlaceModel();
         m_Assets->Save();
         return true;
     }
@@ -381,11 +382,11 @@ namespace Quasar::Sandbox
         return m_Assets->CreateMaterial({.Textures = {{"Texture", texture}}});
     }
 
-    Entity SandboxLayer::AddObject(std::string name, const Mesh& mesh, AssetHandle<Material> material, const TransformComponent& transform)
+    Entity SandboxLayer::AddObject(std::string name, AssetHandle<Mesh> mesh, AssetHandle<Material> material, const TransformComponent& transform)
     {
         Entity entity = m_Scene.CreateEntity(std::move(name));
         entity.Get<TransformComponent>() = transform;
-        entity.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = &mesh, .Material = material});
+        entity.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = mesh, .Material = material});
         m_CubeEntities.push_back(entity);
         return entity;
     }
@@ -411,7 +412,7 @@ namespace Quasar::Sandbox
                     const AssetHandle<Material> material = m_ObjectMaterials.at(((z % 2) * 2) + (x % 2));
                     const glm::vec3 position(start + (m_Spacing * static_cast<float>(x)), m_Spacing * static_cast<float>(y + 1),
                                              start + (m_Spacing * static_cast<float>(z)));
-                    Entity object = AddObject("Object", cube ? *m_Cube : *m_Sphere, material, {.Position = position});
+                    Entity object = AddObject("Object", cube ? AssetManager::CubeMesh : AssetManager::SphereMesh, material, {.Position = position});
                     if (m_Spin)
                     {
                         object.Add<SpinComponent>(SpinComponent{.Speed = 0.5f + (0.25f * static_cast<float>((x + y + z) % 5))});
@@ -445,7 +446,8 @@ namespace Quasar::Sandbox
                 {
                     const std::size_t colorIndex = m_LightCount % LightColors.size();
                     const glm::vec3 position(gapPosition(x), gapPosition(y) - start + m_Spacing, gapPosition(z));
-                    Entity bulb = AddObject("Point light", *m_Sphere, m_BulbMaterials.at(colorIndex), {.Position = position, .Scale = glm::vec3(BulbSize)});
+                    Entity bulb = AddObject("Point light", AssetManager::SphereMesh, m_BulbMaterials.at(colorIndex),
+                                            {.Position = position, .Scale = glm::vec3(BulbSize)});
                     bulb.Get<MeshRendererComponent>().CastShadows = false;
                     bulb.Add<PointLightComponent>(
                         PointLightComponent{.Color = LightColors.at(colorIndex), .Intensity = LightIntensity, .Range = 3.0f * m_Spacing});
@@ -453,6 +455,28 @@ namespace Quasar::Sandbox
                 }
             }
         }
+    }
+
+    void SandboxLayer::PlaceModel()
+    {
+        const std::filesystem::path folder = m_Assets->GetDirectory() / "models";
+        std::error_code error;
+        for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder, error))
+        {
+            const std::string extension = entry.path().extension().string();
+            if (std::ranges::find(ModelExtensions, extension) == ModelExtensions.end())
+            {
+                continue;
+            }
+            const Model* model = m_Assets->Get(m_Assets->ImportModel(entry.path()));
+            if (model != nullptr)
+            {
+                m_Model = CreateModelEntities(m_Scene, *model, entry.path().stem().string());
+                m_Model.Get<TransformComponent>().Position = ModelPosition;
+                return;
+            }
+        }
+        QUASAR_WARN("The sandbox shows no model until a glTF, GLB, FBX or OBJ file is in '{}'", folder.generic_string());
     }
 
     void SandboxLayer::ResizeGround(float size)
