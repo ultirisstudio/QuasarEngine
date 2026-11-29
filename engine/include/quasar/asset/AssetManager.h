@@ -139,6 +139,10 @@ namespace Quasar
         /// the file cannot be read. The reason is logged as an engine error.
         AssetHandle<Model> ImportModel(const std::filesystem::path& file, const ModelImportSettings& settings = {});
 
+        /// @brief Returns true if ImportModel() reads the files of the extension of a file, whatever its case, such as
+        /// `.gltf`, `.glb`, `.fbx` or `.obj`. The file itself is not read.
+        static bool CanImportModel(const std::filesystem::path& file);
+
         /// @brief Makes a material from its description and gives it a handle.
         /// @param description The description, whose pipeline must be in the PipelineLibrary.
         /// @param file The material file to write and register, relative to the folder of the assets or absolute, or an

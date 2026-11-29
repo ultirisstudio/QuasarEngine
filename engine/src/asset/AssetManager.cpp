@@ -267,6 +267,11 @@ namespace Quasar
         return AssetHandle<Model>(id);
     }
 
+    bool AssetManager::CanImportModel(const std::filesystem::path& file)
+    {
+        return CanImportModelFile(file);
+    }
+
     AssetHandle<Material> AssetManager::CreateMaterial(MaterialDescription description, const std::filesystem::path& file)
     {
         Scope<Quasar::Material> material = MakeMaterial(description);

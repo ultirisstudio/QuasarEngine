@@ -208,6 +208,17 @@ TEST_CASE("A model gives its nodes with their meshes and materials, and its mesh
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
+TEST_CASE("The asset manager tells the model files it can import by their extension")
+{
+    CHECK(AssetManager::CanImportModel("Models/Helmet.gltf"));
+    CHECK(AssetManager::CanImportModel("Models/Helmet.GLB"));
+    CHECK(AssetManager::CanImportModel("Ship.fbx"));
+    CHECK(AssetManager::CanImportModel("Ship.obj"));
+    CHECK_FALSE(AssetManager::CanImportModel("Color.png"));
+    CHECK_FALSE(AssetManager::CanImportModel("Sky.hdr"));
+    CHECK_FALSE(AssetManager::CanImportModel("Models"));
+}
+
 TEST_CASE("A model file is read once by its import, and not again by a later import or by the model")
 {
     const TestHelpers::ScopedLog log;

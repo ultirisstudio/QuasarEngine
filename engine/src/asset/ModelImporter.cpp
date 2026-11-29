@@ -218,6 +218,12 @@ namespace Quasar
         }
     }
 
+    bool CanImportModelFile(const std::filesystem::path& file)
+    {
+        const Assimp::Importer importer;
+        return file.has_extension() && importer.IsExtensionSupported(PathToUtf8(file.extension()));
+    }
+
     std::optional<ImportedModel> ImportModelFile(const std::filesystem::path& file, float scale)
     {
         Assimp::Importer importer;

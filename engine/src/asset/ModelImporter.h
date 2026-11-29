@@ -64,4 +64,5 @@ namespace Quasar
     };
 
     std::optional<ImportedModel> ImportModelFile(const std::filesystem::path& file, float scale);
+    bool CanImportModelFile(const std::filesystem::path& file);
 }
