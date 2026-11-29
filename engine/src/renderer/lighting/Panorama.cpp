@@ -1,5 +1,6 @@
 #include <quasar/renderer/lighting/Panorama.h>
 
+#include <quasar/log/Log.h>
 #include <quasar/renderer/Image.h>
 
 #include <glm/geometric.hpp>
@@ -148,6 +149,39 @@ namespace Quasar
             const float intensity = std::max({light.x, light.y, light.z});
             return PanoramaSun{.Direction = direction, .Color = light / intensity, .Intensity = intensity};
         }
+
+        double GetLightFromAbove(const PanoramaPixels& pixels)
+        {
+            double irradiance = 0.0;
+            for (std::size_t pixel = 0; pixel < pixels.GetCount(); ++pixel)
+            {
+                const float height = pixels.GetDirection(pixel).y;
+                if (height > 0.0f)
+                {
+                    irradiance += static_cast<double>(GetLuminance(pixels.GetColor(pixel)) * height) * pixels.GetSolidAngle(pixel);
+                }
+            }
+            return irradiance / std::numbers::pi;
+        }
+
+        void Normalize(PanoramaPixels& pixels, std::optional<PanoramaSun>& sun)
+        {
+            const double light = GetLightFromAbove(pixels);
+            if (light <= 0.0)
+            {
+                QUASAR_ENGINE_WARN("Cannot normalize the light of a panorama that gives no light from above: it is kept as it is");
+                return;
+            }
+            const auto scale = static_cast<float>(1.0 / light);
+            for (std::size_t pixel = 0; pixel < pixels.GetCount(); ++pixel)
+            {
+                pixels.SetColor(pixel, pixels.GetColor(pixel) * scale);
+            }
+            if (sun)
+            {
+                sun->Intensity *= scale;
+            }
+        }
     }
 
     std::optional<PanoramaSun> PreparePanorama(HdrImage& image, const PanoramaSettings& settings)
@@ -164,7 +198,11 @@ namespace Quasar
             }
         }
         PanoramaPixels pixels(image);
-        const std::optional<PanoramaSun> sun = settings.SunThreshold > 0.0f ? TakeSun(pixels, settings.SunThreshold) : std::nullopt;
+        std::optional<PanoramaSun> sun = settings.SunThreshold > 0.0f ? TakeSun(pixels, settings.SunThreshold) : std::nullopt;
+        if (settings.Normalize)
+        {
+            Normalize(pixels, sun);
+        }
         for (float& value : image.Pixels)
         {
             value = std::min(value, MaxPanoramaValue);

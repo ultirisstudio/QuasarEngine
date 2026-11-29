@@ -24,6 +24,12 @@ namespace Quasar
         /// can give it with shadows. 0 keeps the sun in the sky.
         float SunThreshold = 50.0f;
 
+        /// Scales the sky so that its light makes a white matte surface facing up as bright as a DirectionalLight of
+        /// intensity 1 straight above it, whatever the brightness of the file. The intensity of the sky, see
+        /// SkyboxComponent::Intensity, is then its strength next to such a light: 0.2 lights the surface as a fifth of
+        /// it. The sun taken out is scaled the same.
+        bool Normalize = true;
+
         /// @brief Compares the settings one by one.
         bool operator==(const PanoramaSettings&) const = default;
     };
@@ -51,6 +57,8 @@ namespace Quasar
     /// The sun is the pixels above PanoramaSettings::SunThreshold around the brightest pixel, within a few degrees. Its
     /// light would reach every surface without shadows through the light of the sky, so it is lowered to the
     /// threshold and given back to be drawn by a DirectionalLight. The other bright pixels, such as lamps, are kept.
+    /// Then the sky is normalized, see PanoramaSettings::Normalize. A sky without light from above is not, with an
+    /// engine warning.
     /// @param image The panorama in equirectangular projection, as Environment::FromPanorama() reads it, changed in
     /// place.
     /// @param settings How the panorama becomes an environment.

@@ -19,6 +19,8 @@ namespace Quasar
     struct SkyboxComponent
     {
         AssetHandle<Environment> Map{}; ///< The environment.
-        float Intensity = 1.0f;         ///< The factor of the light of the sky, which an HDR sky can need above or below 1.
+        /// The factor of the light of the sky. For a sky normalized by PanoramaSettings::Normalize, it is the strength
+        /// of the sky next to a DirectionalLight of intensity 1, for example 0.25 for a clear day.
+        float Intensity = 1.0f;
     };
 }

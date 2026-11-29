@@ -83,6 +83,7 @@ namespace Quasar
                 {
                     metadata.Environment.SunThreshold = *threshold;
                 }
+                ReadBool(node["Normalize"], metadata.Environment.Normalize);
             }
             else if (metadata.Type == AssetType::Model)
             {
@@ -111,6 +112,7 @@ namespace Quasar
             {
                 out << YAML::Key << "Size" << YAML::Value << metadata.Environment.Size;
                 out << YAML::Key << "SunThreshold" << YAML::Value << FormatNumber(metadata.Environment.SunThreshold);
+                out << YAML::Key << "Normalize" << YAML::Value << metadata.Environment.Normalize;
             }
             else if (metadata.Type == AssetType::Model)
             {

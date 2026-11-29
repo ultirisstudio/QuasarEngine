@@ -1,5 +1,7 @@
+#include "helpers/LogHelpers.h"
 #include "helpers/MathHelpers.h"
 
+#include <quasar/log/MemoryLogSink.h>
 #include <quasar/renderer/Image.h>
 #include <quasar/renderer/lighting/Panorama.h>
 
@@ -70,7 +72,7 @@ TEST_CASE("A panorama keeps its values in the range of its textures, without num
                            .Height = 1,
                            .Pixels = {std::numeric_limits<float>::quiet_NaN(), -1.0f, 1.0e6f, 1.0f, std::numeric_limits<float>::infinity(), 2.0f, 0.5f, 1.0f}};
 
-    CHECK_FALSE(Quasar::PreparePanorama(image, {.SunThreshold = 0.0f}).has_value());
+    CHECK_FALSE(Quasar::PreparePanorama(image, {.SunThreshold = 0.0f, .Normalize = false}).has_value());
 
     CHECK(image.Pixels == std::vector<float>{0.0f, 0.0f, Quasar::MaxPanoramaValue, 1.0f, Quasar::MaxPanoramaValue, 2.0f, 0.5f, 1.0f});
 }
@@ -83,7 +85,7 @@ TEST_CASE("The sun of a panorama is lowered to its threshold and given back with
     SetPixel(image, 41, 8, sunColor * 0.5f);
     SetPixel(image, 5, 4, glm::vec3(500.0f));
 
-    const std::optional<Quasar::PanoramaSun> sun = Quasar::PreparePanorama(image, {.SunThreshold = 50.0f});
+    const std::optional<Quasar::PanoramaSun> sun = Quasar::PreparePanorama(image, {.SunThreshold = 50.0f, .Normalize = false});
 
     REQUIRE(sun.has_value());
     const glm::vec3 between = glm::normalize(GetDirection(40, 8) + GetDirection(41, 8));
@@ -102,11 +104,46 @@ TEST_CASE("A panorama without a pixel above its threshold, or with a threshold o
 {
     Quasar::HdrImage clipped = CreateSky(1.0f);
     SetPixel(clipped, 40, 8, glm::vec3(40.0f));
-    CHECK_FALSE(Quasar::PreparePanorama(clipped, {.SunThreshold = 50.0f}).has_value());
+    CHECK_FALSE(Quasar::PreparePanorama(clipped, {.SunThreshold = 50.0f, .Normalize = false}).has_value());
     CHECK(GetPixel(clipped, 40, 8) == glm::vec3(40.0f));
 
     Quasar::HdrImage bright = CreateSky(1.0f);
     SetPixel(bright, 40, 8, glm::vec3(100000.0f));
-    CHECK_FALSE(Quasar::PreparePanorama(bright, {.SunThreshold = 0.0f}).has_value());
+    CHECK_FALSE(Quasar::PreparePanorama(bright, {.SunThreshold = 0.0f, .Normalize = false}).has_value());
     CHECK(GetPixel(bright, 40, 8) == glm::vec3(Quasar::MaxPanoramaValue));
+}
+
+TEST_CASE("A normalized panorama lights a surface facing up as a light of intensity 1, whatever its brightness, and its sun is scaled the same")
+{
+    Quasar::HdrImage dim = CreateSky(0.5f);
+    Quasar::HdrImage bright = CreateSky(4.0f);
+    SetPixel(bright, 0, Height - 1, glm::vec3(100.0f));
+
+    CHECK_FALSE(Quasar::PreparePanorama(dim, {}).has_value());
+    CHECK_FALSE(Quasar::PreparePanorama(bright, {}).has_value());
+
+    CHECK(TestHelpers::IsNear(GetPixel(dim, 0, 0).x, 1.0f, 0.01f));
+    CHECK(TestHelpers::IsNear(GetPixel(bright, 10, 10).x, 1.0f, 0.01f));
+    CHECK(TestHelpers::IsNear(GetPixel(bright, 0, Height - 1).x / 25.0f, 1.0f, 0.01f));
+
+    Quasar::HdrImage sunny = CreateSky(2.0f);
+    SetPixel(sunny, 40, 8, glm::vec3(100000.0f));
+    Quasar::HdrImage kept = sunny;
+    const std::optional<Quasar::PanoramaSun> normalized = Quasar::PreparePanorama(sunny, {});
+    const std::optional<Quasar::PanoramaSun> raw = Quasar::PreparePanorama(kept, {.Normalize = false});
+    REQUIRE(normalized.has_value());
+    REQUIRE(raw.has_value());
+    CHECK(TestHelpers::IsNear(normalized->Intensity / raw->Intensity, GetPixel(sunny, 0, 0).x / GetPixel(kept, 0, 0).x, 1e-4f));
+}
+
+TEST_CASE("A panorama without light from above is not normalized")
+{
+    const TestHelpers::ScopedLog log;
+    Quasar::HdrImage image = CreateSky(0.0f);
+    SetPixel(image, 0, Height - 1, glm::vec3(3.0f));
+
+    CHECK_FALSE(Quasar::PreparePanorama(image, {}).has_value());
+
+    CHECK(GetPixel(image, 0, Height - 1) == glm::vec3(3.0f));
+    CHECK(TestHelpers::CountWarnings("no light from above") == 1);
 }

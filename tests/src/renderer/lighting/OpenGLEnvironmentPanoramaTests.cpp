@@ -144,7 +144,7 @@ TEST_CASE("An environment is loaded from an HDR file, and is refused without a f
         }
         const TestHelpers::TemporaryFile file("Sky.hdr", hdr);
 
-        const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), {.Size = 8});
+        const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), {.Size = 8, .Normalize = false});
 
         REQUIRE(environment != nullptr);
         Quasar::TextureCube& sky = environment->GetSky();
@@ -178,7 +178,7 @@ TEST_CASE("The sun of an HDR file is taken out of its sky, toward the bright pix
     }
     const TestHelpers::TemporaryFile file("Sky.hdr", hdr);
 
-    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), {.Size = 32});
+    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), {.Size = 32, .Normalize = false});
 
     REQUIRE(environment != nullptr);
     REQUIRE(environment->GetSun().has_value());
@@ -188,7 +188,8 @@ TEST_CASE("The sun of an HDR file is taken out of its sky, toward the bright pix
     CHECK(TestHelpers::IsNear(fixture.Sample(environment->GetSky(), -toward).x, 1.0f, 1e-3f));
     CHECK(environment->GetSun()->Intensity > 1.0f);
 
-    const Quasar::Scope<Quasar::Environment> kept = Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), {.Size = 32, .SunThreshold = 0.0f});
+    const Quasar::Scope<Quasar::Environment> kept =
+        Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), {.Size = 32, .SunThreshold = 0.0f, .Normalize = false});
     REQUIRE(kept != nullptr);
     CHECK_FALSE(kept->GetSun().has_value());
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));

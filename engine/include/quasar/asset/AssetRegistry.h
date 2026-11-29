@@ -93,6 +93,7 @@ namespace Quasar
     ///     Path: Skies/Sky.hdr
     ///     Size: 1024
     ///     SunThreshold: 50
+    ///     Normalize: true
     ///   - Id: 7d02b6e1fa94c358
     ///     Type: Material
     ///     Path: Bricks/Bricks.qmat

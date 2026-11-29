@@ -68,7 +68,8 @@ TEST_CASE("A registry saved to a file is read back with the same assets and sett
         registry.Add({.Type = AssetType::Texture,
                       .Path = "Bricks/Normal.png",
                       .Texture = {.Color = false, .Filter = Quasar::TextureFilter::Nearest, .Wrap = Quasar::TextureWrap::ClampToEdge, .Mipmaps = false}});
-    const UUID sky = registry.Add({.Type = AssetType::Environment, .Path = "Skies/Sky Day.hdr", .Environment = {.Size = 512, .SunThreshold = 20.0f}});
+    const UUID sky =
+        registry.Add({.Type = AssetType::Environment, .Path = "Skies/Sky Day.hdr", .Environment = {.Size = 512, .SunThreshold = 20.0f, .Normalize = false}});
     const UUID material = registry.Add({.Type = AssetType::Material, .Path = "Bricks/Bricks.qmat"});
 
     REQUIRE(registry.Save(folder.GetPath() / "Assets" / "AssetRegistry.yaml"));
