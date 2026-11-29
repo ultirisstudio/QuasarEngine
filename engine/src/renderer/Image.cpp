@@ -4,6 +4,7 @@
 #include <quasar/log/Log.h>
 
 #include <stb_image.h>
+#include <stb_image_write.h>
 
 #include <algorithm>
 #include <array>
@@ -170,5 +171,28 @@ namespace Quasar
             }
         }
         return image;
+    }
+
+    bool Image::WritePng(const std::filesystem::path& file) const
+    {
+        if (Width == 0 || Height == 0 || Pixels.size() != std::size_t{Width} * Height * Channels)
+        {
+            QUASAR_ENGINE_ERROR("Cannot write the PNG file '{}': the image of {}x{} pixels has {} bytes", file.generic_string(), Width, Height, Pixels.size());
+            return false;
+        }
+        std::vector<std::byte> encoded;
+        const auto append = [](void* context, void* data, int size)
+        {
+            auto* bytes = static_cast<std::vector<std::byte>*>(context);
+            const std::span<const std::byte> written(static_cast<const std::byte*>(data), static_cast<std::size_t>(size));
+            bytes->insert(bytes->end(), written.begin(), written.end());
+        };
+        const int stride = static_cast<int>(Width * Channels);
+        if (stbi_write_png_to_func(append, &encoded, static_cast<int>(Width), static_cast<int>(Height), static_cast<int>(Channels), Pixels.data(), stride) == 0)
+        {
+            QUASAR_ENGINE_ERROR("Cannot encode the PNG file '{}'", file.generic_string());
+            return false;
+        }
+        return WriteBinaryFile(file, encoded);
     }
 }
