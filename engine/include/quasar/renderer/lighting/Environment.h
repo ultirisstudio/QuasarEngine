@@ -8,6 +8,7 @@
 #include <quasar/core/Base.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/lighting/Panorama.h>
 #include <quasar/renderer/lighting/SphericalHarmonics.h>
 
 #include <cstdint>
@@ -54,14 +55,14 @@ namespace Quasar
         /// error.
         [[nodiscard]] static Scope<Environment> FromPanorama(GraphicsContext& context, Texture2D& panorama, std::uint32_t size);
 
-        /// @brief Reads a panorama from an image file, usually a Radiance `.hdr` file, and makes its environment with
-        /// FromPanorama(). See HdrImage::FromFile().
+        /// @brief Reads a panorama from an image file, usually a Radiance `.hdr` file, prepares it with PreparePanorama()
+        /// and makes its environment with FromPanorama(). See HdrImage::FromFile().
         /// @param context The context that creates the textures.
         /// @param file The file.
-        /// @param size The size of the faces of the sky, in pixels.
+        /// @param settings How the panorama becomes an environment.
         /// @return The environment, or nullptr if the file cannot be read or the environment cannot be made. The reason
         /// is logged as an engine error.
-        [[nodiscard]] static Scope<Environment> Load(GraphicsContext& context, const std::filesystem::path& file, std::uint32_t size = 1024);
+        [[nodiscard]] static Scope<Environment> Load(GraphicsContext& context, const std::filesystem::path& file, const PanoramaSettings& settings = {});
 
         ~Environment() = default;
 

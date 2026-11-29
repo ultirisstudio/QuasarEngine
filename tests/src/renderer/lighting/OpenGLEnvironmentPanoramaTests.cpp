@@ -144,7 +144,7 @@ TEST_CASE("An environment is loaded from an HDR file, and is refused without a f
         }
         const TestHelpers::TemporaryFile file("Sky.hdr", hdr);
 
-        const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), 8);
+        const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), {.Size = 8});
 
         REQUIRE(environment != nullptr);
         Quasar::TextureCube& sky = environment->GetSky();

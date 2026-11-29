@@ -375,7 +375,7 @@ namespace Quasar
         {
             const AssetMetadata* metadata = FindMetadata(handle.GetId(), AssetType::Environment);
             Scope<Environment> environment =
-                metadata != nullptr ? Environment::Load(*m_Context, Resolve(PathFromUtf8(metadata->Path)), metadata->Environment.Size) : nullptr;
+                metadata != nullptr ? Environment::Load(*m_Context, Resolve(PathFromUtf8(metadata->Path)), metadata->Environment) : nullptr;
             if (metadata != nullptr && environment == nullptr)
             {
                 QUASAR_ENGINE_ERROR("The environment '{}' cannot be loaded", metadata->Path);

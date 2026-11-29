@@ -8,6 +8,7 @@
 #include <quasar/asset/AssetHandle.h>
 #include <quasar/core/UUID.h>
 #include <quasar/renderer/api/Texture.h>
+#include <quasar/renderer/lighting/Panorama.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -37,13 +38,7 @@ namespace Quasar
     };
 
     /// @brief How the HDR panorama of an environment asset becomes an environment. See Environment::Load().
-    struct EnvironmentImportSettings
-    {
-        std::uint32_t Size = 1024; ///< The size of the faces of the sky, in pixels.
-
-        /// @brief Compares the settings one by one.
-        bool operator==(const EnvironmentImportSettings&) const = default;
-    };
+    using EnvironmentImportSettings = PanoramaSettings;
 
     /// @brief How a model file, such as a glTF file, becomes a model with its meshes.
     struct ModelImportSettings
