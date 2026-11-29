@@ -81,37 +81,56 @@ namespace Quasar
             std::ranges::sort(files);
             return files;
         }
+
+        PbrTextureFiles FindMaps(const std::filesystem::path& folder, std::optional<std::string_view> prefix)
+        {
+            const std::optional<std::vector<std::filesystem::path>> files = ListFiles(folder);
+            if (!files)
+            {
+                return {};
+            }
+
+            PbrTextureFiles found;
+            for (const std::filesystem::path& file : *files)
+            {
+                if (std::ranges::find(ImageExtensions, ToLower(file.extension().string())) == ImageExtensions.end())
+                {
+                    continue;
+                }
+                const std::string name = ToLower(file.stem().string());
+                const std::string_view suffix = FindSuffix(name);
+                if (suffix.empty() || (prefix && std::string_view(name).substr(0, name.size() - suffix.size()) != *prefix))
+                {
+                    continue;
+                }
+                for (const MapSuffix& map : MapSuffixes)
+                {
+                    if (map.Suffix == suffix && (found.*map.Map).empty())
+                    {
+                        found.*map.Map = file;
+                    }
+                }
+            }
+            return found;
+        }
     }
 
     PbrTextureFiles PbrTextureFiles::FromFolder(const std::filesystem::path& folder)
     {
-        const std::optional<std::vector<std::filesystem::path>> files = ListFiles(folder);
-        if (!files)
+        return FindMaps(folder, std::nullopt);
+    }
+
+    PbrTextureFiles PbrTextureFiles::FromColorFile(const std::filesystem::path& color)
+    {
+        const std::string name = ToLower(color.stem().string());
+        const std::string_view suffix = FindSuffix(name);
+        const auto isColor = [suffix](const MapSuffix& map) { return map.Suffix == suffix && map.Map == &PbrTextureFiles::Color; };
+        if (suffix.empty() || std::ranges::none_of(MapSuffixes, isColor))
         {
             return {};
         }
-
-        PbrTextureFiles found;
-        for (const std::filesystem::path& file : *files)
-        {
-            if (std::ranges::find(ImageExtensions, ToLower(file.extension().string())) == ImageExtensions.end())
-            {
-                continue;
-            }
-            const std::string name = ToLower(file.stem().string());
-            const std::string_view suffix = FindSuffix(name);
-            if (suffix.empty())
-            {
-                continue;
-            }
-            for (const MapSuffix& map : MapSuffixes)
-            {
-                if (map.Suffix == suffix && (found.*map.Map).empty())
-                {
-                    found.*map.Map = file;
-                }
-            }
-        }
+        PbrTextureFiles found = FindMaps(color.parent_path(), std::string_view(name).substr(0, name.size() - suffix.size()));
+        found.Color = color;
         return found;
     }
 

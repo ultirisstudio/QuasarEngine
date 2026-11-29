@@ -1,12 +1,19 @@
 #include <quasar/asset/AssetManager.h>
 
+#include <asset/ModelAssets.h>
+#include <asset/ModelImporter.h>
+
+#include <quasar/io/File.h>
 #include <quasar/io/Path.h>
 #include <quasar/log/Log.h>
+#include <quasar/renderer/Color.h>
 #include <quasar/renderer/Image.h>
 #include <quasar/renderer/material/PbrTextureFiles.h>
+#include <quasar/renderer/mesh/Primitives.h>
 
 #include <glm/vec3.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -78,6 +85,12 @@ namespace Quasar
             { return image ? ImageChannel{.Source = &*image} : ImageChannel{.Value = value}; };
             return Image::CombineChannels({channel(occlusion, 255), channel(roughness, HalfRough), channel(metalness, 0), ImageChannel{}});
         }
+
+        bool WritePackedMaps(const PbrTextureFiles& files, const std::filesystem::path& file)
+        {
+            const std::optional<Image> packed = PackMetallicRoughness(files);
+            return packed && packed->WritePng(file);
+        }
     }
 
     AssetManager::AssetManager(GraphicsContext& context, const PipelineLibrary& pipelines) : m_Context(&context), m_Pipelines(&pipelines) {}
@@ -143,39 +156,120 @@ namespace Quasar
             return {};
         }
         MaterialDescription description;
-        const auto addMap = [this, &description](std::string_view slot, const std::filesystem::path& file, bool color)
+        AddMissingMaps(description, files, directory / (name.native() + PathFromUtf8("_ORM.png").native()));
+        return CreateMaterial(std::move(description), materialFile);
+    }
+
+    std::size_t AssetManager::AddMissingMaps(MaterialDescription& description, const PbrTextureFiles& files, const std::filesystem::path& packedFile)
+    {
+        std::size_t added = 0;
+        const auto addMap = [this, &description, &added](std::string_view slot, const std::filesystem::path& file, bool color)
         {
-            if (!file.empty())
+            if (!file.empty() && !description.Textures.contains(slot))
             {
                 description.Textures.insert_or_assign(std::string(slot), ImportTexture(file, {.Color = color}));
+                ++added;
+                return true;
             }
+            return false;
         };
         addMap("Texture", files.Color, true);
         addMap("NormalMap", files.Normal, false);
-        addMap("EmissiveMap", files.Emissive, true);
-        if (!files.Emissive.empty())
+        if (addMap("EmissiveMap", files.Emissive, true))
         {
             description.Values.insert_or_assign("Emissive", glm::vec3(1.0f));
         }
         std::filesystem::path metallicRoughness = files.MetallicRoughness;
-        if (metallicRoughness.empty() && (!files.Roughness.empty() || !files.Metalness.empty()))
+        if (metallicRoughness.empty() && (!files.Roughness.empty() || !files.Metalness.empty()) && !description.Textures.contains("MetallicRoughnessMap"))
         {
-            const std::optional<Image> packed = PackMetallicRoughness(files);
-            const std::filesystem::path packedFile = directory / (name.native() + PathFromUtf8("_ORM.png").native());
-            if (packed && packed->WritePng(packedFile))
+            if (Exists(packedFile) || WritePackedMaps(files, packedFile))
             {
                 metallicRoughness = packedFile;
             }
         }
-        if (!metallicRoughness.empty())
+        if (addMap("MetallicRoughnessMap", metallicRoughness, false))
         {
-            addMap("MetallicRoughnessMap", metallicRoughness, false);
             description.Values.insert_or_assign("Roughness", 1.0f);
             description.Values.insert_or_assign("Metallic", 1.0f);
         }
         const bool packed = files.MetallicRoughness.empty() && !metallicRoughness.empty();
         addMap("OcclusionMap", packed && !files.Occlusion.empty() ? metallicRoughness : files.Occlusion, false);
-        return CreateMaterial(std::move(description), materialFile);
+        return added;
+    }
+
+    AssetHandle<Model> AssetManager::ImportModel(const std::filesystem::path& file, const ModelImportSettings& settings)
+    {
+        if (const std::optional<UUID> known = m_Registry.FindByPath(ToRegistryPath(file)); known && m_Registry.Find(*known)->Type == AssetType::Model)
+        {
+            return AssetHandle<Model>(*known);
+        }
+        const std::filesystem::path model = Resolve(file);
+        const std::optional<ImportedModel> imported = ImportModelFile(model, settings.Scale);
+        if (!imported)
+        {
+            return {};
+        }
+        const UUID id = Register(AssetType::Model, file, {.Model = settings});
+        if (!id.IsValid())
+        {
+            return {};
+        }
+
+        const std::string path = m_Registry.Find(id)->Path;
+        for (std::uint32_t index = 0; index < imported->Meshes.size(); ++index)
+        {
+            m_Registry.Add({.Type = AssetType::Mesh, .Path = path, .Index = index});
+        }
+        std::vector<AssetHandle<Texture2D>> textures;
+        std::vector<std::filesystem::path> textureFiles;
+        for (std::size_t index = 0; index < imported->Textures.size(); ++index)
+        {
+            const ImportedTexture& texture = imported->Textures[index];
+            std::filesystem::path textureFile = texture.File;
+            if (textureFile.empty())
+            {
+                textureFile = GetModelTextureFile(model, index, texture.Extension);
+                if (!Exists(textureFile) && !WriteModelTexture(texture, textureFile))
+                {
+                    textures.emplace_back();
+                    textureFiles.emplace_back();
+                    continue;
+                }
+            }
+            textures.push_back(ImportTexture(textureFile, {.Color = texture.Color}));
+            textureFiles.push_back(texture.File);
+        }
+        for (std::size_t index = 0; index < imported->Materials.size(); ++index)
+        {
+            const std::filesystem::path materialFile = GetModelMaterialFile(model, *imported, index);
+            if (Exists(materialFile))
+            {
+                ImportMaterial(materialFile);
+            }
+            else
+            {
+                const ImportedMaterial& material = imported->Materials[index];
+                MaterialDescription description = DescribeModelMaterial(material, textures);
+                if (settings.FindMaps && material.ColorTexture && !textureFiles.at(*material.ColorTexture).empty())
+                {
+                    const std::filesystem::path& color = textureFiles.at(*material.ColorTexture);
+                    const std::filesystem::path packedFile = GetModelOrmFile(model, color);
+                    if (const std::size_t added = AddMissingMaps(description, PbrTextureFiles::FromColorFile(color), packedFile); added > 0)
+                    {
+                        QUASAR_ENGINE_INFO("The material '{}' of '{}' takes {} maps from the files next to its base color", material.Name, PathToUtf8(file),
+                                           added);
+                    }
+                }
+                CreateMaterial(std::move(description), materialFile);
+            }
+        }
+        m_Models.insert_or_assign(id, BuildModel(*m_Registry.Find(id), *imported));
+        return AssetHandle<Model>(id);
+    }
+
+    bool AssetManager::CanImportModel(const std::filesystem::path& file)
+    {
+        return CanImportModelFile(file);
     }
 
     AssetHandle<Material> AssetManager::CreateMaterial(MaterialDescription description, const std::filesystem::path& file)
@@ -281,12 +375,51 @@ namespace Quasar
         {
             const AssetMetadata* metadata = FindMetadata(handle.GetId(), AssetType::Environment);
             Scope<Environment> environment =
-                metadata != nullptr ? Environment::Load(*m_Context, Resolve(PathFromUtf8(metadata->Path)), metadata->Environment.Size) : nullptr;
+                metadata != nullptr ? Environment::Load(*m_Context, Resolve(PathFromUtf8(metadata->Path)), metadata->Environment) : nullptr;
             if (metadata != nullptr && environment == nullptr)
             {
                 QUASAR_ENGINE_ERROR("The environment '{}' cannot be loaded", metadata->Path);
             }
             found = m_Environments.emplace(handle.GetId(), std::move(environment)).first;
+        }
+        return found->second.get();
+    }
+
+    Mesh* AssetManager::Get(AssetHandle<Mesh> handle)
+    {
+        if (!handle.IsValid())
+        {
+            return nullptr;
+        }
+        if (const auto found = m_Meshes.find(handle.GetId()); found != m_Meshes.end())
+        {
+            return found->second.get();
+        }
+        if (handle == CubeMesh || handle == SphereMesh || handle == QuadMesh)
+        {
+            return m_Meshes.emplace(handle.GetId(), MakeBuiltinMesh(handle)).first->second.get();
+        }
+        if (const AssetMetadata* metadata = FindMetadata(handle.GetId(), AssetType::Mesh); metadata != nullptr)
+        {
+            if (const std::optional<UUID> model = m_Registry.FindByPath(PathFromUtf8(metadata->Path)))
+            {
+                Get(AssetHandle<Model>(*model));
+            }
+        }
+        return m_Meshes.try_emplace(handle.GetId()).first->second.get();
+    }
+
+    const Model* AssetManager::Get(AssetHandle<Model> handle)
+    {
+        if (!handle.IsValid())
+        {
+            return nullptr;
+        }
+        auto found = m_Models.find(handle.GetId());
+        if (found == m_Models.end())
+        {
+            const AssetMetadata* metadata = FindMetadata(handle.GetId(), AssetType::Model);
+            found = m_Models.emplace(handle.GetId(), metadata != nullptr ? LoadModel(*metadata) : nullptr).first;
         }
         return found->second.get();
     }
@@ -380,7 +513,13 @@ namespace Quasar
     UUID AssetManager::GenerateMemoryId() const
     {
         UUID id = UUID::Generate();
-        while (m_Registry.Find(id) != nullptr || m_Textures.contains(id) || m_Environments.contains(id) || m_Materials.contains(id))
+        const auto taken = [this](UUID candidate)
+        {
+            const bool builtin = candidate == CubeMesh.GetId() || candidate == SphereMesh.GetId() || candidate == QuadMesh.GetId();
+            return builtin || m_Registry.Find(candidate) != nullptr || m_Textures.contains(candidate) || m_Environments.contains(candidate) ||
+                   m_Materials.contains(candidate) || m_Meshes.contains(candidate) || m_Models.contains(candidate);
+        };
+        while (taken(id))
         {
             id = UUID::Generate();
         }
@@ -445,6 +584,62 @@ namespace Quasar
         return &m_Materials.emplace(handle.GetId(), std::move(entry)).first->second;
     }
 
+    Scope<Model> AssetManager::LoadModel(const AssetMetadata& metadata)
+    {
+        const std::optional<ImportedModel> imported = ImportModelFile(Resolve(PathFromUtf8(metadata.Path)), metadata.Model.Scale);
+        if (!imported)
+        {
+            return nullptr;
+        }
+        return BuildModel(metadata, *imported);
+    }
+
+    Scope<Model> AssetManager::BuildModel(const AssetMetadata& metadata, const ImportedModel& imported)
+    {
+        const std::filesystem::path file = Resolve(PathFromUtf8(metadata.Path));
+        std::vector<AssetHandle<Mesh>> meshes;
+        for (std::uint32_t index = 0; index < imported.Meshes.size(); ++index)
+        {
+            const std::optional<UUID> id = m_Registry.FindMesh(PathFromUtf8(metadata.Path), index);
+            meshes.push_back(id ? AssetHandle<Mesh>(*id) : AssetHandle<Mesh>());
+            if (id && !m_Meshes.contains(*id))
+            {
+                const MeshData& data = imported.Meshes[index].Data;
+                m_Meshes.emplace(*id, data.Indices.empty() ? nullptr : Mesh::Create(*m_Context, data));
+            }
+        }
+        std::vector<AssetHandle<Material>> materials;
+        for (std::size_t index = 0; index < imported.Materials.size(); ++index)
+        {
+            const std::optional<UUID> id = m_Registry.FindByPath(ToRegistryPath(GetModelMaterialFile(file, imported, index)));
+            materials.push_back(id ? AssetHandle<Material>(*id) : AssetHandle<Material>());
+        }
+
+        Scope<Model> model = CreateScope<Model>();
+        for (const ImportedNode& node : imported.Nodes)
+        {
+            ModelNode& added = model->Nodes.emplace_back(ModelNode{.Name = node.Name, .Transform = node.Transform, .Parts = {}, .Children = node.Children});
+            for (const std::size_t mesh : node.Meshes)
+            {
+                added.Parts.push_back({.Mesh = meshes.at(mesh), .Material = materials.at(imported.Meshes.at(mesh).Material)});
+            }
+        }
+        return model;
+    }
+
+    Scope<Mesh> AssetManager::MakeBuiltinMesh(AssetHandle<Mesh> handle) const
+    {
+        if (handle == CubeMesh)
+        {
+            return Mesh::Create(*m_Context, Primitives::CreateCube());
+        }
+        if (handle == SphereMesh)
+        {
+            return Mesh::Create(*m_Context, Primitives::CreateSphere());
+        }
+        return Mesh::Create(*m_Context, Primitives::CreateQuad());
+    }
+
     Material* AssetManager::GetMissingMaterial()
     {
         if (m_MissingMaterial == nullptr)
@@ -460,6 +655,8 @@ namespace Quasar
 
     void AssetManager::Clear()
     {
+        m_Models.clear();
+        m_Meshes.clear();
         m_Materials.clear();
         m_MissingMaterial.reset();
         m_Environments.clear();

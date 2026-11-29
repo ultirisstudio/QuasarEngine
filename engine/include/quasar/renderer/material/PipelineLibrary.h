@@ -42,6 +42,8 @@ namespace Quasar
     /// - `BlinnPhong`: the same color lit by the lights of the Renderer, with a highlight of strength `Specular` (float)
     ///   and of sharpness `Shininess` (float).
     /// - `PBR`: physically based shading with metals and roughness, described below.
+    /// - `PBRDoubleSided`: the same materials, whose triangles are drawn from both sides, for example for leaves or
+    ///   cloth. A side seen from behind is lit as the other side.
     ///
     /// Their materials read the texture `Texture` in the slot 0, and start white, with a `Specular` of 0.5 and a
     /// `Shininess` of 32. `Color` is in sRGB, as in a color picker, with a linear alpha. All write linear colors, see
@@ -62,17 +64,20 @@ namespace Quasar
     ///   TextureFormat::Srgba8): the light that the surface gives, which can go above 1 for the bloom.
     /// - `Tiling` (vec2) and `TilingOffset` (vec2): all the textures are read at the texture coordinates of the mesh
     ///   multiplied by `Tiling`, then moved by `TilingOffset`, for example to repeat a texture on a large ground.
+    /// - `AlphaCutoff` (float, 0 to 1): the pixels whose alpha, from `Color` and `Texture`, is below it are not drawn,
+    ///   for example to cut leaves out of their squares. The shadows and the ambient occlusion keep the whole triangles.
     ///
     /// They start white, not metallic, with a `Roughness` of 0.5, a `NormalScale`, an `OcclusionStrength`, an
-    /// `EmissiveIntensity` and a `Tiling` of 1, a black `Emissive` and no `TilingOffset`. A light of intensity 1 makes a
-    /// white matte surface that faces it white, as with `BlinnPhong`. The environment of the scene lights them from every
-    /// direction, in the diffuse color and in the reflections, see SceneLights::Environment.
+    /// `EmissiveIntensity` and a `Tiling` of 1, a black `Emissive`, no `TilingOffset` and no `AlphaCutoff`. A light of
+    /// intensity 1 makes a white matte surface that faces it white, as with `BlinnPhong`. The environment of the scene
+    /// lights them from every direction, in the diffuse color and in the reflections, see SceneLights::Environment.
     class PipelineLibrary
     {
     public:
-        static constexpr std::string_view Unlit = "Unlit";           ///< The name of the pipeline without light.
-        static constexpr std::string_view BlinnPhong = "BlinnPhong"; ///< The name of the Blinn-Phong pipeline.
-        static constexpr std::string_view Pbr = "PBR";               ///< The name of the physically based pipeline.
+        static constexpr std::string_view Unlit = "Unlit";                   ///< The name of the pipeline without light.
+        static constexpr std::string_view BlinnPhong = "BlinnPhong";         ///< The name of the Blinn-Phong pipeline.
+        static constexpr std::string_view Pbr = "PBR";                       ///< The name of the physically based pipeline.
+        static constexpr std::string_view PbrDoubleSided = "PBRDoubleSided"; ///< The name of the double-sided `PBR` pipeline.
 
         /// @brief Creates an empty library whose pipelines are created with a context, which must outlive it.
         explicit PipelineLibrary(GraphicsContext& context) : m_Context(&context) {}

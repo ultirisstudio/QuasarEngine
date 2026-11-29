@@ -152,7 +152,7 @@ namespace
     }
 }
 
-TEST_CASE("The default pipelines of a library are Unlit, BlinnPhong and PBR, and are added once")
+TEST_CASE("The default pipelines of a library are Unlit, BlinnPhong, PBR and PBRDoubleSided, and are added once")
 {
     const TestHelpers::ScopedLog log;
     const Fixture fixture;
@@ -168,13 +168,15 @@ TEST_CASE("The default pipelines of a library are Unlit, BlinnPhong and PBR, and
         CHECK(pipeline->GetSpecification().Shader != nullptr);
         CHECK(pipeline->GetSpecification().Culling == Quasar::CullMode::Back);
     }
+    REQUIRE(library.Get(PipelineLibrary::PbrDoubleSided) != nullptr);
+    CHECK(library.Get(PipelineLibrary::PbrDoubleSided)->GetSpecification().Culling == Quasar::CullMode::None);
     CHECK(library.Get(PipelineLibrary::Unlit) != library.Get(PipelineLibrary::BlinnPhong));
     CHECK(library.Get(PipelineLibrary::BlinnPhong) != library.Get(PipelineLibrary::Pbr));
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 
     const Quasar::Pipeline* unlit = library.Get(PipelineLibrary::Unlit);
     CHECK_FALSE(library.AddDefaults());
-    CHECK(CountErrors("already has one") == 3);
+    CHECK(CountErrors("already has one") == 4);
     CHECK(library.Get(PipelineLibrary::Unlit) == unlit);
 }
 
@@ -409,6 +411,31 @@ TEST_CASE("The PBR materials start white, not metallic, half rough, without emis
     CHECK(IsNear(fixture.Draw(*material, Light({0.0f, 0.0f, 1.0f}, 0.5f)), Gray(128)));
     CHECK(IsNear(fixture.Draw(*material, Quasar::SceneLights{.Directional = std::nullopt}), Gray(0)));
     CHECK(IsNear(fixture.Draw(*material, Light({0.0f, -Sin60, -0.5f})), Gray(129)));
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("A PBR surface is not drawn where its alpha is below its cutoff, and a double-sided one is lit from behind as from the front")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    REQUIRE(fixture.GetLibrary().AddDefaults());
+    const Quasar::SceneLights ambient = Light({0.0f, 0.0f, 1.0f}, 0.5f);
+    const Quasar::Scope<Quasar::Material> material = CreatePbr(fixture.GetLibrary());
+    material->SetVec4("Color", {1.0f, 1.0f, 1.0f, 0.25f});
+    CHECK(fixture.Draw(*material, ambient)[0] == 128);
+
+    material->SetFloat("AlphaCutoff", 0.5f);
+    CHECK(IsNear(fixture.Draw(*material, ambient), Gray(0)));
+    material->SetFloat("AlphaCutoff", 0.2f);
+    CHECK(fixture.Draw(*material, ambient)[0] == 128);
+
+    const glm::mat4 behind = glm::rotate(glm::mat4(1.0f), glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    const Quasar::Scope<Quasar::Material> oneSided = CreatePbr(fixture.GetLibrary());
+    const Quasar::Scope<Quasar::Material> doubleSided = fixture.GetLibrary().CreateMaterial(PipelineLibrary::PbrDoubleSided);
+    REQUIRE(doubleSided != nullptr);
+    doubleSided->SetFloat("Roughness", 1.0f);
+    CHECK(IsNear(fixture.Draw(*oneSided, ambient, behind), Gray(0)));
+    CHECK(IsNear(fixture.Draw(*doubleSided, ambient, behind), fixture.Draw(*oneSided, ambient)));
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 

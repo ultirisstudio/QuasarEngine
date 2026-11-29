@@ -74,6 +74,25 @@ TEST_CASE("An ORM file is both the metallic roughness and the occlusion")
     CHECK(files.Color == folder.GetPath() / "Metal_BaseColor.png");
 }
 
+TEST_CASE("The maps next to a base color are the files of its folder whose names start as its name")
+{
+    const TestHelpers::ScopedLog log;
+    const TestHelpers::TemporaryFolder folder;
+    const std::filesystem::path& path = folder.GetPath();
+    CreateFiles(path, {"Door_BaseColor.png", "door_Normal.png", "Door_Roughness.jpg", "Window_Metalness.png", "Door_Glass_AO.png"});
+
+    const PbrTextureFiles files = PbrTextureFiles::FromColorFile(path / "Door_BaseColor.png");
+
+    CHECK(files.Color == path / "Door_BaseColor.png");
+    CHECK(files.Normal == path / "door_Normal.png");
+    CHECK(files.Roughness == path / "Door_Roughness.jpg");
+    CHECK(files.Metalness.empty());
+    CHECK(files.Occlusion.empty());
+    CHECK(PbrTextureFiles::FromColorFile(path / "Door_Glass_AO.png").IsEmpty());
+    CHECK(PbrTextureFiles::FromColorFile(path / "Door.png").IsEmpty());
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
 TEST_CASE("A folder without maps gives no files, and a folder that cannot be read logs an error")
 {
     const TestHelpers::TemporaryFolder folder;

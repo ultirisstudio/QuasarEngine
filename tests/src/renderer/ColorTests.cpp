@@ -43,3 +43,11 @@ TEST_CASE("A color goes from sRGB to linear and back on red, green and blue, and
     CHECK(glm::distance(Quasar::SrgbToLinear(glm::vec3(0.5f, 1.0f, 0.0f)), glm::vec3(0.2140411f, 1.0f, 0.0f)) < 1e-5f);
     CHECK(glm::distance(Quasar::LinearToSrgb(glm::vec3(0.5f, 1.0f, 0.0f)), glm::vec3(0.7353570f, 1.0f, 0.0f)) < 1e-5f);
 }
+
+TEST_CASE("Black and white are converted exactly between sRGB and linear values")
+{
+    CHECK(Quasar::LinearToSrgb(1.0f) == 1.0f);
+    CHECK(Quasar::SrgbToLinear(1.0f) == 1.0f);
+    CHECK(Quasar::LinearToSrgb(0.0f) == 0.0f);
+    CHECK(Quasar::SrgbToLinear(0.0f) == 0.0f);
+}

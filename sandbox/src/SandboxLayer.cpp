@@ -1,5 +1,7 @@
 #include "SandboxLayer.h"
 
+#include <quasar/asset/AssetManager.h>
+#include <quasar/asset/Model.h>
 #include <quasar/core/Application.h>
 #include <quasar/events/Event.h>
 #include <quasar/events/EventDispatcher.h>
@@ -12,71 +14,49 @@
 #include <quasar/input/KeyCodes.h>
 #include <quasar/input/MouseCodes.h>
 #include <quasar/io/EngineResources.h>
+#include <quasar/io/Path.h>
 #include <quasar/log/Log.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/effects/Bloom.h>
 #include <quasar/renderer/effects/PostProcessing.h>
 #include <quasar/renderer/lighting/Environment.h>
-#include <quasar/renderer/lighting/Lights.h>
-#include <quasar/renderer/material/PbrTextureFiles.h>
-#include <quasar/renderer/material/PipelineLibrary.h>
-#include <quasar/renderer/mesh/Primitives.h>
+#include <quasar/renderer/lighting/Panorama.h>
+#include <quasar/scene/ModelEntities.h>
 #include <quasar/scene/SceneRenderer.h>
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
-#include <quasar/scene/components/MeshRendererComponent.h>
-#include <quasar/scene/components/PointLightComponent.h>
 #include <quasar/scene/components/SkyboxComponent.h>
+#include <quasar/scene/components/TransformComponent.h>
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <imgui.h>
+#include <imgui_stdlib.h>
 #include <spdlog/fmt/fmt.h>
 
 #include <algorithm>
-#include <array>
-#include <cstddef>
+#include <cmath>
 #include <filesystem>
+#include <optional>
+#include <string_view>
 #include <system_error>
-#include <utility>
-#include <vector>
 
 namespace Quasar::Sandbox
 {
     namespace
     {
         constexpr glm::vec3 SkyColor{0.45f, 0.62f, 0.85f};
+        constexpr float SkyIntensity = 0.25f;
         constexpr float StickLookSpeed = 1500.0f;
         constexpr GamepadId Gamepad{0};
-        constexpr std::array<std::size_t, 6> CubeSides{5, 10, 15, 20, 25, 30};
-        constexpr float GroundMargin = 10.0f;
-        constexpr float GroundTileSize = 2.0f;
-        constexpr float BulbSize = 0.25f;
-        constexpr float BulbBrightness = 3.0f;
-        constexpr float LightIntensity = 6.0f;
-        constexpr std::size_t GapsPerLight = 5;
-        constexpr std::size_t MaxLightsPerSide = 3;
-        constexpr std::array<glm::vec3, 6> LightColors{glm::vec3(1.0f, 0.6f, 0.3f), glm::vec3(0.3f, 0.5f, 1.0f), glm::vec3(0.4f, 1.0f, 0.4f),
-                                                       glm::vec3(1.0f, 0.3f, 0.8f), glm::vec3(1.0f, 0.9f, 0.3f), glm::vec3(0.3f, 1.0f, 1.0f)};
-
-        static_assert(MaxLightsPerSide * MaxLightsPerSide * MaxLightsPerSide <= MaxPointLights);
-
         constexpr glm::vec3 CameraStart{-24.0f, 24.0f, 32.0f};
         constexpr float CameraStartYaw = -37.0f;
         constexpr float CameraStartPitch = -20.0f;
-
-        constexpr SandboxMaterial GroundMaterial{.Name = "Ground", .TestTexture = "test3.png"};
-        constexpr std::array<SandboxMaterial, 4> ObjectMaterials{{{.Name = "Bricks", .TestTexture = "test.png"},
-                                                                  {.Name = "Metal", .TestTexture = "test2.png"},
-                                                                  {.Name = "Wood", .TestTexture = "test.png"},
-                                                                  {.Name = "Tiles", .TestTexture = "test2.png"}}};
-
-        struct SpinComponent
-        {
-            float Speed = 0.0f;
-        };
+        constexpr std::string_view SkyFile = "skyboxes/Sky.hdr";
+        constexpr std::string_view ModelsFolder = "models";
 
         std::string FormatVector(std::string_view name, glm::vec3 vector)
         {
@@ -145,9 +125,10 @@ namespace Quasar::Sandbox
             m_CameraController.Update(timestep, input, m_Camera.Get<TransformComponent>());
         }
 
-        m_Scene.ForEach<TransformComponent, SpinComponent>(
-            [timestep](Entity /*entity*/, TransformComponent& transform, const SpinComponent& spin)
-            { transform.Rotation = glm::angleAxis(spin.Speed * timestep.GetSeconds(), glm::vec3(0.0f, 1.0f, 0.0f)) * transform.Rotation; });
+        if (m_Ready)
+        {
+            m_TestScene.Update(timestep);
+        }
     }
 
     void SandboxLayer::OnRender()
@@ -170,6 +151,10 @@ namespace Quasar::Sandbox
         }
         ImGui::End();
         DrawScenePanel();
+        if (m_Assets != nullptr)
+        {
+            m_EntitiesPanel.Draw(m_Scene, *m_Assets);
+        }
 
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         const ImGuiCond placement = ImGui::GetFrameCount() < 3 ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
@@ -189,9 +174,13 @@ namespace Quasar::Sandbox
                                 {0.5f, 1.0f});
         if (ImGui::Begin("Scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         {
-            DrawCubeOptions();
-            DrawSkyOptions();
-            DrawSunOptions();
+            if (m_Ready)
+            {
+                m_TestScene.DrawOptions();
+                DrawModelOptions();
+                DrawSkyOptions();
+                DrawSunOptions();
+            }
             ImGui::SeparatorText("Camera");
             if (m_Camera.IsValid())
             {
@@ -203,68 +192,81 @@ namespace Quasar::Sandbox
         ImGui::End();
     }
 
-    void SandboxLayer::DrawCubeOptions()
+    void SandboxLayer::DrawModelOptions()
     {
-        ImGui::SeparatorText("Cube of objects");
-        const std::string label = fmt::format("{0}x{0}x{0}", CubeSides.at(static_cast<std::size_t>(m_CubeSize)));
-        bool rebuild = false;
-        if (ImGui::BeginCombo("Size", label.c_str()))
+        ImGui::SeparatorText("Models");
+        ImGui::InputText("File", &m_ModelFile);
+        ImGui::SameLine();
+        if (ImGui::Button("Load"))
         {
-            for (std::size_t index = 0; index < CubeSides.size(); ++index)
+            LoadModel();
+        }
+        if (ImGui::BeginCombo("Found", "Model files of the sandbox"))
+        {
+            if (ImGui::IsWindowAppearing())
             {
-                const std::size_t side = CubeSides.at(index);
-                const bool selected = static_cast<std::size_t>(m_CubeSize) == index;
-                if (ImGui::Selectable(fmt::format("{0}x{0}x{0} ({1} objects)", side, side * side * side).c_str(), selected))
+                FindModels();
+            }
+            for (const std::string& file : m_FoundModels)
+            {
+                if (ImGui::Selectable(file.c_str(), file == m_ModelFile))
                 {
-                    m_CubeSize = static_cast<int>(index);
-                    rebuild = true;
+                    m_ModelFile = file;
                 }
             }
             ImGui::EndCombo();
         }
-        ImGui::SliderFloat("Spacing", &m_Spacing, 1.5f, 4.0f, "%.1f");
-        rebuild = ImGui::IsItemDeactivatedAfterEdit() || rebuild;
-        rebuild = ImGui::Checkbox("Spin the objects", &m_Spin) || rebuild;
-        if (rebuild)
+        if (!m_ModelStatus.empty())
         {
-            BuildCube();
+            ImGui::TextUnformatted(m_ModelStatus.c_str());
         }
-        ImGui::TextUnformatted(fmt::format("{} point lights, {} entities", m_LightCount, m_Scene.GetEntityCount()).c_str());
     }
 
     void SandboxLayer::DrawSkyOptions()
     {
         ImGui::SeparatorText("Sky");
-        if (m_Assets == nullptr || m_Assets->Get(m_SkyMap) == nullptr)
+        const Environment* environment = m_Assets->Get(m_SkyMap);
+        if (environment == nullptr || !m_Sky.IsValid())
         {
-            ImGui::TextUnformatted("No sky: add resources/sandbox/skyboxes/Sky.hdr");
+            ImGui::TextUnformatted("No sky");
             return;
         }
-        ImGui::SliderFloat("Sky intensity", &m_Sky.Get<SkyboxComponent>().Intensity, 0.0f, 4.0f, "%.2f");
+        ImGui::SliderFloat("Sky intensity", &m_Sky.Get<SkyboxComponent>().Intensity, 0.0f, 2.0f, "%.2f");
         if (ImGui::SliderFloat("Sky rotation", &m_SkyRotation, -180.0f, 180.0f, "%.0f deg"))
         {
             m_Sky.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(m_SkyRotation), glm::vec3(0.0f, 1.0f, 0.0f));
+            FollowSkySun();
+        }
+        if (environment->GetSun() && ImGui::Checkbox("Sun of the sky", &m_SunFollowsSky))
+        {
+            FollowSkySun();
         }
     }
 
     void SandboxLayer::DrawSunOptions()
     {
         ImGui::SeparatorText("Sun");
+        if (!m_Sun.IsValid())
+        {
+            ImGui::TextUnformatted("No sun");
+            return;
+        }
+        const Environment* environment = m_Assets->Get(m_SkyMap);
+        const bool followed = m_SunFollowsSky && environment != nullptr && environment->GetSun();
+        ImGui::BeginDisabled(followed);
         const bool azimuthChanged = ImGui::SliderFloat("Azimuth", &m_SunAzimuth, -180.0f, 180.0f, "%.0f deg");
         const bool elevationChanged = ImGui::SliderFloat("Elevation", &m_SunElevation, 0.0f, 90.0f, "%.0f deg");
+        ImGui::EndDisabled();
         if (azimuthChanged || elevationChanged)
         {
             UpdateSun();
         }
-        if (m_Sun.IsValid())
+        ImGui::TextUnformatted(FormatVector("Direction", m_Sun.Get<TransformComponent>().GetForward()).c_str());
+        auto& sun = m_Sun.Get<DirectionalLightComponent>();
+        ImGui::SliderFloat("Intensity", &sun.Intensity, 0.0f, 4.0f, "%.2f");
+        if (environment == nullptr)
         {
-            ImGui::TextUnformatted(FormatVector("Direction", m_Sun.Get<TransformComponent>().GetForward()).c_str());
-            auto& sun = m_Sun.Get<DirectionalLightComponent>();
-            ImGui::SliderFloat("Intensity", &sun.Intensity, 0.0f, 2.0f, "%.2f");
-            if (m_Assets == nullptr || m_Assets->Get(m_SkyMap) == nullptr)
-            {
-                ImGui::SliderFloat("Ambient", &sun.Ambient, 0.0f, 1.0f, "%.2f");
-            }
+            ImGui::SliderFloat("Ambient", &sun.Ambient, 0.0f, 1.0f, "%.2f");
         }
     }
 
@@ -302,168 +304,78 @@ namespace Quasar::Sandbox
 
     bool SandboxLayer::CreateScene()
     {
-        Application& application = Application::Get();
-        GraphicsContext* context = application.GetWindow().GetGraphicsContext();
-        m_Assets = application.GetAssets();
-        if (context == nullptr || m_Assets == nullptr)
+        m_Assets = Application::Get().GetAssets();
+        if (m_Assets == nullptr || !m_Assets->Open(GetResourcesDirectory() / "sandbox"))
         {
             return false;
         }
-        m_Assets->Open(GetResourcesDirectory() / "sandbox");
-
-        m_Cube = Mesh::Create(*context, Primitives::CreateCube());
-        m_Sphere = Mesh::Create(*context, Primitives::CreateSphere());
-        m_Quad = Mesh::Create(*context, Primitives::CreateQuad());
-        if (m_Cube == nullptr || m_Sphere == nullptr || m_Quad == nullptr || !CreateMaterials())
-        {
-            return false;
-        }
-
-        m_Ground = m_Scene.CreateEntity("Ground");
-        m_Ground.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-        m_Ground.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = m_Quad.get(), .Material = m_GroundMaterial});
-
-        m_Sun = m_Scene.CreateEntity("Sun");
-        m_Sun.Add<DirectionalLightComponent>(DirectionalLightComponent{.Ambient = 0.25f});
-        UpdateSun();
-
-        const std::filesystem::path skyFile = std::filesystem::path("skyboxes") / "Sky.hdr";
-        std::error_code error;
-        if (std::filesystem::is_regular_file(m_Assets->GetDirectory() / skyFile, error))
-        {
-            m_SkyMap = m_Assets->ImportEnvironment(skyFile);
-        }
-        else
-        {
-            QUASAR_WARN("The sandbox has no sky until a panorama is in '{}'", (m_Assets->GetDirectory() / skyFile).generic_string());
-        }
-        m_Sky = m_Scene.CreateEntity("Sky");
-        m_Sky.Add<SkyboxComponent>(SkyboxComponent{.Map = m_SkyMap});
 
         m_Camera = m_Scene.CreateEntity("Camera");
         m_Camera.Get<TransformComponent>().Position = CameraStart;
         m_Camera.Add<CameraComponent>().Camera.SetPerspective({.VerticalFov = glm::radians(60.0f), .Near = 0.1f, .Far = 500.0f});
         m_CameraController.SetRotation(CameraStartYaw, CameraStartPitch);
 
-        BuildCube();
+        m_Sun = m_Scene.CreateEntity("Sun");
+        m_Sun.Add<DirectionalLightComponent>(DirectionalLightComponent{.Ambient = 0.25f});
+        UpdateSun();
+
+        m_SkyMap = m_Assets->ImportEnvironment(PathFromUtf8(SkyFile));
+        m_Sky = m_Scene.CreateEntity("Sky");
+        m_Sky.Add<SkyboxComponent>(SkyboxComponent{.Map = m_SkyMap, .Intensity = SkyIntensity});
+        FollowSkySun();
+
+        const bool created = m_TestScene.Create(m_Scene, *m_Assets);
         m_Assets->Save();
-        return true;
+        return created;
     }
 
-    bool SandboxLayer::CreateMaterials()
+    void SandboxLayer::LoadModel()
     {
-        m_GroundMaterial = ImportPbrMaterial(GroundMaterial);
-        for (std::size_t index = 0; index < m_ObjectMaterials.size(); ++index)
+        const std::filesystem::path file = PathFromUtf8(m_ModelFile);
+        const Model* model = m_Assets->Get(m_Assets->ImportModel(file));
+        if (model == nullptr)
         {
-            m_ObjectMaterials.at(index) = ImportPbrMaterial(ObjectMaterials.at(index));
+            m_ModelStatus = fmt::format("Cannot load '{}': see the console", m_ModelFile);
+            return;
         }
-        for (const glm::vec3& color : LightColors)
-        {
-            m_BulbMaterials.push_back(
-                m_Assets->CreateMaterial({.Pipeline = std::string(PipelineLibrary::Unlit), .Values = {{"Color", glm::vec4(color * BulbBrightness, 1.0f)}}}));
-        }
-        const auto created = [](AssetHandle<Material> material) { return material.IsValid(); };
-        return m_GroundMaterial.IsValid() && std::ranges::all_of(m_ObjectMaterials, created) && std::ranges::all_of(m_BulbMaterials, created);
+        CreateModelEntities(m_Scene, *model, PathToUtf8(file.stem()));
+        m_Assets->Save();
+        m_ModelStatus = fmt::format("Loaded '{}'", m_ModelFile);
     }
 
-    AssetHandle<Material> SandboxLayer::ImportPbrMaterial(const SandboxMaterial& description)
+    void SandboxLayer::FindModels()
     {
-        const std::filesystem::path folder = std::filesystem::path("materials") / description.Name;
+        m_FoundModels.clear();
+        const std::filesystem::path folder = m_Assets->GetDirectory() / PathFromUtf8(ModelsFolder);
         std::error_code error;
-        if (std::filesystem::is_directory(m_Assets->GetDirectory() / folder, error) &&
-            !PbrTextureFiles::FromFolder(m_Assets->GetDirectory() / folder).IsEmpty())
+        for (auto entry = std::filesystem::recursive_directory_iterator(folder, error); !error && entry != std::filesystem::recursive_directory_iterator();
+             entry.increment(error))
         {
-            return m_Assets->ImportPbrMaterial(folder);
-        }
-        QUASAR_WARN("The sandbox draws the material '{}' with a test texture, until its maps are in '{}'", description.Name,
-                    (m_Assets->GetDirectory() / folder).generic_string());
-        const AssetHandle<Texture2D> texture = m_Assets->ImportTexture(std::filesystem::path("textures") / description.TestTexture);
-        return m_Assets->CreateMaterial({.Textures = {{"Texture", texture}}});
-    }
-
-    Entity SandboxLayer::AddObject(std::string name, const Mesh& mesh, AssetHandle<Material> material, const TransformComponent& transform)
-    {
-        Entity entity = m_Scene.CreateEntity(std::move(name));
-        entity.Get<TransformComponent>() = transform;
-        entity.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = &mesh, .Material = material});
-        m_CubeEntities.push_back(entity);
-        return entity;
-    }
-
-    void SandboxLayer::BuildCube()
-    {
-        for (const Entity entity : m_CubeEntities)
-        {
-            m_Scene.DestroyEntity(entity);
-        }
-        m_CubeEntities.clear();
-
-        const std::size_t side = CubeSides.at(static_cast<std::size_t>(m_CubeSize));
-        const float start = -0.5f * m_Spacing * static_cast<float>(side - 1);
-        m_CubeEntities.reserve((side * side * side) + (MaxLightsPerSide * MaxLightsPerSide * MaxLightsPerSide));
-        for (std::size_t y = 0; y < side; ++y)
-        {
-            for (std::size_t z = 0; z < side; ++z)
+            if (entry->is_regular_file(error) && AssetManager::CanImportModel(entry->path()))
             {
-                for (std::size_t x = 0; x < side; ++x)
-                {
-                    const bool cube = (x + y + z) % 2 == 0;
-                    const AssetHandle<Material> material = m_ObjectMaterials.at(((z % 2) * 2) + (x % 2));
-                    const glm::vec3 position(start + (m_Spacing * static_cast<float>(x)), m_Spacing * static_cast<float>(y + 1),
-                                             start + (m_Spacing * static_cast<float>(z)));
-                    Entity object = AddObject("Object", cube ? *m_Cube : *m_Sphere, material, {.Position = position});
-                    if (m_Spin)
-                    {
-                        object.Add<SpinComponent>(SpinComponent{.Speed = 0.5f + (0.25f * static_cast<float>((x + y + z) % 5))});
-                    }
-                }
+                m_FoundModels.push_back(PathToUtf8(entry->path().lexically_relative(m_Assets->GetDirectory())));
             }
         }
-        PlaceLights(side, start);
-        ResizeGround((m_Spacing * static_cast<float>(side)) + (2.0f * GroundMargin));
+        std::ranges::sort(m_FoundModels);
     }
 
-    void SandboxLayer::PlaceLights(std::size_t side, float start)
+    void SandboxLayer::FollowSkySun()
     {
-        m_LightCount = 0;
-        if (side < 2)
+        const Environment* environment = m_Assets->Get(m_SkyMap);
+        if (!m_SunFollowsSky || environment == nullptr || !m_Sun.IsValid())
         {
             return;
         }
-        const std::size_t gaps = side - 1;
-        const std::size_t count = std::clamp((gaps + GapsPerLight - 1) / GapsPerLight, std::size_t{1}, MaxLightsPerSide);
-        const auto gapPosition = [this, gaps, count, start](std::size_t light)
+        const std::optional<PanoramaSun>& sun = environment->GetSun();
+        if (!sun)
         {
-            const std::size_t gap = (((2 * light) + 1) * gaps) / (2 * count);
-            return start + (m_Spacing * (static_cast<float>(gap) + 0.5f));
-        };
-        for (std::size_t y = 0; y < count; ++y)
-        {
-            for (std::size_t z = 0; z < count; ++z)
-            {
-                for (std::size_t x = 0; x < count; ++x)
-                {
-                    const std::size_t colorIndex = m_LightCount % LightColors.size();
-                    const glm::vec3 position(gapPosition(x), gapPosition(y) - start + m_Spacing, gapPosition(z));
-                    Entity bulb = AddObject("Point light", *m_Sphere, m_BulbMaterials.at(colorIndex), {.Position = position, .Scale = glm::vec3(BulbSize)});
-                    bulb.Get<MeshRendererComponent>().CastShadows = false;
-                    bulb.Add<PointLightComponent>(
-                        PointLightComponent{.Color = LightColors.at(colorIndex), .Intensity = LightIntensity, .Range = 3.0f * m_Spacing});
-                    ++m_LightCount;
-                }
-            }
+            return;
         }
-    }
-
-    void SandboxLayer::ResizeGround(float size)
-    {
-        m_Ground.Get<TransformComponent>().Scale = {size, size, 1.0f};
-        if (const MaterialDescription* ground = m_Assets->GetDescription(m_GroundMaterial); ground != nullptr)
-        {
-            MaterialDescription tiled = *ground;
-            tiled.Values.insert_or_assign("Tiling", glm::vec2(size / GroundTileSize));
-            m_Assets->SetDescription(m_GroundMaterial, std::move(tiled));
-        }
+        const glm::vec3 toward = glm::angleAxis(glm::radians(m_SkyRotation), glm::vec3(0.0f, 1.0f, 0.0f)) * sun->Direction;
+        m_SunAzimuth = glm::degrees(std::atan2(toward.x, toward.z));
+        m_SunElevation = glm::degrees(std::asin(std::clamp(toward.y, -1.0f, 1.0f)));
+        m_Sun.Get<DirectionalLightComponent>().Color = sun->Color;
+        UpdateSun();
     }
 
     void SandboxLayer::UpdateSun()

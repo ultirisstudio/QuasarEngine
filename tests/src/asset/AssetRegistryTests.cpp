@@ -68,7 +68,8 @@ TEST_CASE("A registry saved to a file is read back with the same assets and sett
         registry.Add({.Type = AssetType::Texture,
                       .Path = "Bricks/Normal.png",
                       .Texture = {.Color = false, .Filter = Quasar::TextureFilter::Nearest, .Wrap = Quasar::TextureWrap::ClampToEdge, .Mipmaps = false}});
-    const UUID sky = registry.Add({.Type = AssetType::Environment, .Path = "Skies/Sky Day.hdr", .Environment = {.Size = 512}});
+    const UUID sky =
+        registry.Add({.Type = AssetType::Environment, .Path = "Skies/Sky Day.hdr", .Environment = {.Size = 512, .SunThreshold = 20.0f, .Normalize = false}});
     const UUID material = registry.Add({.Type = AssetType::Material, .Path = "Bricks/Bricks.qmat"});
 
     REQUIRE(registry.Save(folder.GetPath() / "Assets" / "AssetRegistry.yaml"));
@@ -119,4 +120,32 @@ TEST_CASE("The import settings of a texture give the format and the sampling of 
     CHECK(data.Filter == Quasar::TextureFilter::Nearest);
     CHECK(data.Wrap == Quasar::TextureWrap::ClampToEdge);
     CHECK_FALSE(data.Mipmaps);
+}
+
+TEST_CASE("The meshes of a model file share its path and are found by their number, with the scale of the model saved")
+{
+    const TestHelpers::ScopedLog log;
+    AssetRegistry registry;
+    const UUID model = registry.Add({.Type = AssetType::Model, .Path = "Models/Helmet.glb", .Model = {.Scale = 0.01f, .FindMaps = false}});
+    const UUID first = registry.Add({.Type = AssetType::Mesh, .Path = "Models/Helmet.glb", .Index = 0});
+    const UUID second = registry.Add({.Type = AssetType::Mesh, .Path = "Models/Helmet.glb", .Index = 1});
+
+    REQUIRE(model.IsValid());
+    REQUIRE(first.IsValid());
+    REQUIRE(second.IsValid());
+    CHECK(first != second);
+    CHECK(registry.Add({.Type = AssetType::Mesh, .Path = "Models/Helmet.glb", .Index = 1}) == second);
+    CHECK(registry.FindByPath("Models/Helmet.glb") == model);
+    CHECK(registry.FindMesh("Models/Helmet.glb", 0) == first);
+    CHECK_FALSE(registry.FindMesh("Models/Helmet.glb", 2).has_value());
+
+    const std::optional<AssetRegistry> read = AssetRegistry::Parse(registry.Serialize());
+    REQUIRE(read.has_value());
+    CHECK(read->GetAssets() == registry.GetAssets());
+    CHECK(read->Find(model)->Model.Scale == 0.01f);
+    CHECK_FALSE(read->Find(model)->Model.FindMaps);
+    CHECK(read->FindMesh("Models/Helmet.glb", 1) == second);
+    CHECK(registry.Remove(first));
+    CHECK_FALSE(registry.FindMesh("Models/Helmet.glb", 0).has_value());
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }

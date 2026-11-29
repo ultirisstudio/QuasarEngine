@@ -71,7 +71,7 @@ The engine is split in folders, with the same names in `engine/include/quasar/` 
 
 | Folder | Content |
 |---|---|
-| `asset` | The asset handles, the registry of the assets of a project, the material files and the asset manager |
+| `asset` | The asset handles, the registry of the assets of a project, the material files, the models and the asset manager |
 | `core` | The application, its layers and its window, the entry point, and the base macros and types |
 | `events` | The events and their dispatcher |
 | `imgui` | The ImGui layer, its theme, and the widgets that show the performance and change the graphics settings |
@@ -163,6 +163,7 @@ The helpers shared by the tests are in `tests/src/helpers/`, and are included wi
 | `TemporaryFiles.h` | `TemporaryFolder`, `TemporaryFile` and `ScopedCurrentDirectory`, removed or put back at the end of the test |
 | `ScopedEnvironmentVariable.h` | Changes an environment variable during a test (Linux only) |
 | `MathHelpers.h` | `IsNear()` for floats and vectors, with a tolerance |
+| `ModelFiles.h` | `WriteQuadsGltf()`, a small glTF file with two quads, two materials and a texture inside the file |
 | `RenderHelpers.h` | The colors read from a framebuffer or the window, `CreateShader()` from GLSL text, `CreatePanorama()` and `CreateHorizonEnvironment()` |
 | `ImageFiles.h` | Writes small image files, such as TGA, for the tests that load images |
 | `HeadlessImGui.h` | An ImGui context without a window, which draws frames, types, presses keys, clicks and keeps the text copied to the clipboard |

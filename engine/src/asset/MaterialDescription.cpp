@@ -15,8 +15,6 @@ namespace Quasar
 {
     namespace
     {
-        constexpr std::size_t FloatDigits = 7;
-
         std::optional<MaterialValue> ReadValue(const YAML::Node& node)
         {
             if (const std::optional<float> number = ReadNumber<float>(node))
@@ -55,14 +53,14 @@ namespace Quasar
                 {
                     if constexpr (std::is_same_v<Value, float>)
                     {
-                        out << vector;
+                        out << FormatNumber(vector);
                     }
                     else
                     {
                         out << YAML::Flow << YAML::BeginSeq;
                         for (glm::length_t index = 0; index < Value::length(); ++index)
                         {
-                            out << vector[index];
+                            out << FormatNumber(vector[index]);
                         }
                         out << YAML::EndSeq;
                     }
@@ -74,15 +72,24 @@ namespace Quasar
     std::string MaterialDescription::Serialize() const
     {
         YAML::Emitter out;
-        out.SetFloatPrecision(FloatDigits);
         out << YAML::BeginMap << YAML::Key << "Pipeline" << YAML::Value << Pipeline;
-        out << YAML::Key << "Values" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Values" << YAML::Value;
+        if (Values.empty())
+        {
+            out << YAML::Flow;
+        }
+        out << YAML::BeginMap;
         for (const auto& [name, value] : Values)
         {
             out << YAML::Key << name << YAML::Value;
             WriteValue(out, value);
         }
-        out << YAML::EndMap << YAML::Key << "Textures" << YAML::Value << YAML::BeginMap;
+        out << YAML::EndMap << YAML::Key << "Textures" << YAML::Value;
+        if (Textures.empty())
+        {
+            out << YAML::Flow;
+        }
+        out << YAML::BeginMap;
         for (const auto& [name, texture] : Textures)
         {
             out << YAML::Key << name << YAML::Value << texture.GetId().ToString();

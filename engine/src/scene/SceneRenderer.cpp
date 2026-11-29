@@ -38,12 +38,13 @@ namespace Quasar
 {
     namespace
     {
-        class RecentMaterials
+        template <typename T>
+        class RecentAssets
         {
         public:
-            explicit RecentMaterials(AssetManager& assets) : m_Assets(&assets) {}
+            explicit RecentAssets(AssetManager& assets) : m_Assets(&assets) {}
 
-            Material* Get(AssetHandle<Material> handle)
+            T* Get(AssetHandle<T> handle)
             {
                 for (const auto& [recent, material] : m_Recent)
                 {
@@ -52,15 +53,15 @@ namespace Quasar
                         return material;
                     }
                 }
-                Material* material = m_Assets->Get(handle);
-                m_Recent.at(m_Next) = {handle, material};
+                T* asset = m_Assets->Get(handle);
+                m_Recent.at(m_Next) = {handle, asset};
                 m_Next = (m_Next + 1) % m_Recent.size();
-                return material;
+                return asset;
             }
 
         private:
             AssetManager* m_Assets;
-            std::array<std::pair<AssetHandle<Material>, Material*>, 8> m_Recent{};
+            std::array<std::pair<AssetHandle<T>, T*>, 8> m_Recent{};
             std::size_t m_Next = 0;
         };
     }
@@ -180,19 +181,21 @@ namespace Quasar
         m_DrawList.clear();
         m_DrawOrder.clear();
         m_Statistics = {};
-        RecentMaterials materials(*m_Assets);
+        RecentAssets<Material> materials(*m_Assets);
+        RecentAssets<Mesh> meshes(*m_Assets);
         scene.ForEach<TransformComponent, MeshRendererComponent, RelationshipComponent>(
-            [this, &view, &light, &materials](Entity entity, const TransformComponent& transform, const MeshRendererComponent& renderer,
-                                              const RelationshipComponent& relationship)
+            [this, &view, &light, &materials, &meshes](Entity entity, const TransformComponent& transform, const MeshRendererComponent& renderer,
+                                                       const RelationshipComponent& relationship)
             {
-                Material* material = renderer.Mesh != nullptr ? materials.Get(renderer.Material) : nullptr;
+                const Mesh* mesh = meshes.Get(renderer.Mesh);
+                Material* material = mesh != nullptr ? materials.Get(renderer.Material) : nullptr;
                 if (material == nullptr)
                 {
                     return;
                 }
                 ++m_Statistics.Objects;
                 const glm::mat4 world = relationship.Parent.IsValid() ? entity.GetWorldMatrix() : transform.GetMatrix();
-                const std::optional<BoundingBox>& bounds = renderer.Mesh->GetBounds();
+                const std::optional<BoundingBox>& bounds = mesh->GetBounds();
                 const std::optional<BoundingBox> box = bounds ? std::optional(bounds->Transformed(world)) : std::nullopt;
                 const auto canSee = [&box](const Frustum& frustum) { return !box || frustum.Intersects(*box); };
                 const bool visible = canSee(view);
@@ -212,7 +215,7 @@ namespace Quasar
                 }
                 m_DrawOrder.push_back({.Pipeline = material->GetSpecification().Pipeline,
                                        .Material = material,
-                                       .Mesh = renderer.Mesh,
+                                       .Mesh = mesh,
                                        .Passes = passes,
                                        .Item = static_cast<std::uint32_t>(m_DrawList.size())});
                 m_DrawList.push_back(world);

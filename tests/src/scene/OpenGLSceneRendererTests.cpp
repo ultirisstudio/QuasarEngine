@@ -90,11 +90,9 @@ namespace
             m_Pipeline = context.CreatePipeline({.Shader = m_Shader.get()});
             m_Framebuffer = context.CreateFramebuffer({.Width = 8, .Height = 8});
             m_Renderer = Quasar::Renderer::Create(context);
-            m_Quad = Quasar::Mesh::Create(context, Quasar::Primitives::CreateQuad());
             REQUIRE(m_Pipeline != nullptr);
             REQUIRE(m_Framebuffer != nullptr);
             REQUIRE(m_Renderer != nullptr);
-            REQUIRE(m_Quad != nullptr);
             m_Pipelines = Quasar::CreateScope<Quasar::PipelineLibrary>(context);
             m_Assets = Quasar::CreateScope<Quasar::AssetManager>(context, *m_Pipelines);
             m_Red = CreateColor({1.0f, 0.0f, 0.0f, 1.0f});
@@ -122,11 +120,14 @@ namespace
         {
             Entity entity = m_Scene.CreateEntity("Quad");
             entity.Get<TransformComponent>() = transform;
-            entity.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = m_Quad.get(), .Material = material});
+            entity.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = Quasar::AssetManager::QuadMesh, .Material = material});
             return entity;
         }
 
-        void AddQuadWithoutMaterial() { m_Scene.CreateEntity("Without material").Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = m_Quad.get()}); }
+        void AddQuadWithoutMaterial()
+        {
+            m_Scene.CreateEntity("Without material").Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = Quasar::AssetManager::QuadMesh});
+        }
 
         Entity AddCamera(const glm::vec3& position, bool primary = true)
         {
@@ -169,7 +170,6 @@ namespace
         Quasar::Scope<Quasar::Pipeline> m_Pipeline;
         Quasar::Scope<Quasar::Framebuffer> m_Framebuffer;
         Quasar::Scope<Quasar::Renderer> m_Renderer;
-        Quasar::Scope<Quasar::Mesh> m_Quad;
         Quasar::Scope<Quasar::PipelineLibrary> m_Pipelines;
         Quasar::Scope<Quasar::AssetManager> m_Assets;
         MaterialHandle m_Red;
