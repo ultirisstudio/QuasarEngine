@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 
 namespace Quasar
 {
@@ -56,7 +57,8 @@ namespace Quasar
         [[nodiscard]] static Scope<Environment> FromPanorama(GraphicsContext& context, Texture2D& panorama, std::uint32_t size);
 
         /// @brief Reads a panorama from an image file, usually a Radiance `.hdr` file, prepares it with PreparePanorama()
-        /// and makes its environment with FromPanorama(). See HdrImage::FromFile().
+        /// and makes its environment with FromPanorama(), whose GetSun() is the sun taken out of the panorama. See
+        /// HdrImage::FromFile().
         /// @param context The context that creates the textures.
         /// @param file The file.
         /// @param settings How the panorama becomes an environment.
@@ -97,6 +99,10 @@ namespace Quasar
         /// @param perceptualRoughness The perceptual roughness, from 0 to 1.
         float GetReflectionLevel(float perceptualRoughness) const;
 
+        /// @brief Returns the sun taken out of the sky by Load(), which a DirectionalLight should give, or nothing. Its
+        /// direction is in the space of the sky, which turns with the SkyboxComponent that draws it.
+        const std::optional<PanoramaSun>& GetSun() const { return m_Sun; }
+
     private:
         Environment(Scope<TextureCube> sky, Scope<TextureCube> reflections, const SphericalHarmonics& diffuse, std::uint32_t roughLevel);
 
@@ -104,5 +110,6 @@ namespace Quasar
         Scope<TextureCube> m_Reflections;
         SphericalHarmonics m_Diffuse;
         std::uint32_t m_RoughLevel;
+        std::optional<PanoramaSun> m_Sun;
     };
 }

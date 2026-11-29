@@ -79,6 +79,10 @@ namespace Quasar
                 {
                     metadata.Environment.Size = *size;
                 }
+                if (const std::optional<float> threshold = ReadNumber<float>(node["SunThreshold"]); threshold && *threshold >= 0.0f)
+                {
+                    metadata.Environment.SunThreshold = *threshold;
+                }
             }
             else if (metadata.Type == AssetType::Model)
             {
@@ -106,6 +110,7 @@ namespace Quasar
             else if (metadata.Type == AssetType::Environment)
             {
                 out << YAML::Key << "Size" << YAML::Value << metadata.Environment.Size;
+                out << YAML::Key << "SunThreshold" << YAML::Value << FormatNumber(metadata.Environment.SunThreshold);
             }
             else if (metadata.Type == AssetType::Model)
             {

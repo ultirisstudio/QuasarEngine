@@ -121,7 +121,7 @@ namespace Quasar
         {
             return nullptr;
         }
-        PreparePanorama(*image);
+        const std::optional<PanoramaSun> sun = PreparePanorama(*image, settings);
         const Scope<Texture2D> panorama = context.CreateTexture2D({.Width = image->Width,
                                                                    .Height = image->Height,
                                                                    .Format = TextureFormat::Rgba16F,
@@ -134,7 +134,12 @@ namespace Quasar
             QUASAR_ENGINE_ERROR("Cannot make the environment of '{}': its panorama cannot be sent to the graphics card", file.generic_string());
             return nullptr;
         }
-        return FromPanorama(context, *panorama, settings.Size);
+        Scope<Environment> environment = FromPanorama(context, *panorama, settings.Size);
+        if (environment != nullptr)
+        {
+            environment->m_Sun = sun;
+        }
+        return environment;
     }
 
     float Environment::GetReflectionLevel(float perceptualRoughness) const

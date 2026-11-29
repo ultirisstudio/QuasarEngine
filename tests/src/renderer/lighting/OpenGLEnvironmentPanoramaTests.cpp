@@ -166,3 +166,30 @@ TEST_CASE("An environment is loaded from an HDR file, and is refused without a f
         CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
     }
 }
+
+TEST_CASE("The sun of an HDR file is taken out of its sky, toward the bright pixels of the sky")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    std::string hdr = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 32 +X 64\n";
+    for (std::uint32_t pixel = 0; pixel < PanoramaWidth * PanoramaHeight; ++pixel)
+    {
+        hdr += pixel == (8 * PanoramaWidth) + 40 ? std::string{'\x80', '\x80', '\x80', '\x8F'} : std::string{'\x80', '\x80', '\x80', '\x81'};
+    }
+    const TestHelpers::TemporaryFile file("Sky.hdr", hdr);
+
+    const Quasar::Scope<Quasar::Environment> environment = Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), {.Size = 32});
+
+    REQUIRE(environment != nullptr);
+    REQUIRE(environment->GetSun().has_value());
+    const glm::vec3 toward = environment->GetSun()->Direction;
+    CHECK(toward.y > 0.5f);
+    CHECK(fixture.Sample(environment->GetSky(), toward).x > 10.0f);
+    CHECK(TestHelpers::IsNear(fixture.Sample(environment->GetSky(), -toward).x, 1.0f, 1e-3f));
+    CHECK(environment->GetSun()->Intensity > 1.0f);
+
+    const Quasar::Scope<Quasar::Environment> kept = Quasar::Environment::Load(fixture.GetContext(), file.GetPath(), {.Size = 32, .SunThreshold = 0.0f});
+    REQUIRE(kept != nullptr);
+    CHECK_FALSE(kept->GetSun().has_value());
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
