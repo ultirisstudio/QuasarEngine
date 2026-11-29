@@ -48,7 +48,8 @@ namespace Quasar
                                  {"NormalScale", UniformType::Float},
                                  {"OcclusionStrength", UniformType::Float},
                                  {"Tiling", UniformType::Vec2},
-                                 {"TilingOffset", UniformType::Vec2}},
+                                 {"TilingOffset", UniformType::Vec2},
+                                 {"AlphaCutoff", UniformType::Float}},
                     .Textures = {{.Name = "Texture", .Slot = 0},
                                  {.Name = "NormalMap", .Slot = 1, .Default = DefaultTexture::FlatNormal},
                                  {.Name = "MetallicRoughnessMap", .Slot = 2},
@@ -65,6 +66,7 @@ namespace Quasar
                         material.SetFloat("OcclusionStrength", 1.0f);
                         material.SetVec2("Tiling", glm::vec2(1.0f));
                         material.SetVec2("TilingOffset", glm::vec2(0.0f));
+                        material.SetFloat("AlphaCutoff", 0.0f);
                     }};
         }
     }
@@ -103,20 +105,31 @@ namespace Quasar
 
     bool PipelineLibrary::AddDefaults()
     {
-        using GetDefinition = PipelineDefinition (*)(ShaderSpecification);
-        const std::array<std::pair<std::string_view, GetDefinition>, 3> defaults{
-            {{Unlit, &GetUnlitDefinition}, {BlinnPhong, &GetBlinnPhongDefinition}, {Pbr, &GetPbrDefinition}}};
+        struct DefaultPipeline
+        {
+            std::string_view Name;
+            std::string_view Shader;
+            PipelineDefinition (*GetDefinition)(ShaderSpecification);
+            CullMode Culling;
+        };
+        const std::array<DefaultPipeline, 4> defaults{
+            {{.Name = Unlit, .Shader = Unlit, .GetDefinition = &GetUnlitDefinition, .Culling = CullMode::Back},
+             {.Name = BlinnPhong, .Shader = BlinnPhong, .GetDefinition = &GetBlinnPhongDefinition, .Culling = CullMode::Back},
+             {.Name = Pbr, .Shader = Pbr, .GetDefinition = &GetPbrDefinition, .Culling = CullMode::Back},
+             {.Name = PbrDoubleSided, .Shader = Pbr, .GetDefinition = &GetPbrDefinition, .Culling = CullMode::None}}};
 
         bool added = true;
-        for (const auto& [name, getDefinition] : defaults)
+        for (const DefaultPipeline& pipeline : defaults)
         {
-            std::optional<ShaderSpecification> shader = ReadEngineShader(name);
+            std::optional<ShaderSpecification> shader = ReadEngineShader(pipeline.Shader);
             if (!shader)
             {
                 added = false;
                 continue;
             }
-            added = Add(std::string(name), getDefinition(std::move(*shader))) != nullptr && added;
+            PipelineDefinition definition = pipeline.GetDefinition(std::move(*shader));
+            definition.State.Culling = pipeline.Culling;
+            added = Add(std::string(pipeline.Name), std::move(definition)) != nullptr && added;
         }
         return added;
     }

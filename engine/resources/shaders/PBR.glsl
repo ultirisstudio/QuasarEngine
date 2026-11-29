@@ -45,6 +45,7 @@ layout(std140, binding = 1) uniform Material
     float u_OcclusionStrength;
     vec2 u_Tiling;
     vec2 u_TilingOffset;
+    float u_AlphaCutoff;
 };
 
 #include "include/Lights.glsl"
@@ -129,6 +130,10 @@ void main()
 {
     vec2 texCoord = v_TexCoord * u_Tiling + u_TilingOffset;
     vec4 base = texture(u_Texture, texCoord) * vec4(SrgbToLinear(u_Color.rgb), u_Color.a);
+    if (base.a < u_AlphaCutoff)
+    {
+        discard;
+    }
     vec2 metallicRoughness = texture(u_MetallicRoughnessMap, texCoord).bg;
     float metallic = clamp(u_Metallic * metallicRoughness.x, 0.0, 1.0);
 

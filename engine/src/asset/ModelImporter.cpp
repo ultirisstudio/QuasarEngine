@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <iterator>
 #include <span>
+#include <string_view>
 #include <utility>
 
 namespace Quasar
@@ -26,6 +27,7 @@ namespace Quasar
     {
         constexpr unsigned int PostProcessing = aiProcess_Triangulate | aiProcess_GenSmoothNormals | aiProcess_JoinIdenticalVertices | aiProcess_FlipUVs |
                                                 aiProcess_SortByPType | aiProcess_ImproveCacheLocality | aiProcess_ValidateDataStructure;
+        constexpr float DefaultAlphaCutoff = 0.5f;
 
         class TextureList
         {
@@ -130,6 +132,13 @@ namespace Quasar
                 imported.Emissive = glm::vec3(*emissive);
             }
             imported.EmissiveIntensity = ReadFloat(material, AI_MATKEY_EMISSIVE_INTENSITY);
+            aiString alphaMode;
+            if (material.Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == aiReturn_SUCCESS && std::string_view(alphaMode.C_Str()) != "OPAQUE")
+            {
+                imported.AlphaCutoff = ReadFloat(material, AI_MATKEY_GLTF_ALPHACUTOFF).value_or(DefaultAlphaCutoff);
+            }
+            int twoSided = 0;
+            imported.DoubleSided = material.Get(AI_MATKEY_TWOSIDED, twoSided) == aiReturn_SUCCESS && twoSided != 0;
             imported.ColorTexture = textures.Find(material, {aiTextureType_BASE_COLOR, aiTextureType_DIFFUSE}, true);
             imported.NormalTexture = textures.Find(material, {aiTextureType_NORMALS}, false);
             imported.MetallicRoughnessTexture = textures.Find(material, {aiTextureType_GLTF_METALLIC_ROUGHNESS}, false);

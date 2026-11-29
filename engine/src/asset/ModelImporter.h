@@ -32,6 +32,8 @@ namespace Quasar
         std::optional<float> Roughness{};
         std::optional<glm::vec3> Emissive{};
         std::optional<float> EmissiveIntensity{};
+        std::optional<float> AlphaCutoff{};
+        bool DoubleSided = false;
         std::optional<std::size_t> ColorTexture{};
         std::optional<std::size_t> NormalTexture{};
         std::optional<std::size_t> MetallicRoughnessTexture{};

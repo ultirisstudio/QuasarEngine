@@ -98,7 +98,8 @@ TEST_CASE("The meshes of the primitives are given by every asset manager, once e
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
-TEST_CASE("An imported model registers its meshes, writes its materials into its Materials folder and its inner textures into its Textures folder")
+TEST_CASE("An imported model registers its meshes, writes its materials into its Materials folder and its inner textures into its Textures folder, with their "
+          "alpha cutoff and their sides")
 {
     const TestHelpers::ScopedLog log;
     const Fixture fixture;
@@ -127,9 +128,14 @@ TEST_CASE("An imported model registers its meshes, writes its materials into its
     CHECK(std::get<float>(description->Values.at("Metallic")) == 0.25f);
     CHECK(std::get<float>(description->Values.at("Roughness")) == 0.75f);
     CHECK(description->Textures.at("Texture").GetId() == *color);
+    CHECK(description->Pipeline == Quasar::PipelineLibrary::Pbr);
+    CHECK_FALSE(description->Values.contains("AlphaCutoff"));
     const std::optional<Quasar::UUID> glow = registry.FindByPath("Models/Materials/Quads_Glow.qmat");
     REQUIRE(glow.has_value());
-    CHECK(assets.GetDescription(AssetHandle<Quasar::Material>(*glow))->Textures.at("NormalMap").GetId() == *normal);
+    const Quasar::MaterialDescription* glowing = assets.GetDescription(AssetHandle<Quasar::Material>(*glow));
+    CHECK(glowing->Textures.at("NormalMap").GetId() == *normal);
+    CHECK(glowing->Pipeline == Quasar::PipelineLibrary::PbrDoubleSided);
+    CHECK(std::get<float>(glowing->Values.at("AlphaCutoff")) == 0.25f);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 

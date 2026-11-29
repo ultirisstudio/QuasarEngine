@@ -130,6 +130,14 @@ namespace Quasar
             {
                 description.Values.insert_or_assign("EmissiveIntensity", *material.EmissiveIntensity);
             }
+            if (material.AlphaCutoff)
+            {
+                description.Values.insert_or_assign("AlphaCutoff", *material.AlphaCutoff);
+            }
+            if (material.DoubleSided)
+            {
+                description.Pipeline = PipelineLibrary::PbrDoubleSided;
+            }
             const auto setTexture = [&description, &textures](std::string_view name, const std::optional<std::size_t>& texture)
             {
                 if (texture && textures.at(*texture).IsValid())

@@ -77,7 +77,8 @@ namespace TestHelpers
             primitive + R"(, "material": 0}]}, {"primitives": [{)" + primitive + R"(, "material": 1}]}],
 "materials": [{"name": "Red", "pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 1], "metallicFactor": 0.25, "roughnessFactor": 0.75,
                "baseColorTexture": {"index": 0}}},
-              {"name": "Glow", "emissiveFactor": [0, 1, 0], "normalTexture": {"index": 1}}],
+              {"name": "Glow", "emissiveFactor": [0, 1, 0], "normalTexture": {"index": 1}, "alphaMode": "MASK", "alphaCutoff": 0.25,
+               "doubleSided": true}],
 "textures": [{"source": 0}, {"source": 1}],
 "images": [{"uri": "Color.png"}, {"uri": "data:image/png;base64,)" +
             EncodeBase64(*png) + R"("}],
