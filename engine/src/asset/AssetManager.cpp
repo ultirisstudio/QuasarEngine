@@ -1,5 +1,6 @@
 #include <quasar/asset/AssetManager.h>
 
+#include <asset/ModelAssets.h>
 #include <asset/ModelImporter.h>
 
 #include <quasar/io/File.h>
@@ -89,74 +90,6 @@ namespace Quasar
         {
             const std::optional<Image> packed = PackMetallicRoughness(files);
             return packed && packed->WritePng(file);
-        }
-
-        std::filesystem::path GetMaterialFile(const std::filesystem::path& model, const ImportedModel& imported, std::size_t index)
-        {
-            const std::string& name = imported.Materials[index].Name;
-            const bool unique = std::ranges::count(imported.Materials, name, &ImportedMaterial::Name) == 1;
-            const std::string suffix = IsValidFileName(name) && unique ? name : std::to_string(index);
-            return model.parent_path() / "Materials" / PathFromUtf8(PathToUtf8(model.stem()) + "_" + suffix + std::string(MaterialFileExtension));
-        }
-
-        std::filesystem::path GetTextureFile(const std::filesystem::path& model, std::size_t index, const std::string& extension)
-        {
-            return model.parent_path() / "Textures" / PathFromUtf8(PathToUtf8(model.stem()) + "_" + std::to_string(index) + "." + extension);
-        }
-
-        bool WriteTexture(const ImportedTexture& texture, const std::filesystem::path& file)
-        {
-            if (Exists(file))
-            {
-                return true;
-            }
-            return texture.Pixels ? texture.Pixels->WritePng(file) : WriteBinaryFile(file, texture.Encoded);
-        }
-
-        MaterialDescription Describe(const ImportedMaterial& material, const std::vector<AssetHandle<Texture2D>>& textures)
-        {
-            MaterialDescription description;
-            if (material.BaseColor)
-            {
-                description.Values.insert_or_assign("Color", glm::vec4(LinearToSrgb(glm::vec3(*material.BaseColor)), material.BaseColor->w));
-            }
-            if (material.Metallic)
-            {
-                description.Values.insert_or_assign("Metallic", *material.Metallic);
-            }
-            if (material.Roughness)
-            {
-                description.Values.insert_or_assign("Roughness", *material.Roughness);
-            }
-            if (material.Emissive && *material.Emissive != glm::vec3(0.0f))
-            {
-                description.Values.insert_or_assign("Emissive", LinearToSrgb(*material.Emissive));
-            }
-            if (material.EmissiveIntensity)
-            {
-                description.Values.insert_or_assign("EmissiveIntensity", *material.EmissiveIntensity);
-            }
-            if (material.AlphaCutoff)
-            {
-                description.Values.insert_or_assign("AlphaCutoff", *material.AlphaCutoff);
-            }
-            if (material.DoubleSided)
-            {
-                description.Pipeline = PipelineLibrary::PbrDoubleSided;
-            }
-            const auto setTexture = [&description, &textures](std::string_view name, const std::optional<std::size_t>& texture)
-            {
-                if (texture && textures.at(*texture).IsValid())
-                {
-                    description.Textures.insert_or_assign(std::string(name), textures.at(*texture));
-                }
-            };
-            setTexture("Texture", material.ColorTexture);
-            setTexture("NormalMap", material.NormalTexture);
-            setTexture("MetallicRoughnessMap", material.MetallicRoughnessTexture);
-            setTexture("OcclusionMap", material.OcclusionTexture);
-            setTexture("EmissiveMap", material.EmissiveTexture);
-            return description;
         }
     }
 
@@ -295,8 +228,8 @@ namespace Quasar
             std::filesystem::path textureFile = texture.File;
             if (textureFile.empty())
             {
-                textureFile = GetTextureFile(model, index, texture.Extension);
-                if (!WriteTexture(texture, textureFile))
+                textureFile = GetModelTextureFile(model, index, texture.Extension);
+                if (!Exists(textureFile) && !WriteModelTexture(texture, textureFile))
                 {
                     textures.emplace_back();
                     textureFiles.emplace_back();
@@ -308,7 +241,7 @@ namespace Quasar
         }
         for (std::size_t index = 0; index < imported->Materials.size(); ++index)
         {
-            const std::filesystem::path materialFile = GetMaterialFile(model, *imported, index);
+            const std::filesystem::path materialFile = GetModelMaterialFile(model, *imported, index);
             if (Exists(materialFile))
             {
                 ImportMaterial(materialFile);
@@ -316,11 +249,11 @@ namespace Quasar
             else
             {
                 const ImportedMaterial& material = imported->Materials[index];
-                MaterialDescription description = Describe(material, textures);
+                MaterialDescription description = DescribeModelMaterial(material, textures);
                 if (settings.FindMaps && material.ColorTexture && !textureFiles.at(*material.ColorTexture).empty())
                 {
                     const std::filesystem::path& color = textureFiles.at(*material.ColorTexture);
-                    const std::filesystem::path packedFile = model.parent_path() / "Textures" / (color.stem().native() + PathFromUtf8("_ORM.png").native());
+                    const std::filesystem::path packedFile = GetModelOrmFile(model, color);
                     if (const std::size_t added = AddMissingMaps(description, PbrTextureFiles::FromColorFile(color), packedFile); added > 0)
                     {
                         QUASAR_ENGINE_INFO("The material '{}' of '{}' takes {} maps from the files next to its base color", material.Name, PathToUtf8(file),
@@ -673,7 +606,7 @@ namespace Quasar
         std::vector<AssetHandle<Material>> materials;
         for (std::size_t index = 0; index < imported.Materials.size(); ++index)
         {
-            const std::optional<UUID> id = m_Registry.FindByPath(ToRegistryPath(GetMaterialFile(file, imported, index)));
+            const std::optional<UUID> id = m_Registry.FindByPath(ToRegistryPath(GetModelMaterialFile(file, imported, index)));
             materials.push_back(id ? AssetHandle<Material>(*id) : AssetHandle<Material>());
         }
 

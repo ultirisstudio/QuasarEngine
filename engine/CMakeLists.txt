@@ -8,6 +8,8 @@ target_sources(QuasarEngine
         src/asset/AssetManager.cpp
         src/asset/AssetRegistry.cpp
         src/asset/MaterialDescription.cpp
+        src/asset/ModelAssets.cpp
+        src/asset/ModelAssets.h
         src/asset/ModelImporter.cpp
         src/asset/ModelImporter.h
         src/core/Application.cpp
