@@ -91,6 +91,9 @@ namespace Quasar
         /// @brief Creates a cube texture with a `GL_TEXTURE_CUBE_MAP` of immutable storage.
         [[nodiscard]] Scope<TextureCube> CreateTextureCube(const TextureCubeSpecification& specification) override;
 
+        /// @brief Creates a 3D texture with a `GL_TEXTURE_3D` of immutable storage.
+        [[nodiscard]] Scope<Texture3D> CreateTexture3D(const Texture3DSpecification& specification) override;
+
         /// @brief Makes the context current, then creates an OpenGL vertex array. See GraphicsContext::CreateVertexArray().
         [[nodiscard]] Scope<VertexArray> CreateVertexArray() override;
 

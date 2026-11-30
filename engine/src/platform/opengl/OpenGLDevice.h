@@ -17,6 +17,7 @@ namespace Quasar
     {
         std::uint32_t TextureSize = 0;
         std::uint32_t CubeTextureSize = 0;
+        std::uint32_t Texture3DSize = 0;
         std::uint32_t RenderbufferSize = 0;
         std::uint32_t ColorAttachments = 0;
         std::uint32_t Samples = 1;

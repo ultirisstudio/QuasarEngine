@@ -185,6 +185,12 @@ namespace Quasar
         return OpenGLTextureCube::Create(specification, *m_Device);
     }
 
+    Scope<Texture3D> OpenGLContext::CreateTexture3D(const Texture3DSpecification& specification)
+    {
+        SDL_GL_MakeCurrent(m_Window, m_Context);
+        return OpenGLTexture3D::Create(specification, *m_Device);
+    }
+
     Scope<VertexArray> OpenGLContext::CreateVertexArray()
     {
         SDL_GL_MakeCurrent(m_Window, m_Context);
@@ -309,7 +315,7 @@ namespace Quasar
 
         ++GetCurrentStatistics().Dispatches;
         shader.Bind();
-        glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+        glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
         glDispatchCompute(groups.x, groups.y, groups.z);
         glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT |
                         GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);

@@ -121,6 +121,11 @@ namespace Quasar
         /// API allows. The reason is logged as an engine error.
         [[nodiscard]] virtual Scope<TextureCube> CreateTextureCube(const TextureCubeSpecification& specification) = 0;
 
+        /// @brief Creates a 3D texture whose pixels are black, for a compute shader to write. See Texture3D.
+        /// @return The texture, or nullptr if the specification is not valid or if it is larger than the graphics API
+        /// allows. The reason is logged as an engine error.
+        [[nodiscard]] virtual Scope<Texture3D> CreateTexture3D(const Texture3DSpecification& specification) = 0;
+
         /// @brief Returns a texture of 1 x 1 pixel, made at the first call and owned by the context, for example to read
         /// when a texture is not set. It must not be changed.
         /// @return The texture, or nullptr if the graphics API cannot create it. The reason is logged as an engine
@@ -195,8 +200,8 @@ namespace Quasar
         /// @brief Runs a compute shader over groups of invocations, then makes what it wrote visible to the next draws and
         /// dispatches, and to the next reads of the textures and of the storage buffers.
         ///
-        /// The shader writes the storage buffers only once the earlier draws and dispatches have finished reading them, so
-        /// a storage buffer can be written again for each scene of a frame.
+        /// The shader writes the storage buffers and the images only once the earlier draws and dispatches have finished
+        /// reading them, so that they can be written again for each scene of a frame.
         /// @param shader The compute shader, whose textures and images are already bound. A shader that draws is refused
         /// with an engine error.
         /// @param groups The number of groups along x, y and z, each of the size given by the `local_size` of the shader.

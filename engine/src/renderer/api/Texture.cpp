@@ -113,4 +113,16 @@ namespace Quasar
     {
         return m_Specification.Mipmaps ? static_cast<std::uint32_t>(std::bit_width(m_Specification.Size)) : 1;
     }
+
+    Texture3D::Texture3D(const Texture3DSpecification& specification) : m_Specification(specification) {}
+
+    bool Texture3D::IsValid(const Texture3DSpecification& specification)
+    {
+        if (specification.Width == 0 || specification.Height == 0 || specification.Depth == 0)
+        {
+            QUASAR_ENGINE_ERROR("Cannot create a 3D texture of {}x{}x{} pixels", specification.Width, specification.Height, specification.Depth);
+            return false;
+        }
+        return true;
+    }
 }
