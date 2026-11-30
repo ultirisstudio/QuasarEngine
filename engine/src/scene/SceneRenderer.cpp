@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -41,6 +42,8 @@ namespace Quasar
 {
     namespace
     {
+        constexpr std::uint32_t NoGroup = std::numeric_limits<std::uint32_t>::max();
+
         bool IsPrepassed(const PipelineSpecification& pipeline)
         {
             return pipeline.DepthTest && pipeline.DepthWrite && pipeline.Compare == DepthCompare::Less && pipeline.Blending == BlendMode::None;
@@ -79,7 +82,8 @@ namespace Quasar
           m_SceneFramebuffer(std::move(resources.SceneFramebuffer)), m_ShadowShader(std::move(resources.ShadowShader)),
           m_ShadowPipeline(std::move(resources.ShadowPipeline)), m_DepthPipelines(std::move(resources.DepthPipelines)),
           m_ShadowMap(std::move(resources.ShadowMap)), m_DepthPrepass(std::move(resources.DepthPrepass)),
-          m_AmbientOcclusion(std::move(resources.AmbientOcclusion)), m_FogHistory(std::move(resources.FogHistory)), m_SkyShader(std::move(resources.SkyShader)),
+          m_AmbientOcclusion(std::move(resources.AmbientOcclusion)), m_FogHistory(std::move(resources.FogHistory)),
+          m_OcclusionCulling(std::move(resources.OcclusionCulling)), m_SkyShader(std::move(resources.SkyShader)),
           m_SkyPipeline(std::move(resources.SkyPipeline)), m_SkyPass(std::move(resources.SkyPass))
     {
     }
@@ -112,10 +116,11 @@ namespace Quasar
         resources.DepthPrepass = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Depth32F}});
         resources.AmbientOcclusion = AmbientOcclusion::Create(context);
         resources.FogHistory = FogHistory::Create(context);
+        resources.OcclusionCulling = OcclusionCulling::Create(context);
         const bool depthPipelines = std::ranges::all_of(resources.DepthPipelines, [](const Scope<Pipeline>& pipeline) { return pipeline != nullptr; });
         if (resources.PostProcessing == nullptr || resources.ShadowPipeline == nullptr || !depthPipelines || resources.SkyPipeline == nullptr ||
             resources.SkyPass == nullptr || resources.SceneFramebuffer == nullptr || resources.ShadowMap == nullptr || resources.DepthPrepass == nullptr ||
-            resources.AmbientOcclusion == nullptr || resources.FogHistory == nullptr)
+            resources.AmbientOcclusion == nullptr || resources.FogHistory == nullptr || resources.OcclusionCulling == nullptr)
         {
             QUASAR_ENGINE_ERROR("Cannot create a scene renderer: its post-processing, its pipelines or its framebuffers cannot be created");
             return nullptr;
@@ -379,19 +384,29 @@ namespace Quasar
             m_Lights.AmbientOcclusion = {.Map = &m_AmbientOcclusion->GetResult(), .DirectLightingStrength = m_Settings.AmbientOcclusion.DirectLightingStrength};
         }
 
+        m_BatchGroups.assign(m_SceneBatches.size(), NoGroup);
+        if (m_Settings.OcclusionCulling)
+        {
+            const ProfilerSection section(profiler, "Occlusion culling");
+            CullOccludedBatches(camera);
+        }
+
         {
             const ProfilerSection section(profiler, "Scene");
             m_SceneFramebuffer->ClearColor(0, glm::vec4(SrgbToLinear(m_Settings.Background), 1.0f));
             m_Renderer->BeginScene(camera, m_SceneFramebuffer.get(), m_Lights);
-            for (const Batch& batch : m_SceneBatches)
+            for (std::size_t index = 0; index < m_SceneBatches.size(); ++index)
             {
-                if (Pipeline* shading = GetShadingPipeline(*batch.Material->GetSpecification().Pipeline); shading != nullptr)
+                const Batch& batch = m_SceneBatches[index];
+                Pipeline* shading = GetShadingPipeline(*batch.Material->GetSpecification().Pipeline);
+                Pipeline& pipeline = shading != nullptr ? *shading : *batch.Material->GetSpecification().Pipeline;
+                if (m_BatchGroups[index] != NoGroup)
                 {
-                    m_Renderer->Submit(*batch.Mesh, *shading, *batch.Material, batch.First, batch.Count);
+                    m_Renderer->Submit(*batch.Mesh, pipeline, *batch.Material, m_OcclusionCulling->GetInstances(m_BatchGroups[index]));
                 }
                 else
                 {
-                    m_Renderer->Submit(*batch.Mesh, *batch.Material, batch.First, batch.Count);
+                    m_Renderer->Submit(*batch.Mesh, pipeline, *batch.Material, batch.First, batch.Count);
                 }
             }
             m_Renderer->EndScene();
@@ -457,6 +472,23 @@ namespace Quasar
             return cutout;
         }
         return m_DepthPipelines.at(static_cast<std::size_t>(pipeline.Culling)).get();
+    }
+
+    void SceneRenderer::CullOccludedBatches(const Camera& camera)
+    {
+        m_OcclusionCulling->BuildPyramid(*m_DepthPrepass);
+        m_OcclusionGroups.clear();
+        for (std::size_t index = 0; index < m_SceneBatches.size(); ++index)
+        {
+            const Batch& batch = m_SceneBatches[index];
+            const PipelineSpecification& pipeline = batch.Material->GetSpecification().Pipeline->GetSpecification();
+            if (pipeline.DepthTest && (pipeline.Compare == DepthCompare::Less || pipeline.Compare == DepthCompare::LessOrEqual))
+            {
+                m_BatchGroups[index] = static_cast<std::uint32_t>(m_OcclusionGroups.size());
+                m_OcclusionGroups.push_back({.Mesh = batch.Mesh, .First = batch.First, .Count = batch.Count});
+            }
+        }
+        m_OcclusionCulling->Cull(*m_Renderer, camera.GetViewProjection(), m_OcclusionGroups);
     }
 
     Pipeline* SceneRenderer::GetShadingPipeline(const Pipeline& pipeline)
