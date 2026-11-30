@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -79,6 +80,10 @@ namespace Quasar
         void SetVec3(std::string_view name, glm::vec3 value);        ///< Sets a member of type UniformType::Vec3.
         void SetVec4(std::string_view name, glm::vec4 value);        ///< Sets a member of type UniformType::Vec4.
         void SetMat4(std::string_view name, const glm::mat4& value); ///< Sets a member of type UniformType::Mat4.
+
+        /// @brief Returns the value of a member of type UniformType::Float, or nullopt if the material has no member
+        /// of this name and type, without a warning.
+        std::optional<float> GetFloat(std::string_view name) const;
 
         /// @brief Sets a texture, or its default with nullptr. The material does not own it, so it must stay alive while the
         /// material uses it.

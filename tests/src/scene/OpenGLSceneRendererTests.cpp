@@ -46,6 +46,7 @@
 #include <glm/vec4.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -54,6 +55,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -110,6 +112,7 @@ namespace
         MaterialHandle GetRed() const { return m_Red; }
         MaterialHandle GetBlue() const { return m_Blue; }
         Quasar::AssetManager& GetAssets() const { return *m_Assets; }
+        Quasar::PipelineLibrary& GetPipelines() const { return *m_Pipelines; }
         Quasar::Material& GetMaterial(MaterialHandle material) const { return *m_Assets->Get(material); }
 
         MaterialHandle Own(Quasar::Scope<Quasar::Material> material) const
@@ -960,6 +963,93 @@ TEST_CASE("The ambient occlusion sees the sides of the meshes that their materia
 
     wall.Get<MeshRendererComponent>().Material = twoSided;
     CHECK(render(true) < ambient - 20);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+namespace
+{
+    MaterialHandle CreateHalfCutout(Fixture& fixture, std::string_view pipeline, Quasar::Texture2D& texture)
+    {
+        const MaterialHandle material = fixture.Own(fixture.GetPipelines().CreateMaterial(pipeline));
+        fixture.GetMaterial(material).SetTexture("Texture", &texture);
+        fixture.GetMaterial(material).SetFloat("AlphaCutoff", 0.5f);
+        return material;
+    }
+
+    Quasar::Scope<Quasar::Texture2D> CreateHalfTransparent(Quasar::GraphicsContext& context)
+    {
+        constexpr std::array<std::uint8_t, 8> pixels{255, 255, 255, 0, 255, 255, 255, 255};
+        Quasar::Scope<Quasar::Texture2D> texture = context.CreateTexture2D(
+            {.Width = 2, .Height = 1, .Format = Quasar::TextureFormat::Rgba8, .Filter = Quasar::TextureFilter::Nearest, .Mipmaps = false},
+            std::as_bytes(std::span(pixels)));
+        REQUIRE(texture != nullptr);
+        return texture;
+    }
+}
+
+TEST_CASE("The cut out materials leave the pixels that they do not draw out of the shadows")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    REQUIRE(fixture.GetPipelines().AddDefaults());
+    const ShadowScene scene(fixture);
+    const Quasar::Scope<Quasar::Texture2D> texture = CreateHalfTransparent(fixture.GetContext());
+    const MaterialHandle leaves = CreateHalfCutout(fixture, Quasar::PipelineLibrary::PbrDoubleSided, *texture);
+    scene.Occluder.Get<MeshRendererComponent>().Material = leaves;
+    const auto render = [&fixture](int x, int y)
+    {
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), &fixture.GetFramebuffer());
+        return fixture.ReadColor(x, y);
+    };
+
+    CHECK(IsNear(render(1, 4), White));
+    CHECK(IsNear(render(6, 4), Shadowed, 3));
+    CHECK(fixture.GetSceneRenderer().GetStatistics().ShadowCasters == 2);
+
+    fixture.GetMaterial(leaves).SetFloat("AlphaCutoff", 0.0f);
+    CHECK(IsNear(render(1, 4), Shadowed, 3));
+    CHECK(IsNear(render(6, 4), Shadowed, 3));
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("The cut out materials leave the pixels that they do not draw out of the ambient occlusion")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    REQUIRE(fixture.GetPipelines().AddDefaults());
+    const MaterialHandle lit = fixture.Own(fixture.GetPipelines().CreateMaterial(Quasar::PipelineLibrary::BlinnPhong));
+    fixture.GetMaterial(lit).SetFloat("Specular", 0.0f);
+    const Quasar::Scope<Quasar::Texture2D> texture = CreateHalfTransparent(fixture.GetContext());
+    const MaterialHandle leaves = CreateHalfCutout(fixture, Quasar::PipelineLibrary::Pbr, *texture);
+
+    fixture.AddQuad(lit, {.Rotation = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f)), .Scale = glm::vec3(20.0f)});
+    fixture.AddQuad(leaves, {.Position = {0.0f, 1.0f, 0.0f}, .Scale = glm::vec3(2.0f)});
+    const Entity camera = fixture.AddCamera({0.0f, 1.5f, 2.5f});
+    camera.Get<CameraComponent>().Camera.SetViewportSize(64, 64);
+    camera.Get<TransformComponent>().Rotation =
+        glm::quatLookAtRH(glm::normalize(glm::vec3(0.0f, 0.3f, 0.0f) - glm::vec3(0.0f, 1.5f, 2.5f)), {0.0f, 1.0f, 0.0f});
+    Entity sun = fixture.GetScene().CreateEntity("Sun");
+    sun.Add<DirectionalLightComponent>(DirectionalLightComponent{.Ambient = 1.0f});
+    sun.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+    const Quasar::Scope<Quasar::Framebuffer> target = fixture.GetContext().CreateFramebuffer({.Width = 64, .Height = 64});
+    REQUIRE(target != nullptr);
+    Quasar::Camera view = camera.Get<CameraComponent>().Camera;
+    view.SetPosition(camera.Get<TransformComponent>().Position);
+    view.SetOrientation(camera.Get<TransformComponent>().Rotation);
+    const auto render = [&](bool occlusion, float x)
+    {
+        fixture.GetSceneRenderer().SetSettings(
+            {.Tonemap = Quasar::Tonemapping::None, .Shadows = {.Enabled = false}, .AmbientOcclusion = {.Enabled = occlusion, .HalfResolution = false}});
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), target.get());
+        const glm::vec4 clip = view.GetViewProjection() * glm::vec4(x, 0.0f, 0.08f, 1.0f);
+        const glm::vec2 pixel = (glm::vec2(clip) / clip.w * 0.5f + 0.5f) * 64.0f;
+        return TestHelpers::ReadColor(*target, static_cast<int>(pixel.x), 63 - static_cast<int>(pixel.y))[0];
+    };
+
+    const int ambient = render(false, -0.5f);
+    CHECK(ambient > 200);
+    CHECK(std::abs(render(true, -0.5f) - ambient) <= 3);
+    CHECK(render(true, 0.5f) < ambient - 20);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 

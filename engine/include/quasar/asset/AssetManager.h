@@ -66,6 +66,9 @@ namespace Quasar
         /// @param pipelines The pipelines of the materials, which must outlive the manager.
         AssetManager(GraphicsContext& context, const PipelineLibrary& pipelines);
 
+        /// @brief Returns the library of the pipelines of the materials that the manager creates.
+        const PipelineLibrary& GetPipelines() const { return *m_Pipelines; }
+
         ~AssetManager();
 
         AssetManager(const AssetManager&) = delete;

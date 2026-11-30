@@ -73,6 +73,10 @@ namespace Quasar
     /// pipeline of each material, and an AmbientOcclusion computes from it how much ambient light reaches each pixel,
     /// which the shaders read from the Renderer.
     ///
+    /// The materials whose `AlphaCutoff` (float) is above 0, and whose pipeline is in the PipelineLibrary of the
+    /// AssetManager with a PipelineDefinition::CutoutDepthShader, leave the pixels that they do not draw out of the
+    /// shadows and of the depth of the ambient occlusion, for example between the leaves of a tree.
+    ///
     /// The scene is drawn in linear colors into a framebuffer of its own, of format FramebufferFormat::Rgba16F, of the
     /// size of the target and with SceneRendererSettings::Samples, cleared with SceneRendererSettings::Background. Its
     /// PostProcessStack then applies the post-processing effects and the tone mapping, converts the colors to sRGB and
@@ -194,6 +198,7 @@ namespace Quasar
         void CullLights(const Frustum& view);
         void BuildBatches();
         static void AddToBatches(std::vector<Batch>& batches, const Batch& object);
+        Pipeline* GetCutoutDepth(const Material& material, CullMode culling) const;
         DirectionalShadow RenderShadows(const ShadowCamera& shadow);
         SceneAmbientOcclusion RenderAmbientOcclusion(const Camera& camera, glm::uvec2 size);
         void RenderSky(const Camera& camera, const SceneEnvironment& sky);

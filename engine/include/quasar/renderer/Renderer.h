@@ -183,6 +183,18 @@ namespace Quasar
         /// @brief Places a mesh with PlaceObject() and draws it with a pipeline and no material.
         void Submit(const Mesh& mesh, Pipeline& pipeline, const glm::mat4& transform);
 
+        /// @brief Draws instances of a mesh with a pipeline and the values and the textures of a material, in one draw,
+        /// for example to draw only the depth of a material with another shader. See
+        /// PipelineLibrary::GetCutoutDepth().
+        /// @param mesh The mesh.
+        /// @param pipeline The pipeline, whose shader reads the block and the textures of the material.
+        /// @param material The material, whose pipeline is not bound.
+        /// @param first The place of the first instance, given by PlaceObject() in the current frame.
+        /// @param count The number of instances, whose objects were placed one after the other from first.
+        ///
+        /// A mesh refused as with the other Submit() is not drawn and logs an engine error.
+        void Submit(const Mesh& mesh, Pipeline& pipeline, Material& material, PlacedObject first, std::uint32_t count = 1);
+
         /// @brief Ends the scene, and makes the next draws go into the window. Ending without a scene is refused with
         /// an engine error.
         void EndScene();
@@ -196,6 +208,7 @@ namespace Quasar
 
         bool CanDraw(PlacedObject first, std::uint32_t count) const;
         void BindPipeline(Pipeline& pipeline);
+        void BindMaterial(Material& material);
         void Draw(const Mesh& mesh, PlacedObject first, std::uint32_t count);
 
         GraphicsContext* m_Context;

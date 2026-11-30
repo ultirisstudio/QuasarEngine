@@ -156,11 +156,18 @@ namespace Quasar
             return;
         }
         BindPipeline(*material.GetSpecification().Pipeline);
-        if (&material != m_BoundMaterial || material.HasChanged())
+        BindMaterial(material);
+        Draw(mesh, first, count);
+    }
+
+    void Renderer::Submit(const Mesh& mesh, Pipeline& pipeline, Material& material, PlacedObject first, std::uint32_t count)
+    {
+        if (!CanDraw(first, count))
         {
-            material.BindResources();
-            m_BoundMaterial = &material;
+            return;
         }
+        BindPipeline(pipeline);
+        BindMaterial(material);
         Draw(mesh, first, count);
     }
 
@@ -217,6 +224,15 @@ namespace Quasar
         {
             pipeline.Bind();
             m_BoundPipeline = &pipeline;
+        }
+    }
+
+    void Renderer::BindMaterial(Material& material)
+    {
+        if (&material != m_BoundMaterial || material.HasChanged())
+        {
+            material.BindResources();
+            m_BoundMaterial = &material;
         }
     }
 
