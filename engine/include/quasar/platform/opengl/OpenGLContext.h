@@ -134,6 +134,10 @@ namespace Quasar
         /// GraphicsContext::DrawInstances().
         void DrawInstances(const VertexArray& vertexArray, std::uint32_t instanceCount, std::uint32_t firstInstance) override;
 
+        /// @brief Draws instances of indexed triangles with `glDrawElementsIndirect()`, as Draw() does. See
+        /// GraphicsContext::DrawInstancesIndirect().
+        void DrawInstancesIndirect(const VertexArray& vertexArray, const StorageBuffer& commands, std::uint32_t command, std::uint32_t maxInstances) override;
+
         /// @brief Runs the shader with `glDispatchCompute()`, followed by a `glMemoryBarrier()` for the images and the
         /// textures.
         void DispatchCompute(Shader& shader, glm::uvec3 groups) override;

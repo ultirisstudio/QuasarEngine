@@ -182,6 +182,17 @@ namespace Quasar
         m_Device->GetState().BindStorageBufferRange(GetBinding(), m_Buffer, 0, static_cast<GLsizeiptr>(GetSize()));
     }
 
+    void OpenGLStorageBuffer::BindTo(std::uint32_t binding)
+    {
+        const std::uint32_t bindings = m_Device->GetLimits().StorageBufferBindings;
+        if (binding >= bindings)
+        {
+            QUASAR_ENGINE_ERROR("Cannot bind a storage buffer to the binding {}: OpenGL has the bindings 0 to {}", binding, bindings - 1);
+            return;
+        }
+        m_Device->GetState().BindStorageBufferRange(binding, m_Buffer, 0, static_cast<GLsizeiptr>(GetSize()));
+    }
+
     std::vector<std::byte> OpenGLStorageBuffer::Read() const
     {
         std::vector<std::byte> content(GetSize());

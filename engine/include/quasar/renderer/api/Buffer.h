@@ -316,6 +316,11 @@ namespace Quasar
         /// it.
         virtual void Bind() = 0;
 
+        /// @brief Makes the next draws and dispatches read and write the storage block of another binding in this buffer,
+        /// for example a list that a compute shader writes at one binding and the draws read at another.
+        /// @param binding The binding. A binding that the graphics API does not have is refused with an engine error.
+        virtual void BindTo(std::uint32_t binding) = 0;
+
         /// @brief Returns a copy of the content, which waits for the graphics card to finish the commands that write it.
         virtual std::vector<std::byte> Read() const = 0;
 

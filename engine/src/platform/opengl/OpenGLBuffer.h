@@ -97,7 +97,10 @@ namespace Quasar
         OpenGLStorageBuffer& operator=(OpenGLStorageBuffer&&) = delete;
 
         void Bind() override;
+        void BindTo(std::uint32_t binding) override;
         std::vector<std::byte> Read() const override;
+
+        std::uint32_t GetBuffer() const { return m_Buffer; }
 
     private:
         OpenGLStorageBuffer(std::size_t size, std::uint32_t binding, OpenGLDevice& device);
