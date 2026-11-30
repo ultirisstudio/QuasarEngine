@@ -33,21 +33,7 @@ layout(location = 2) in vec2 v_TexCoord;
 layout(location = 3) in vec4 v_Tangent;
 
 #include "include/Common.glsl"
-
-layout(std140, binding = 1) uniform Material
-{
-    vec4 u_Color;
-    vec3 u_Emissive;
-    float u_EmissiveIntensity;
-    float u_Metallic;
-    float u_Roughness;
-    float u_NormalScale;
-    float u_OcclusionStrength;
-    vec2 u_Tiling;
-    vec2 u_TilingOffset;
-    float u_AlphaCutoff;
-};
-
+#include "include/PbrMaterial.glsl"
 #include "include/Lights.glsl"
 #include "include/Fog.glsl"
 #include "include/BRDF.glsl"

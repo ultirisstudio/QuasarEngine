@@ -94,6 +94,26 @@ namespace
             return {pixel[0], pixel[1], pixel[2], pixel[3]};
         }
 
+        std::array<float, 2> DrawDepth(Quasar::Pipeline& pipeline, Quasar::Material& material) const
+        {
+            const Quasar::Scope<Quasar::Framebuffer> depth =
+                GetContext().CreateFramebuffer({.Width = 8, .Height = 8, .Attachments = {Quasar::FramebufferFormat::Depth32F}});
+            REQUIRE(depth != nullptr);
+            depth->ClearDepthStencil();
+            m_Renderer->BeginScene(m_Camera, depth.get(), Quasar::SceneLights{.Directional = std::nullopt});
+            const std::optional<Quasar::PlacedObject> object = m_Renderer->PlaceObject(glm::mat4(1.0f));
+            REQUIRE(object.has_value());
+            m_Renderer->Submit(*m_Quad, pipeline, material, *object);
+            m_Renderer->EndScene();
+            GetContext().EndFrame();
+
+            std::array<float, 2> depths{};
+            depth->Bind();
+            glReadPixels(3, 3, 2, 1, GL_DEPTH_COMPONENT, GL_FLOAT, depths.data());
+            depth->Unbind();
+            return depths;
+        }
+
     private:
         Quasar::Scope<Quasar::Window> m_Window;
         Quasar::Scope<PipelineLibrary> m_Library;
@@ -228,7 +248,7 @@ TEST_CASE("A pipeline of a library has the state of its definition with the shad
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
-TEST_CASE("A library refuses a pipeline without a name, with a name already used or whose shader cannot be created")
+TEST_CASE("A library refuses a pipeline without a name, with a name already used or whose shaders cannot be created")
 {
     const TestHelpers::ScopedLog log;
     const Fixture fixture;
@@ -248,6 +268,68 @@ TEST_CASE("A library refuses a pipeline without a name, with a name already used
     CHECK(library.Add("Broken", {.Shader = *broken}) == nullptr);
     CHECK(CountErrors("its shader cannot be created") == 1);
     CHECK(library.Get("Broken") == nullptr);
+
+    CHECK(library.Add("Broken depth", {.Shader = ReadShader("PBR"), .CutoutDepthShader = broken}) == nullptr);
+    CHECK(CountErrors("its cut out depth cannot be created") == 1);
+    CHECK(library.Get("Broken depth") == nullptr);
+}
+
+TEST_CASE("The PBR pipelines draw the depth of their cut out materials without the pixels below the alpha cutoff")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    PipelineLibrary& library = fixture.GetLibrary();
+    REQUIRE(library.AddDefaults());
+    for (const std::string_view name : {PipelineLibrary::Unlit, PipelineLibrary::BlinnPhong})
+    {
+        CAPTURE(name);
+        CHECK(library.GetCutoutDepth(*library.Get(name), Quasar::CullMode::None) == nullptr);
+    }
+    for (const std::string_view name : {PipelineLibrary::Pbr, PipelineLibrary::PbrDoubleSided})
+    {
+        CAPTURE(name);
+        for (const Quasar::CullMode culling : {Quasar::CullMode::None, Quasar::CullMode::Back, Quasar::CullMode::Front})
+        {
+            const Quasar::Pipeline* depth = library.GetCutoutDepth(*library.Get(name), culling);
+            REQUIRE(depth != nullptr);
+            CHECK(depth->GetSpecification().Culling == culling);
+        }
+    }
+    const Quasar::Scope<Quasar::Pipeline> outside =
+        fixture.GetContext().CreatePipeline({.Shader = library.Get(PipelineLibrary::Pbr)->GetSpecification().Shader});
+    REQUIRE(outside != nullptr);
+    CHECK(library.GetCutoutDepth(*outside, Quasar::CullMode::None) == nullptr);
+
+    Quasar::Pipeline& depth = *library.GetCutoutDepth(*library.Get(PipelineLibrary::Pbr), Quasar::CullMode::Back);
+    const Quasar::Scope<Quasar::Material> material = CreatePbr(library);
+    constexpr std::array<std::uint8_t, 8> pixels{255, 255, 255, 0, 255, 255, 255, 255};
+    const Quasar::Scope<Quasar::Texture2D> texture = fixture.GetContext().CreateTexture2D(
+        {.Width = 2, .Height = 1, .Format = Quasar::TextureFormat::Rgba8, .Filter = Quasar::TextureFilter::Nearest, .Mipmaps = false},
+        std::as_bytes(std::span(pixels)));
+    REQUIRE(texture != nullptr);
+    material->SetTexture("Texture", texture.get());
+
+    const auto isDrawn = [](float value) { return value < 1.0f; };
+    std::array<float, 2> depths = fixture.DrawDepth(depth, *material);
+    CHECK(isDrawn(depths[0]));
+    CHECK(isDrawn(depths[1]));
+
+    material->SetFloat("AlphaCutoff", 0.5f);
+    depths = fixture.DrawDepth(depth, *material);
+    CHECK_FALSE(isDrawn(depths[0]));
+    CHECK(isDrawn(depths[1]));
+
+    material->SetVec2("TilingOffset", {0.5f, 0.0f});
+    depths = fixture.DrawDepth(depth, *material);
+    CHECK(isDrawn(depths[0]));
+    CHECK_FALSE(isDrawn(depths[1]));
+
+    material->SetVec4("Color", {1.0f, 1.0f, 1.0f, 0.4f});
+    depths = fixture.DrawDepth(depth, *material);
+    CHECK_FALSE(isDrawn(depths[0]));
+    CHECK_FALSE(isDrawn(depths[1]));
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
 TEST_CASE("A library cannot create a material of a pipeline it does not have")
