@@ -73,7 +73,8 @@ namespace Quasar
     /// - `Tiling` (vec2) and `TilingOffset` (vec2): all the textures are read at the texture coordinates of the mesh
     ///   multiplied by `Tiling`, then moved by `TilingOffset`, for example to repeat a texture on a large ground.
     /// - `AlphaCutoff` (float, 0 to 1): the pixels whose alpha, from `Color` and `Texture`, is below it are not drawn,
-    ///   for example to cut leaves out of their squares. The shadows and the ambient occlusion keep the whole triangles.
+    ///   for example to cut leaves out of their squares. Their depth is drawn by `PBRDepth`, so that the SceneRenderer
+    ///   leaves these pixels out of the shadows and of the ambient occlusion too. See GetCutoutDepth().
     ///
     /// They start white, not metallic, with a `Roughness` of 0.5, a `NormalScale`, an `OcclusionStrength`, an
     /// `EmissiveIntensity` and a `Tiling` of 1, a black `Emissive`, no `TilingOffset` and no `AlphaCutoff`. A light of

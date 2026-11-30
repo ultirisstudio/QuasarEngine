@@ -275,8 +275,15 @@ namespace Quasar
 
         m_SceneBatches.clear();
         m_ShadowBatches.clear();
+        const Material* lastMaterial = nullptr;
+        bool cutout = false;
         for (const DrawKey& key : m_DrawOrder)
         {
+            if (key.Material != lastMaterial)
+            {
+                lastMaterial = key.Material;
+                cutout = GetCutoutDepth(*key.Material, CullMode::None) != nullptr;
+            }
             const std::optional<PlacedObject> object = m_Renderer->PlaceObject(m_DrawList[key.Item]);
             if (!object)
             {
@@ -289,10 +296,19 @@ namespace Quasar
             }
             if (key.Passes != DrawPasses::Scene)
             {
-                AddToBatches(m_ShadowBatches, {.Mesh = key.Mesh, .Material = nullptr, .First = *object, .Count = 1});
+                AddToBatches(m_ShadowBatches, {.Mesh = key.Mesh, .Material = cutout ? key.Material : nullptr, .First = *object, .Count = 1});
                 ++m_Statistics.ShadowCasters;
             }
         }
+    }
+
+    Pipeline* SceneRenderer::GetCutoutDepth(const Material& material, CullMode culling) const
+    {
+        if (material.GetFloat("AlphaCutoff").value_or(0.0f) <= 0.0f)
+        {
+            return nullptr;
+        }
+        return m_Assets->GetPipelines().GetCutoutDepth(*material.GetSpecification().Pipeline, culling);
     }
 
     void SceneRenderer::AddToBatches(std::vector<Batch>& batches, const Batch& object)
@@ -387,7 +403,14 @@ namespace Quasar
             for (const Batch& batch : m_SceneBatches)
             {
                 const CullMode culling = batch.Material->GetSpecification().Pipeline->GetSpecification().Culling;
-                m_Renderer->Submit(*batch.Mesh, *m_DepthPipelines.at(static_cast<std::size_t>(culling)), batch.First, batch.Count);
+                if (Pipeline* cutout = GetCutoutDepth(*batch.Material, culling); cutout != nullptr)
+                {
+                    m_Renderer->Submit(*batch.Mesh, *cutout, *batch.Material, batch.First, batch.Count);
+                }
+                else
+                {
+                    m_Renderer->Submit(*batch.Mesh, *m_DepthPipelines.at(static_cast<std::size_t>(culling)), batch.First, batch.Count);
+                }
             }
             m_Renderer->EndScene();
         }
@@ -406,7 +429,14 @@ namespace Quasar
         m_Renderer->BeginScene(shadow.View, m_ShadowMap.get(), SceneLights{.Directional = std::nullopt});
         for (const Batch& batch : m_ShadowBatches)
         {
-            m_Renderer->Submit(*batch.Mesh, *m_ShadowPipeline, batch.First, batch.Count);
+            if (batch.Material != nullptr)
+            {
+                m_Renderer->Submit(*batch.Mesh, *GetCutoutDepth(*batch.Material, CullMode::None), *batch.Material, batch.First, batch.Count);
+            }
+            else
+            {
+                m_Renderer->Submit(*batch.Mesh, *m_ShadowPipeline, batch.First, batch.Count);
+            }
         }
         m_Renderer->EndScene();
 
