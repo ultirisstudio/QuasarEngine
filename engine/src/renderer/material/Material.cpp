@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -170,6 +172,19 @@ namespace Quasar
             texture.Bind(m_Specification.Textures[index].Slot);
         }
         m_Changed = false;
+    }
+
+    std::optional<float> Material::GetFloat(std::string_view name) const
+    {
+        const UniformBlockLayout& layout = m_Specification.Uniforms;
+        const std::optional<std::size_t> member = layout.Find(name);
+        if (!member || layout.GetMembers()[*member].Type != UniformType::Float)
+        {
+            return std::nullopt;
+        }
+        float value = 0.0f;
+        std::memcpy(&value, std::next(m_Values.data(), static_cast<std::ptrdiff_t>(layout.GetOffset(*member))), sizeof(value));
+        return value;
     }
 
     void Material::SetValue(std::string_view name, UniformType type, std::span<const std::byte> value)

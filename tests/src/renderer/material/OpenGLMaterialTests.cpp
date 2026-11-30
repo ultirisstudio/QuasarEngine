@@ -348,6 +348,24 @@ TEST_CASE("A value of another type or an unknown name is refused with one warnin
     }
 }
 
+TEST_CASE("A material gives back its float values, and nothing for a name or a type that it does not have")
+{
+    const TestHelpers::ScopedLog log;
+    const Scene scene(Quasar::FramebufferFormat::Rgba8);
+    const Quasar::Scope<Quasar::Shader> shader = scene.CreateShader(ReadUnlitShader());
+    const Quasar::Scope<Quasar::Pipeline> pipeline = scene.CreatePipeline(*shader);
+    const Quasar::Scope<Quasar::Material> material =
+        scene.CreateMaterial({.Pipeline = pipeline.get(), .Uniforms = {{"Color", UniformType::Vec4}, {"Cutoff", UniformType::Float}}});
+
+    CHECK(material->GetFloat("Cutoff") == 0.0f);
+    material->SetFloat("Cutoff", 0.25f);
+    material->SetVec4("Color", glm::vec4(0.5f));
+    CHECK(material->GetFloat("Cutoff") == 0.25f);
+    CHECK_FALSE(material->GetFloat("Color").has_value());
+    CHECK_FALSE(material->GetFloat("Missing").has_value());
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
 TEST_CASE("The unlit shader of the engine draws the texture of its material multiplied by its color, converted from sRGB to linear")
 {
     const TestHelpers::ScopedLog log;
