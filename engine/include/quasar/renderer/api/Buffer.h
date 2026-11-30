@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <type_traits>
+#include <vector>
 
 namespace Quasar
 {
@@ -287,6 +288,49 @@ namespace Quasar
 
     private:
         std::size_t m_ElementSize = 0;
+        std::uint32_t m_Binding = 0;
+    };
+
+    /// @brief A storage block that the shaders of the graphics card write and read, such as the lists that a compute
+    /// shader makes for the next draws.
+    ///
+    /// It is created with GraphicsContext::CreateStorageBuffer() with its size and the binding of the block, the N of
+    /// `layout(std430, binding = N) buffer Lists { ... };`, and starts filled with zeros. Bind() makes the next draws and
+    /// dispatches use it, and GraphicsContext::DispatchCompute() makes what a compute shader wrote visible to them.
+    /// Read() copies the content back, for example to check it in a test.
+    class StorageBuffer
+    {
+    public:
+        virtual ~StorageBuffer() = default;
+
+        StorageBuffer(const StorageBuffer&) = delete;
+        StorageBuffer& operator=(const StorageBuffer&) = delete;
+        StorageBuffer(StorageBuffer&&) = delete;
+        StorageBuffer& operator=(StorageBuffer&&) = delete;
+
+        /// @brief Returns true if a storage buffer of this size can be created, whatever the graphics API. It must not be
+        /// 0. The reason a buffer is refused is logged as an engine error.
+        static bool IsValid(std::size_t size);
+
+        /// @brief Makes the next draws and dispatches read and write the storage block of the binding of this buffer in
+        /// it.
+        virtual void Bind() = 0;
+
+        /// @brief Returns a copy of the content, which waits for the graphics card to finish the commands that write it.
+        virtual std::vector<std::byte> Read() const = 0;
+
+        /// @brief Returns the size, in bytes.
+        std::size_t GetSize() const { return m_Size; }
+
+        /// @brief Returns the binding of the storage block that the buffer holds.
+        std::uint32_t GetBinding() const { return m_Binding; }
+
+    protected:
+        /// @brief Keeps the size, which must be valid, and the binding. See IsValid().
+        StorageBuffer(std::size_t size, std::uint32_t binding);
+
+    private:
+        std::size_t m_Size = 0;
         std::uint32_t m_Binding = 0;
     };
 }

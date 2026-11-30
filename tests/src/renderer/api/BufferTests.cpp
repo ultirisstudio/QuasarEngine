@@ -44,7 +44,7 @@ TEST_CASE("A vertex buffer needs a valid layout and a whole number of vertices")
     }
 }
 
-TEST_CASE("Index buffers and uniform buffers cannot be empty")
+TEST_CASE("Index buffers, uniform buffers and storage buffers cannot be empty")
 {
     {
         const TestHelpers::ScopedLog log;
@@ -66,6 +66,16 @@ TEST_CASE("Index buffers and uniform buffers cannot be empty")
     {
         const TestHelpers::ScopedLog log;
         CHECK_FALSE(Quasar::UniformBuffer::IsValid(0));
+        CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+    }
+    {
+        const TestHelpers::ScopedLog log;
+        CHECK(Quasar::StorageBuffer::IsValid(1));
+        CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+    }
+    {
+        const TestHelpers::ScopedLog log;
+        CHECK_FALSE(Quasar::StorageBuffer::IsValid(0));
         CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
     }
 }
