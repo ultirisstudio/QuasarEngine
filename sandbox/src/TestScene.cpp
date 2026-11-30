@@ -29,9 +29,9 @@ namespace Quasar::Sandbox
         constexpr float GroundTileSize = 2.0f;
         constexpr float BulbSize = 0.25f;
         constexpr float BulbBrightness = 3.0f;
-        constexpr float LightIntensity = 6.0f;
-        constexpr std::size_t GapsPerLight = 5;
-        constexpr std::size_t MaxLightsPerSide = 3;
+        constexpr float LightBrightness = 0.06f;
+        constexpr float LightReach = 0.75f;
+        constexpr int MaxLightsPerSide = 16;
         constexpr std::array<glm::vec3, 6> LightColors{glm::vec3(1.0f, 0.6f, 0.3f), glm::vec3(0.3f, 0.5f, 1.0f), glm::vec3(0.4f, 1.0f, 0.4f),
                                                        glm::vec3(1.0f, 0.3f, 0.8f), glm::vec3(1.0f, 0.9f, 0.3f), glm::vec3(0.3f, 1.0f, 1.0f)};
         constexpr std::string_view GroundMaterial = "Ground";
@@ -130,9 +130,11 @@ namespace Quasar::Sandbox
     void TestScene::BuildCube()
     {
         DestroyCube();
+        m_LightsPerSide = std::min(m_LightsPerSide, GetMostLightsPerSide());
         const std::size_t side = CubeSides.at(m_CubeSize);
         const float start = -0.5f * m_Spacing * static_cast<float>(side - 1);
-        m_CubeEntities.reserve((side * side * side) + (MaxLightsPerSide * MaxLightsPerSide * MaxLightsPerSide));
+        const auto lights = static_cast<std::size_t>(m_LightsPerSide);
+        m_CubeEntities.reserve((side * side * side) + (lights * lights * lights));
         for (std::size_t y = 0; y < side; ++y)
         {
             for (std::size_t z = 0; z < side; ++z)
@@ -172,7 +174,12 @@ namespace Quasar::Sandbox
     void TestScene::PlaceLights(std::size_t side, float start)
     {
         const std::size_t gaps = side - 1;
-        const std::size_t count = std::clamp((gaps + GapsPerLight - 1) / GapsPerLight, std::size_t{1}, MaxLightsPerSide);
+        const auto count = static_cast<std::size_t>(m_LightsPerSide);
+        if (count == 0)
+        {
+            return;
+        }
+        const float lightGap = m_Spacing * static_cast<float>(side) / static_cast<float>(count);
         const auto gapPosition = [this, gaps, count, start](std::size_t light)
         {
             const std::size_t gap = (((2 * light) + 1) * gaps) / (2 * count);
@@ -189,8 +196,8 @@ namespace Quasar::Sandbox
                     Entity bulb = AddObject("Point light", AssetManager::SphereMesh, m_BulbMaterials.at(colorIndex),
                                             {.Position = position, .Scale = glm::vec3(BulbSize)});
                     bulb.Get<MeshRendererComponent>().CastShadows = false;
-                    bulb.Add<PointLightComponent>(
-                        PointLightComponent{.Color = LightColors.at(colorIndex), .Intensity = LightIntensity, .Range = 3.0f * m_Spacing});
+                    bulb.Add<PointLightComponent>(PointLightComponent{
+                        .Color = LightColors.at(colorIndex), .Intensity = LightBrightness * lightGap * lightGap, .Range = LightReach * lightGap});
                     ++m_LightCount;
                 }
             }
@@ -210,6 +217,11 @@ namespace Quasar::Sandbox
             tiled.Values.insert_or_assign("Tiling", glm::vec2(m_GroundSize / GroundTileSize));
             m_Assets->SetDescription(m_GroundMaterial, std::move(tiled));
         }
+    }
+
+    int TestScene::GetMostLightsPerSide() const
+    {
+        return std::min(static_cast<int>(CubeSides.at(m_CubeSize)) - 1, MaxLightsPerSide);
     }
 
     Entity TestScene::AddObject(std::string name, AssetHandle<Mesh> mesh, AssetHandle<Material> material, const TransformComponent& transform)
@@ -255,6 +267,8 @@ namespace Quasar::Sandbox
             ImGui::EndCombo();
         }
         ImGui::SliderFloat("Spacing", &m_Spacing, 1.5f, 4.0f, "%.1f");
+        rebuild = ImGui::IsItemDeactivatedAfterEdit() || rebuild;
+        ImGui::SliderInt("Lights per side", &m_LightsPerSide, 0, GetMostLightsPerSide());
         rebuild = ImGui::IsItemDeactivatedAfterEdit() || rebuild;
         rebuild = ImGui::Checkbox("Spin the objects", &m_Spin) || rebuild;
         if (rebuild)
