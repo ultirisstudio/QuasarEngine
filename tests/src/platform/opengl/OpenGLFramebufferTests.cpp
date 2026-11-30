@@ -213,13 +213,12 @@ TEST_CASE("No framebuffer is created from a specification that cannot be drawn i
     const TestHelpers::ScopedLog log;
     const Quasar::Scope<Quasar::Window> window = TestHelpers::CreateWindowWithContext();
     REQUIRE(window != nullptr);
-    const std::array<FramebufferSpecification, 9> specifications{{
+    const std::array<FramebufferSpecification, 8> specifications{{
         {.Width = 0},
         {.Height = 0},
         {.Attachments = {}},
         {.Attachments = {FramebufferFormat::Depth24Stencil8, FramebufferFormat::Depth24Stencil8}},
         {.Attachments = {FramebufferFormat::Depth24Stencil8, FramebufferFormat::Depth32F}},
-        {.Attachments = {FramebufferFormat::Depth32F}, .Samples = 4},
         {.Samples = 0},
         {.Samples = 1024},
         {.Width = 1'000'000},
@@ -379,6 +378,45 @@ void main()
     target->BindDepthValues(3);
     stencil->BindDepthValues(3);
     CHECK(TestHelpers::CountErrors("no Depth32F attachment") == 2);
+}
+
+TEST_CASE("The depth of a multisampled framebuffer is copied into one of one sample per pixel, which the shaders read")
+{
+    const TestHelpers::ScopedLog log;
+    const Quasar::Scope<Quasar::Window> window = TestHelpers::CreateWindowWithContext();
+    REQUIRE(window != nullptr);
+    const Quasar::Scope<Quasar::Framebuffer> multisampled =
+        CreateFramebuffer(*window, {.Width = 4, .Height = 2, .Attachments = {FramebufferFormat::Rgba8, FramebufferFormat::Depth32F}, .Samples = 4});
+    const Quasar::Scope<Quasar::Framebuffer> single = CreateFramebuffer(*window, {.Width = 4, .Height = 2, .Attachments = {FramebufferFormat::Depth32F}});
+    REQUIRE(multisampled != nullptr);
+    REQUIRE(single != nullptr);
+    multisampled->ClearDepthStencil(0.25f);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(2, 0, 2, 2);
+    multisampled->ClearDepthStencil(0.75f);
+    glDisable(GL_SCISSOR_TEST);
+
+    multisampled->CopyDepth(*single);
+
+    std::array<float, 8> depths{};
+    single->Bind();
+    glReadPixels(0, 0, 4, 2, GL_DEPTH_COMPONENT, GL_FLOAT, depths.data());
+    single->Unbind();
+    CHECK(depths == std::array<float, 8>{0.25f, 0.25f, 0.75f, 0.75f, 0.25f, 0.25f, 0.75f, 0.75f});
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+
+    const Quasar::Scope<Quasar::Framebuffer> wider = CreateFramebuffer(*window, {.Width = 8, .Height = 2, .Attachments = {FramebufferFormat::Depth32F}});
+    const Quasar::Scope<Quasar::Framebuffer> stencil = CreateFramebuffer(*window, {.Width = 4, .Height = 2});
+    REQUIRE(wider != nullptr);
+    REQUIRE(stencil != nullptr);
+    multisampled->CopyDepth(*wider);
+    CHECK(TestHelpers::CountErrors("into one of 8x2 pixels") == 1);
+    multisampled->CopyDepth(*stencil);
+    CHECK(TestHelpers::CountErrors("of the same format") == 1);
+    multisampled->BindDepthValues(3);
+    CHECK(TestHelpers::CountErrors("copy it with CopyDepth()") == 1);
+    CHECK(glGetError() == GL_NO_ERROR);
 }
 
 TEST_CASE("A framebuffer has attachments of one channel, of 8 bits from 0 to 1 or of a 32-bit float")

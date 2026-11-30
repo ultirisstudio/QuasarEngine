@@ -39,6 +39,7 @@ namespace Quasar
         void BindColorTexture(std::uint32_t attachment, std::uint32_t slot) const override;
         void BindDepthTexture(std::uint32_t slot) const override;
         void BindDepthValues(std::uint32_t slot) const override;
+        void CopyDepth(Framebuffer& target) const override;
         ImTextureID GetImGuiTexture(std::uint32_t attachment) const override;
 
     private:
