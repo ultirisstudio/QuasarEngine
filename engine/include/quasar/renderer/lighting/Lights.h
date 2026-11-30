@@ -21,6 +21,7 @@
 namespace Quasar
 {
     class Environment;
+    class FogHistory;
 
     /// The number of clusters of the view across, up and in depth, in which the Renderer sorts the point and spot lights
     /// of a scene so that each pixel only goes through the lights that can reach it. See Renderer.
@@ -116,5 +117,8 @@ namespace Quasar
         SceneAmbientOcclusion AmbientOcclusion{};                         ///< How much ambient light reaches each pixel.
         SceneEnvironment Environment{};                                   ///< The light that surrounds the scene.
         std::optional<HeightFog> Fog{};                                   ///< The fog, if the scene has one.
+        /// The frames that the volume of the fog of this view keeps, to blend each frame with the previous ones, or
+        /// nullptr to compute each frame alone. It must stay alive until Renderer::EndScene().
+        Quasar::FogHistory* FogHistory = nullptr;
     };
 }

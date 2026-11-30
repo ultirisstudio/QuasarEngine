@@ -17,6 +17,7 @@
 #include <quasar/renderer/effects/AmbientOcclusion.h>
 #include <quasar/renderer/effects/FullscreenPass.h>
 #include <quasar/renderer/effects/PostProcessing.h>
+#include <quasar/renderer/lighting/FogHistory.h>
 #include <quasar/renderer/lighting/Lights.h>
 #include <quasar/renderer/lighting/Shadows.h>
 #include <quasar/renderer/material/Material.h>
@@ -109,7 +110,8 @@ namespace Quasar
         /// color, and lights the scene: see SceneLights::Environment.
         ///
         /// The fog of the first FogComponent hides the meshes and the sky, which it treats as endlessly far: see
-        /// HeightFog. The background color, drawn without a sky, is not fogged.
+        /// HeightFog. The background color, drawn without a sky, is not fogged. The volume of the fog blends each frame
+        /// with the previous ones, in a FogHistory of the scene renderer: see SceneLights::FogHistory.
         ///
         /// Each step is a section of the profiler of the graphics context: "Gather and cull", "Sort and batch",
         /// "Shadows", "Depth prepass", "Ambient occlusion", "Scene", "Sky" and "Post-processing", which holds a section
@@ -164,6 +166,7 @@ namespace Quasar
             Scope<Shader> SkyShader;
             Scope<Pipeline> SkyPipeline;
             Scope<FullscreenPass> SkyPass;
+            Scope<Quasar::FogHistory> FogHistory;
         };
 
         enum class DrawPasses : std::uint8_t
@@ -215,6 +218,7 @@ namespace Quasar
         Scope<Framebuffer> m_ShadowMap;
         Scope<Framebuffer> m_DepthPrepass;
         Scope<AmbientOcclusion> m_AmbientOcclusion;
+        Scope<FogHistory> m_FogHistory;
         Scope<Shader> m_SkyShader;
         Scope<Pipeline> m_SkyPipeline;
         Scope<FullscreenPass> m_SkyPass;

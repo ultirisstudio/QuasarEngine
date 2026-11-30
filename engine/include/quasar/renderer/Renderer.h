@@ -91,6 +91,10 @@ namespace Quasar
     ///     mat4 u_FogViewToWorld; // The inverse of the view of the camera.
     ///     vec4 u_FogVolume;      // 1 with a volume, the depth where it ends, and the scale and the bias of the log of the depth.
     ///     vec4 u_FogAlbedo;      // The linear color of the fog in rgb, and the depth where the volume starts in w.
+    ///     mat4 u_FogPreviousViewProjection; // The view projection of the previous frame of the FogHistory.
+    ///     vec4 u_FogPreviousDepth;          // The row of its view that gives minus the depth of a point.
+    ///     vec4 u_FogHistory;     // 1 to blend with the history, the share of the new frame, and the previous scale and bias.
+    ///     vec4 u_FogJitter;      // The offset of the point that each cell lights, in cells, from -0.5 to 0.5.
     /// };
     /// layout(std430, binding = 3) readonly buffer LocalLights
     /// {
@@ -128,7 +132,8 @@ namespace Quasar
     /// result is read from the slot ShaderBindings::FogVolumeMap, with `layout(binding = 11) uniform sampler3D
     /// u_FogVolumeMap;`: the light that the fog scatters toward the camera in rgb, and the share of the light that goes
     /// through in alpha, at the end of each slice of depth. The slices grow with the depth as the ones of the clusters.
-    /// It is a section "Fog volume" of the profiler.
+    /// With a SceneLights::FogHistory, the first compute shader blends each cell with the cell of the previous frame
+    /// at the same place in the world. It is a section "Fog volume" of the profiler.
     ///
     /// The vertex shaders read the object of each instance with `u_Objects[gl_BaseInstanceARB + gl_InstanceID]`, after
     /// `#extension GL_ARB_shader_draw_parameters : require` on the line after `#version`.
