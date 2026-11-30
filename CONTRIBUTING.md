@@ -141,9 +141,15 @@ Test what the code does, not more and not less:
 - The same behavior is tested on Windows and Linux. A test is limited to one platform only for code that only exists
   on that platform, or when it needs a tool that only exists there, such as the options of the Mesa driver on Linux.
 
+Each test runs in its own process, and the test presets run 4 of them at a time, as many as the CI runners have cores.
+Add `-j <count>` to run more of them at a time, for example `ctest --preset <preset> -j 16` on a computer with 16 cores.
+
 The tests create hidden windows with SDL, and send them input by putting SDL events in the queue, as the system does.
 On Linux, they use the X11 driver of SDL, which supports the ImGui windows that leave the main window, so they need an
-X server. On a computer without a desktop, run them with `xvfb-run -a ctest --preset <preset>`, from the `xvfb` package.
+X server. On a computer without a desktop, run them with
+`xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" ctest --preset <preset>`, from the `xvfb` package. Without
+`-noreset`, the server resets each time its last window closes, and the windows of the tests that run at the same time
+cannot connect while it resets.
 Tests that need an OpenGL context create their windows with `TestHelpers::CreateWindowWithContext()` or
 `TestHelpers::CreateApplicationWithContext()`, and use the installed driver. The CI installs the Mesa software driver,
 because its runners have no GPU. The window of the editor and the ImGui windows that a test moves outside the main window
@@ -200,7 +206,7 @@ cmake --build --preset linux-gcc-coverage
 ninja -C build/linux-gcc-coverage -t cleandead
 find build/linux-gcc-coverage -name '*.gcno' -exec sh -c 'for file; do [ -e "${file%.gcno}.o" ] || rm "$file"; done' sh {} +
 find build/linux-gcc-coverage -name '*.gcda' -delete
-xvfb-run -a ctest --preset linux-gcc-coverage
+xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" ctest --preset linux-gcc-coverage
 mkdir -p build/coverage && gcovr --html-nested build/coverage/index.html --print-summary
 ```
 

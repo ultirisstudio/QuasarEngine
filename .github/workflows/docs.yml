@@ -133,7 +133,7 @@ jobs:
           find build/$PRESET -name '*.gcda' -delete
 
       - name: Test
-        run: xvfb-run -a ctest --preset $PRESET
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" ctest --preset $PRESET
 
       - name: Generate the coverage report
         run: |
