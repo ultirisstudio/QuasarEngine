@@ -55,6 +55,8 @@ namespace Quasar
         std::uint32_t Objects = 0;        ///< The entities with a mesh and a material.
         std::uint32_t VisibleObjects = 0; ///< The ones that can be in the view of the camera, drawn into the image.
         std::uint32_t ShadowCasters = 0;  ///< The ones that cast shadows and can be in the view of the light, drawn into the shadow map.
+        std::uint32_t Lights = 0;         ///< The point and spot lights.
+        std::uint32_t VisibleLights = 0;  ///< The ones whose range can reach the view of the camera, sorted into its clusters.
 
         /// @brief Compares all the counts.
         bool operator==(const SceneRendererStatistics&) const = default;
@@ -185,6 +187,7 @@ namespace Quasar
         bool GatherLights(Scene& scene);
         void GatherSky(Scene& scene);
         void GatherDrawList(Scene& scene, const Frustum& view, const std::optional<Frustum>& light);
+        void CullLights(const Frustum& view);
         void BuildBatches();
         static void AddToBatches(std::vector<Batch>& batches, const Batch& object);
         DirectionalShadow RenderShadows(const ShadowCamera& shadow);
