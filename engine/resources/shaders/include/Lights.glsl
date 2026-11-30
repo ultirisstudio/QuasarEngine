@@ -9,7 +9,7 @@ layout(std140, binding = 3) uniform Lights
     vec4 u_Environment;
     vec4 u_EnvironmentDiffuse[9];
     vec4 u_Fog;
-    vec4 u_FogAmbient;
+    vec4 u_FogColor;
     vec4 u_FogSun;
 };
 

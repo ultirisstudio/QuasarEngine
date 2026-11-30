@@ -13,9 +13,14 @@ float GetFogPhase(float cosine)
     return (1.0 - anisotropy * anisotropy) / (spread * sqrt(spread));
 }
 
+vec3 GetFogAmbient(vec3 direction)
+{
+    return u_FogColor.rgb * GetEnvironmentReflection(direction, 1.0);
+}
+
 vec3 GetFogColor(vec3 direction)
 {
-    return u_FogAmbient.rgb + u_FogSun.rgb * GetFogPhase(dot(direction, -u_DirectionalDirection));
+    return GetFogAmbient(direction) + u_FogSun.rgb * GetFogPhase(dot(direction, -u_DirectionalDirection));
 }
 
 float GetFogDensity(float height)

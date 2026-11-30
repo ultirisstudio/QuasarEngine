@@ -35,7 +35,7 @@ namespace Quasar
             glm::vec4 Environment{0.0f};
             std::array<glm::vec4, 9> EnvironmentDiffuse{};
             glm::vec4 Fog{0.0f};
-            glm::vec4 FogAmbient{0.0f};
+            glm::vec4 FogColor{0.0f};
             glm::vec4 FogSun{0.0f};
         };
 
@@ -79,7 +79,7 @@ namespace Quasar
             }
             const glm::vec3 color = SrgbToLinear(glm::max(fog->Color, glm::vec3(0.0f)));
             data.Fog = {fog->Density, std::max(fog->Falloff, 0.0f), fog->Height, std::clamp(fog->MaxOpacity, 0.0f, 1.0f)};
-            data.FogAmbient = glm::vec4(color * glm::vec3(data.EnvironmentDiffuse[0]), 0.0f);
+            data.FogColor = glm::vec4(color, 0.0f);
             data.FogSun = glm::vec4(color * data.DirectionalColor * std::max(fog->SunScattering, 0.0f), std::clamp(fog->Anisotropy, -0.9f, 0.9f));
         }
 

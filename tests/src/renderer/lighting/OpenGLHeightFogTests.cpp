@@ -1,5 +1,6 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/NullWindow.h"
+#include "helpers/RenderHelpers.h"
 
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
@@ -9,6 +10,7 @@
 #include <quasar/renderer/Renderer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
+#include <quasar/renderer/lighting/Environment.h>
 #include <quasar/renderer/lighting/Fog.h>
 #include <quasar/renderer/lighting/FogHistory.h>
 #include <quasar/renderer/lighting/Lights.h>
@@ -78,11 +80,16 @@ namespace
 
         Image Render(Quasar::Material& material, const Quasar::Camera& camera, const Quasar::SceneLights& lights) const
         {
+            return Render(material, camera, lights,
+                          glm::scale(glm::rotate(glm::mat4(1.0f), glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f)), glm::vec3(GroundSize)));
+        }
+
+        Image Render(Quasar::Material& material, const Quasar::Camera& camera, const Quasar::SceneLights& lights, const glm::mat4& surface) const
+        {
             m_Framebuffer->ClearColor(0, glm::vec4(0.0f));
             m_Framebuffer->ClearDepthStencil();
             m_Renderer->BeginScene(camera, m_Framebuffer.get(), lights);
-            const glm::mat4 ground = glm::scale(glm::rotate(glm::mat4(1.0f), glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f)), glm::vec3(GroundSize));
-            m_Renderer->Submit(*m_Quad, material, ground);
+            m_Renderer->Submit(*m_Quad, material, surface);
             m_Renderer->EndScene();
             GetContext().EndFrame();
 
@@ -272,6 +279,44 @@ TEST_CASE("Every pipeline of the engine hides its surfaces in the fog")
             }
         }
     }
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("With an environment, the fog takes the colors of the blurred sky in each direction, above and below the horizon")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    const Quasar::Scope<Quasar::Material> wall = CreateGround(fixture);
+    constexpr glm::vec3 sky{0.1f, 0.2f, 1.0f};
+    constexpr glm::vec3 ground{0.3f, 0.6f, 0.1f};
+    const Quasar::Scope<Quasar::Environment> environment = TestHelpers::CreateHorizonEnvironment(fixture.GetContext(), sky, ground);
+    Quasar::Camera camera;
+    camera.SetPerspective({.VerticalFov = glm::radians(90.0f), .Near = 0.1f, .Far = 100.0f});
+    const glm::mat4 facing = glm::scale(glm::translate(glm::mat4(1.0f), {0.0f, 0.0f, -50.0f}), glm::vec3(400.0f));
+    const Quasar::HeightFog fog{.Color = glm::vec3(1.0f), .Density = 1000.0f, .Falloff = 0.0f, .SunScattering = 0.0f};
+
+    for (const float volume : {0.0f, 20.0f})
+    {
+        CAPTURE(volume);
+        Quasar::HeightFog volumetric = fog;
+        volumetric.VolumeDistance = volume;
+        const Image image = fixture.Render(
+            *wall, camera, {.Directional = std::nullopt, .Environment = {.Map = environment.get(), .Intensity = 2.0f}, .Fog = volumetric}, facing);
+        const auto row = [&image](std::uint32_t y) { return glm::vec3(image[(std::size_t{y} * Size) + (Size / 2)]); };
+        const glm::vec3 top = row(Size - 1);
+        const glm::vec3 bottom = row(0);
+        CHECK(top.z > top.y * 1.5f);
+        CHECK(bottom.y > bottom.z);
+        CHECK(top.z > 1.0f);
+        for (std::uint32_t y = 1; y < Size; ++y)
+        {
+            CAPTURE(y);
+            CHECK(row(y).z >= row(y - 1).z - 1e-3f);
+            CHECK(row(y).y <= row(y - 1).y + 1e-3f);
+        }
+        CHECK(glm::all(glm::lessThan(glm::abs(row(Size / 2) - row((Size / 2) - 1)), glm::vec3(0.1f))));
+    }
+    CHECK(glGetError() == GL_NO_ERROR);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 

@@ -83,7 +83,7 @@ namespace Quasar
     ///     vec4 u_Environment;          // 1 with an environment, Environment::GetRoughLevel() and the intensity.
     ///     vec4 u_EnvironmentDiffuse[9]; // SphericalHarmonics::GetDiffuseCoefficients() by the intensity, in rgb.
     ///     vec4 u_Fog;                  // HeightFog::Density, Falloff, Height and MaxOpacity, all 0 without a fog.
-    ///     vec4 u_FogAmbient;           // The linear color of the fog by u_EnvironmentDiffuse[0], in rgb.
+    ///     vec4 u_FogColor;             // The linear color of the fog, in rgb.
     ///     vec4 u_FogSun;               // The linear color of the fog by u_DirectionalColor and SunScattering, in rgb,
     ///                                  // and HeightFog::Anisotropy in w.
     /// };
