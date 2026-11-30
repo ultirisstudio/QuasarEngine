@@ -142,6 +142,18 @@ namespace Quasar
         BindPart(part);
     }
 
+    StorageBuffer::StorageBuffer(std::size_t size, std::uint32_t binding) : m_Size(size), m_Binding(binding) {}
+
+    bool StorageBuffer::IsValid(std::size_t size)
+    {
+        if (size == 0)
+        {
+            QUASAR_ENGINE_ERROR("Cannot create an empty storage buffer");
+            return false;
+        }
+        return true;
+    }
+
     FrameStorageBuffer::FrameStorageBuffer(std::size_t elementSize, std::uint32_t binding) : m_ElementSize(elementSize), m_Binding(binding) {}
 
     bool FrameStorageBuffer::IsValid(std::size_t elementSize)

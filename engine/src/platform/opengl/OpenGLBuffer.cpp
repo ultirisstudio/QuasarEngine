@@ -11,6 +11,7 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace Quasar
 {
@@ -42,6 +43,22 @@ namespace Quasar
             {
                 QUASAR_ENGINE_ERROR("Cannot create a uniform buffer for the binding {}: OpenGL has the bindings 0 to {}", binding,
                                     limits.UniformBufferBindings - 1);
+                return false;
+            }
+            return true;
+        }
+
+        bool FitsStorageLimits(const OpenGLLimits& limits, std::size_t size, std::uint32_t binding)
+        {
+            if (size > limits.StorageBlockSize)
+            {
+                QUASAR_ENGINE_ERROR("Cannot create a storage buffer of {} bytes: OpenGL allows at most {}", size, limits.StorageBlockSize);
+                return false;
+            }
+            if (binding >= limits.StorageBufferBindings)
+            {
+                QUASAR_ENGINE_ERROR("Cannot create a storage buffer for the binding {}: OpenGL has the bindings 0 to {}", binding,
+                                    limits.StorageBufferBindings - 1);
                 return false;
             }
             return true;
@@ -137,6 +154,39 @@ namespace Quasar
     void OpenGLUniformBuffer::Write(std::span<const std::byte> data, std::size_t offset)
     {
         WriteStorage(m_Device->GetStatistics(), m_Buffer, offset, data.data(), data.size());
+    }
+
+    OpenGLStorageBuffer::OpenGLStorageBuffer(std::size_t size, std::uint32_t binding, OpenGLDevice& device)
+        : StorageBuffer(size, binding), m_Device(&device), m_Buffer(CreateStorage(nullptr, size))
+    {
+        glClearNamedBufferData(m_Buffer, GL_R8, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+    }
+
+    OpenGLStorageBuffer::~OpenGLStorageBuffer()
+    {
+        m_Device->GetState().ForgetBuffer(m_Buffer);
+        glDeleteBuffers(1, &m_Buffer);
+    }
+
+    Scope<OpenGLStorageBuffer> OpenGLStorageBuffer::Create(std::size_t size, std::uint32_t binding, OpenGLDevice& device)
+    {
+        if (!IsValid(size) || !FitsStorageLimits(device.GetLimits(), size, binding))
+        {
+            return nullptr;
+        }
+        return Scope<OpenGLStorageBuffer>(new OpenGLStorageBuffer(size, binding, device));
+    }
+
+    void OpenGLStorageBuffer::Bind()
+    {
+        m_Device->GetState().BindStorageBufferRange(GetBinding(), m_Buffer, 0, static_cast<GLsizeiptr>(GetSize()));
+    }
+
+    std::vector<std::byte> OpenGLStorageBuffer::Read() const
+    {
+        std::vector<std::byte> content(GetSize());
+        glGetNamedBufferSubData(m_Buffer, 0, static_cast<GLsizeiptr>(content.size()), content.data());
+        return content;
     }
 
     OpenGLFrameUniformBuffer::OpenGLFrameUniformBuffer(std::size_t partSize, std::uint32_t binding, OpenGLDevice& device)

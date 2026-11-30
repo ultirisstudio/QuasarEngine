@@ -307,9 +307,9 @@ TEST_CASE("The scene renderer draws the meshes that share a mesh and a material 
 
     render();
     const Quasar::RenderStatistics twoMaterials = render();
-    const std::uint32_t cameraAndLights = 2;
+    const std::uint32_t sceneBlocks = 3;
     const std::uint32_t materials = 2;
-    CHECK(twoMaterials.UniformBufferBinds == cameraAndLights + materials);
+    CHECK(twoMaterials.UniformBufferBinds == sceneBlocks + materials);
     CHECK(twoMaterials.StorageBufferBinds == 1);
     for (int pixel = 0; pixel < 8; ++pixel)
     {
@@ -551,7 +551,7 @@ TEST_CASE("The scene framebuffer takes the size of the target, or of the window,
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
-TEST_CASE("The scene renderer lights the scene with its point and spot lights, at their places in the world")
+TEST_CASE("The scene renderer lights the scene with its point and spot lights, at their places in the world, and skips the ones out of view")
 {
     const TestHelpers::ScopedLog log;
     Fixture fixture;
@@ -576,8 +576,12 @@ TEST_CASE("The scene renderer lights the scene with its point and spot lights, a
     CHECK(IsNear(render(), {184, 184, 184, 255}));
     bulb.Intensity = 1.0f;
     CHECK(IsNear(render(), fullyLit));
+    CHECK(fixture.GetSceneRenderer().GetStatistics().Lights == 1);
+    CHECK(fixture.GetSceneRenderer().GetStatistics().VisibleLights == 1);
     holder.Get<TransformComponent>().Position = {0.0f, 0.0f, 20.0f};
     CHECK(IsNear(render(), Black));
+    CHECK(fixture.GetSceneRenderer().GetStatistics().Lights == 1);
+    CHECK(fixture.GetSceneRenderer().GetStatistics().VisibleLights == 0);
 
     const Entity rig = fixture.GetScene().CreateEntity("Rig");
     rig.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -586,6 +590,8 @@ TEST_CASE("The scene renderer lights the scene with its point and spot lights, a
     torch.Add<SpotLightComponent>();
     REQUIRE(torch.SetParent(rig, false));
     CHECK(IsNear(render(), fullyLit));
+    CHECK(fixture.GetSceneRenderer().GetStatistics().Lights == 2);
+    CHECK(fixture.GetSceneRenderer().GetStatistics().VisibleLights == 1);
     rig.Get<TransformComponent>().Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
     CHECK(IsNear(render(), Black));
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
@@ -955,7 +961,7 @@ TEST_CASE("The ambient occlusion sees the sides of the meshes that their materia
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
-TEST_CASE("The scene renderer measures each of its steps, from the culling to the post-processing")
+TEST_CASE("The scene renderer measures each of its steps, from the culling to the post-processing, with the sorting of the lights")
 {
     const TestHelpers::ScopedLog log;
     Fixture fixture;
@@ -963,6 +969,7 @@ TEST_CASE("The scene renderer measures each of its steps, from the culling to th
     Quasar::FrameProfiler& profiler = fixture.GetContext().GetProfiler();
     profiler.SetEnabled(true);
     REQUIRE(fixture.GetSceneRenderer().GetPostProcessing().Add(Quasar::Bloom::Create(fixture.GetContext())) != nullptr);
+    fixture.GetScene().CreateEntity("Lamp").Add<PointLightComponent>(PointLightComponent{.Range = 2.0f});
 
     for (std::size_t frame = 0; frame <= Quasar::FrameProfiler::FramesInFlight && profiler.GetTimings().empty(); ++frame)
     {
@@ -979,8 +986,9 @@ TEST_CASE("The scene renderer measures each of its steps, from the culling to th
         CHECK(timing.GpuMilliseconds >= 0.0);
     }
     const std::vector<std::pair<std::string, std::uint32_t>> expected{
-        {"Gather and cull", 0}, {"Sort and batch", 0}, {"Shadows", 0},         {"Depth prepass", 0}, {"Ambient occlusion", 0}, {"Occlusion", 1}, {"Blur", 1},
-        {"Upsample", 1},        {"Scene", 0},          {"Post-processing", 0}, {"Bloom", 1},         {"Tone mapping", 1}};
+        {"Gather and cull", 0}, {"Sort and batch", 0}, {"Shadows", 0},     {"Depth prepass", 0}, {"Ambient occlusion", 0},
+        {"Occlusion", 1},       {"Blur", 1},           {"Upsample", 1},    {"Scene", 0},         {"Light culling", 1},
+        {"Post-processing", 0}, {"Bloom", 1},          {"Tone mapping", 1}};
     CHECK(sections == expected);
     CHECK(profiler.GetFrameGpuMilliseconds() > 0.0);
     profiler.SetEnabled(false);

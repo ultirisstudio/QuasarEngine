@@ -1,5 +1,6 @@
 #include <quasar/renderer/Renderer.h>
 
+#include <renderer/lighting/LightClusters.h>
 #include <renderer/lighting/LightsBuffer.h>
 
 #include <quasar/log/Log.h>
@@ -11,6 +12,7 @@
 #include <glm/gtc/matrix_inverse.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
 #include <array>
@@ -67,9 +69,9 @@ namespace Quasar
     }
 
     Renderer::Renderer(GraphicsContext& context, Scope<FrameUniformBuffer> camera, Scope<FrameStorageBuffer> objects, Scope<LightsBuffer> lights,
-                       Scope<Texture2D> reflectionLookup)
+                       Scope<LightClusters> clusters, Scope<Texture2D> reflectionLookup)
         : m_Context(&context), m_CameraBuffer(std::move(camera)), m_ObjectBuffer(std::move(objects)), m_LightsBuffer(std::move(lights)),
-          m_ReflectionLookup(std::move(reflectionLookup))
+          m_LightClusters(std::move(clusters)), m_ReflectionLookup(std::move(reflectionLookup))
     {
     }
 
@@ -80,12 +82,14 @@ namespace Quasar
         Scope<FrameUniformBuffer> camera = context.CreateFrameUniformBuffer(sizeof(CameraData), ShaderBindings::Camera);
         Scope<FrameStorageBuffer> objects = context.CreateFrameStorageBuffer(sizeof(ObjectData), ShaderBindings::Objects);
         Scope<LightsBuffer> lights = LightsBuffer::Create(context);
+        Scope<LightClusters> clusters = LightClusters::Create(context);
         Scope<Texture2D> reflectionLookup = CreateReflectionLookup(context);
-        if (camera == nullptr || objects == nullptr || lights == nullptr || reflectionLookup == nullptr)
+        if (camera == nullptr || objects == nullptr || lights == nullptr || clusters == nullptr || reflectionLookup == nullptr)
         {
             return nullptr;
         }
-        return Scope<Renderer>(new Renderer(context, std::move(camera), std::move(objects), std::move(lights), std::move(reflectionLookup)));
+        return Scope<Renderer>(
+            new Renderer(context, std::move(camera), std::move(objects), std::move(lights), std::move(clusters), std::move(reflectionLookup)));
     }
 
     void Renderer::BeginScene(const Camera& camera, Framebuffer* target, const SceneLights& lights)
@@ -107,6 +111,9 @@ namespace Quasar
             m_CameraBuffer->Bind(*cameraPart);
         }
         m_LightsBuffer->Bind(lights);
+        const glm::uvec2 targetSize =
+            m_Target != nullptr ? glm::uvec2(m_Target->GetSpecification().Width, m_Target->GetSpecification().Height) : m_Context->GetWindowSize();
+        m_LightClusters->Bind(lights, camera, targetSize);
         m_BoundPipeline = nullptr;
         m_BoundMaterial = nullptr;
         if (lights.Shadow.Map != nullptr)

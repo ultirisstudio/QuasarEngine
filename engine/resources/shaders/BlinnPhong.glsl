@@ -61,24 +61,16 @@ void main()
 
     vec3 color = Shade(base.rgb, normal, toCamera, -u_DirectionalDirection, u_DirectionalColor * ReadShadow(v_Position, normal));
 
-    for (int index = 0; index < u_PointLightCount; ++index)
+    uint cluster = GetCluster(v_Position);
+    uint lightCount = GetClusterLightCount(cluster);
+    for (uint index = 0u; index < lightCount; ++index)
     {
-        PointLight light = u_PointLights[index];
-        vec3 toLight = light.PositionRange.xyz - v_Position;
-        if (IsInRange(toLight, light.PositionRange.w))
-        {
-            color += Shade(base.rgb, normal, toCamera, normalize(toLight), GetPointLightRadiance(light, toLight));
-        }
-    }
-
-    for (int index = 0; index < u_SpotLightCount; ++index)
-    {
-        SpotLight light = u_SpotLights[index];
+        LocalLight light = GetClusterLight(cluster, index);
         vec3 toLight = light.PositionRange.xyz - v_Position;
         if (IsInRange(toLight, light.PositionRange.w))
         {
             vec3 direction = normalize(toLight);
-            color += Shade(base.rgb, normal, toCamera, direction, GetSpotLightRadiance(light, toLight, direction));
+            color += Shade(base.rgb, normal, toCamera, direction, GetLocalLightRadiance(light, toLight, direction));
         }
     }
 

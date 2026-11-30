@@ -23,6 +23,7 @@
 
 namespace Quasar
 {
+    class LightClusters;
     class LightsBuffer;
 
     /// @brief An object placed in the world for the current frame by Renderer::PlaceObject(), which the submissions of
@@ -36,8 +37,8 @@ namespace Quasar
     /// @brief Draws meshes with their materials, seen from a camera and lit by the lights of a scene, into a framebuffer
     /// or the window.
     ///
-    /// The shaders read the camera and the lights from these uniform blocks, and the objects from the storage block
-    /// Objects. The materials use the uniform binding 1:
+    /// The shaders read the camera and the lights from these uniform blocks, and the objects and the point and spot
+    /// lights from these storage blocks. The materials use the uniform binding 1:
     /// ```glsl
     /// layout(std140, binding = 0) uniform Camera
     /// {
@@ -55,31 +56,38 @@ namespace Quasar
     /// {
     ///     ObjectData u_Objects[];
     /// };
-    /// struct PointLight
-    /// {
-    ///     vec4 PositionRange; // The position in xyz and the range in w.
-    ///     vec4 Color;         // The linear color multiplied by the intensity in rgb.
-    /// };
-    /// struct SpotLight
-    /// {
-    ///     vec4 PositionRange;  // The position in xyz and the range in w.
-    ///     vec4 DirectionOuter; // The axis, with a length of 1, in xyz and the cosine of the outer angle in w.
-    ///     vec4 ColorInner;     // The linear color multiplied by the intensity in rgb and the cosine of the inner angle in w.
-    /// };
     /// layout(std140, binding = 3) uniform Lights
     /// {
     ///     vec3 u_DirectionalDirection; // The direction in which the light goes, with a length of 1.
-    ///     int u_PointLightCount;
     ///     vec3 u_DirectionalColor;     // The linear color multiplied by the intensity, black without a directional light.
-    ///     int u_SpotLightCount;
     ///     mat4 u_ShadowViewProjection; // DirectionalShadow::ViewProjection.
     ///     vec4 u_Shadow;               // 1 with shadows, the depth bias, the normal bias and 1 / the size of the map.
     ///     vec4 u_AmbientOcclusion;     // 1 with ambient occlusion and the share applied to the direct lights.
     ///     mat4 u_WorldToEnvironment;   // SceneEnvironment::WorldToEnvironment.
     ///     vec4 u_Environment;          // 1 with an environment, Environment::GetRoughLevel() and the intensity.
     ///     vec4 u_EnvironmentDiffuse[9]; // SphericalHarmonics::GetDiffuseCoefficients() by the intensity, in rgb.
-    ///     PointLight u_PointLights[32];
-    ///     SpotLight u_SpotLights[32];
+    /// };
+    /// struct LocalLight
+    /// {
+    ///     vec4 PositionRange;  // The position in xyz and the range in w.
+    ///     vec4 ColorInner;     // The linear color multiplied by the intensity in rgb, and the cosine of the inner angle in w.
+    ///     vec4 DirectionOuter; // The axis, with a length of 1, in xyz and the cosine of the outer angle in w.
+    /// };
+    /// layout(std140, binding = 5) uniform LightGrid
+    /// {
+    ///     mat4 u_ClusterInverseProjection; // The inverse of the projection of the camera.
+    ///     uvec4 u_ClusterCount;            // LightClusterCount, and MaxLightsPerCluster in w.
+    ///     vec4 u_ClusterSlices;            // The scale and the bias of the log of the depth, and the size of a cluster in pixels.
+    ///     vec4 u_ClusterDepth;             // The depth of the start of the first slice and of the end of the last one.
+    ///     uvec4 u_LocalLightRange;         // The first light of the scene in u_LocalLights, and the number of its lights.
+    /// };
+    /// layout(std430, binding = 3) readonly buffer LocalLights
+    /// {
+    ///     LocalLight u_LocalLights[];
+    /// };
+    /// layout(std430, binding = 4) readonly buffer LightClusters
+    /// {
+    ///     uint u_ClusterLights[]; // The number of lights of each cluster, then MaxLightsPerCluster lights per cluster.
     /// };
     /// ```
     /// The bindings are the ones of ShaderBindings, and the shadow map is read from the texture slot
@@ -91,9 +99,15 @@ namespace Quasar
     /// `layout(binding = 12) uniform samplerCube u_ReflectionMap;`. The slot ShaderBindings::ReflectionLookup always
     /// holds, with `layout(binding = 13) uniform sampler2D u_ReflectionLookup;`, the share of the light that a GGX
     /// surface reflects, for the cosine between its normal and the view in x and its perceptual roughness in y: red
-    /// multiplied by the reflectance plus green. A scene uses at most MaxPointLights point lights and MaxSpotLights spot
-    /// lights. The next ones are not used, and an engine warning is logged once until the scene has few enough lights
-    /// again.
+    /// multiplied by the reflectance plus green.
+    ///
+    /// The point and spot lights are sorted into clusters, as in clustered forward shading: the view is cut into
+    /// LightClusterCount boxes, in tiles across the image and in slices of depth that grow with the distance. At each
+    /// BeginScene() with point or spot lights, a compute shader of the engine resources lists the lights whose range
+    /// reaches each cluster, so a pixel only goes through the lights of its cluster and a scene can have as many lights
+    /// as it needs. A point light is a LocalLight whose cone covers every direction. The engine shaders find the cluster
+    /// of a pixel and loop over its lights with the functions of `include/Lights.glsl`. A cluster keeps at most
+    /// MaxLightsPerCluster lights.
     ///
     /// The vertex shaders read the object of each instance with `u_Objects[gl_BaseInstanceARB + gl_InstanceID]`, after
     /// `#extension GL_ARB_shader_draw_parameters : require` on the line after `#version`.
@@ -171,7 +185,7 @@ namespace Quasar
 
     private:
         Renderer(GraphicsContext& context, Scope<FrameUniformBuffer> camera, Scope<FrameStorageBuffer> objects, Scope<LightsBuffer> lights,
-                 Scope<Texture2D> reflectionLookup);
+                 Scope<LightClusters> clusters, Scope<Texture2D> reflectionLookup);
 
         bool CanDraw(PlacedObject first, std::uint32_t count) const;
         void BindPipeline(Pipeline& pipeline);
@@ -181,6 +195,7 @@ namespace Quasar
         Scope<FrameUniformBuffer> m_CameraBuffer;
         Scope<FrameStorageBuffer> m_ObjectBuffer;
         Scope<LightsBuffer> m_LightsBuffer;
+        Scope<LightClusters> m_LightClusters;
         Scope<Texture2D> m_ReflectionLookup;
         Framebuffer* m_Target = nullptr;
         const Pipeline* m_BoundPipeline = nullptr;

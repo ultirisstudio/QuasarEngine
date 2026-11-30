@@ -13,6 +13,7 @@
 #include <glm/vec3.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -20,8 +21,13 @@ namespace Quasar
 {
     class Environment;
 
-    inline constexpr std::size_t MaxPointLights = 32; ///< The most point lights of a scene, the size of the `u_PointLights` array of the shaders.
-    inline constexpr std::size_t MaxSpotLights = 32;  ///< The most spot lights of a scene, the size of the `u_SpotLights` array of the shaders.
+    /// The number of clusters of the view across, up and in depth, in which the Renderer sorts the point and spot lights
+    /// of a scene so that each pixel only goes through the lights that can reach it. See Renderer.
+    inline constexpr glm::uvec3 LightClusterCount{16, 9, 24};
+
+    /// The most point and spot lights that light the surfaces of one cluster of the view. The next ones are left out of
+    /// that cluster, which a scene can avoid with lights of a range that fits it.
+    inline constexpr std::uint32_t MaxLightsPerCluster = 128;
 
     /// @brief A light that comes from the same direction everywhere, such as the sun.
     struct DirectionalLight

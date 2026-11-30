@@ -89,6 +89,9 @@ target_sources(QuasarEngine
         src/renderer/Frustum.cpp
         src/renderer/Image.cpp
         src/renderer/lighting/Environment.cpp
+        src/renderer/lighting/LightClusters.cpp
+        src/renderer/lighting/LightClusters.h
+        src/renderer/lighting/LightValues.h
         src/renderer/lighting/LightsBuffer.cpp
         src/renderer/lighting/LightsBuffer.h
         src/renderer/lighting/Panorama.cpp

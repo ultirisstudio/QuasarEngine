@@ -135,6 +135,8 @@ namespace Quasar
             CountRow("Objects", objects.Objects);
             CountRow("Visible objects", objects.VisibleObjects);
             CountRow("Shadow casters", objects.ShadowCasters);
+            CountRow("Lights", objects.Lights);
+            CountRow("Visible lights", objects.VisibleLights);
             const FramebufferSpecification& image = renderer.GetSceneFramebuffer().GetSpecification();
             const FramebufferSpecification& shadows = renderer.GetShadowMap().GetSpecification();
             TextRow("Image", fmt::format("{}x{}, {} samples", image.Width, image.Height, image.Samples));

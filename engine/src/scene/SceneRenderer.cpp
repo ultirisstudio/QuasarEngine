@@ -33,6 +33,7 @@
 #include <functional>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace Quasar
 {
@@ -222,6 +223,16 @@ namespace Quasar
             });
     }
 
+    void SceneRenderer::CullLights(const Frustum& view)
+    {
+        const auto hidden = [&view](const glm::vec3& position, float range)
+        { return !view.Intersects({.Min = position - glm::vec3(range), .Max = position + glm::vec3(range)}); };
+        m_Statistics.Lights = static_cast<std::uint32_t>(m_Lights.Points.size() + m_Lights.Spots.size());
+        std::erase_if(m_Lights.Points, [&hidden](const PointLight& light) { return hidden(light.Position, light.Range); });
+        std::erase_if(m_Lights.Spots, [&hidden](const SpotLight& light) { return hidden(light.Position, light.Range); });
+        m_Statistics.VisibleLights = static_cast<std::uint32_t>(m_Lights.Points.size() + m_Lights.Spots.size());
+    }
+
     void SceneRenderer::BuildBatches()
     {
         const std::less<> before;
@@ -289,8 +300,9 @@ namespace Quasar
             {
                 shadow = ComputeShadowCamera(camera, m_Lights.Directional->Direction, m_Settings.Shadows);
             }
-            GatherDrawList(scene, Frustum::FromViewProjection(camera.GetViewProjection()),
-                           shadow ? std::optional(Frustum::FromViewProjection(shadow->View.GetViewProjection())) : std::nullopt);
+            const Frustum view = Frustum::FromViewProjection(camera.GetViewProjection());
+            GatherDrawList(scene, view, shadow ? std::optional(Frustum::FromViewProjection(shadow->View.GetViewProjection())) : std::nullopt);
+            CullLights(view);
             GatherSky(scene);
         }
         {

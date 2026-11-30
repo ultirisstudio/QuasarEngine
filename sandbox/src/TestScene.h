@@ -35,6 +35,7 @@ namespace Quasar::Sandbox
         void DestroyCube();
         void PlaceLights(std::size_t side, float start);
         void ResizeGround();
+        int GetMostLightsPerSide() const;
         Entity AddObject(std::string name, AssetHandle<Mesh> mesh, AssetHandle<Material> material, const TransformComponent& transform);
         void DrawGroundOptions();
         void DrawCubeOptions();
@@ -48,6 +49,7 @@ namespace Quasar::Sandbox
         std::vector<Entity> m_CubeEntities;
         std::size_t m_LightCount = 0;
         std::size_t m_CubeSize = 1;
+        int m_LightsPerSide = 2;
         float m_Spacing = 2.0f;
         float m_GroundSize = 0.0f;
         bool m_CubeShown = false;

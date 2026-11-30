@@ -84,6 +84,28 @@ namespace Quasar
         std::uint32_t m_Buffer = 0;
     };
 
+    class OpenGLStorageBuffer final : public StorageBuffer
+    {
+    public:
+        static Scope<OpenGLStorageBuffer> Create(std::size_t size, std::uint32_t binding, OpenGLDevice& device);
+
+        ~OpenGLStorageBuffer() override;
+
+        OpenGLStorageBuffer(const OpenGLStorageBuffer&) = delete;
+        OpenGLStorageBuffer& operator=(const OpenGLStorageBuffer&) = delete;
+        OpenGLStorageBuffer(OpenGLStorageBuffer&&) = delete;
+        OpenGLStorageBuffer& operator=(OpenGLStorageBuffer&&) = delete;
+
+        void Bind() override;
+        std::vector<std::byte> Read() const override;
+
+    private:
+        OpenGLStorageBuffer(std::size_t size, std::uint32_t binding, OpenGLDevice& device);
+
+        OpenGLDevice* m_Device;
+        std::uint32_t m_Buffer = 0;
+    };
+
     class OpenGLFrameUniformBuffer final : public FrameUniformBuffer
     {
     public:
