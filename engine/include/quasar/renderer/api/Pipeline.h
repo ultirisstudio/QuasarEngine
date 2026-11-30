@@ -50,6 +50,9 @@ namespace Quasar
         DepthCompare Compare = DepthCompare::Less; ///< How the depths are compared when DepthTest is on.
         CullMode Culling = CullMode::Back;         ///< Which side of the triangles is not drawn.
         BlendMode Blending = BlendMode::None;      ///< How the colors are combined.
+
+        /// @brief Compares all the settings, and the shaders by address.
+        bool operator==(const PipelineSpecification&) const = default;
     };
 
     /// @brief A shader and the state of its draws, as one object that the graphics API can prepare in advance.

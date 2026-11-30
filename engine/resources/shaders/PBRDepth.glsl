@@ -6,6 +6,8 @@ layout(location = 2) in vec2 a_TexCoord;
 
 #include "include/Common.glsl"
 
+invariant gl_Position;
+
 layout(location = 0) out vec2 v_TexCoord;
 
 void main()

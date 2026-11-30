@@ -8,6 +8,8 @@ layout(location = 3) in vec4 a_Tangent;
 
 #include "include/Common.glsl"
 
+invariant gl_Position;
+
 layout(location = 0) out vec3 v_Position;
 layout(location = 1) out vec3 v_Normal;
 layout(location = 2) out vec2 v_TexCoord;

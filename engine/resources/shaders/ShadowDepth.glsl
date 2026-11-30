@@ -5,6 +5,8 @@ layout(location = 0) in vec3 a_Position;
 
 #include "include/Common.glsl"
 
+invariant gl_Position;
+
 void main()
 {
     ObjectData object = u_Objects[gl_BaseInstanceARB + gl_InstanceID];

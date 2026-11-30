@@ -12,6 +12,7 @@
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/Renderer.h>
 #include <quasar/renderer/ShaderBindings.h>
+#include <quasar/renderer/api/Buffer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/api/Pipeline.h>
@@ -51,6 +52,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <initializer_list>
 #include <optional>
 #include <span>
@@ -313,8 +315,9 @@ TEST_CASE("The scene renderer draws the meshes that share a mesh and a material 
     render();
     const Quasar::RenderStatistics twoMaterials = render();
     const std::uint32_t sceneBlocks = 4;
+    const std::uint32_t passes = 2;
     const std::uint32_t materials = 2;
-    CHECK(twoMaterials.UniformBufferBinds == sceneBlocks + materials);
+    CHECK(twoMaterials.UniformBufferBinds == (passes * sceneBlocks) + materials);
     CHECK(twoMaterials.StorageBufferBinds == 1);
     for (int pixel = 0; pixel < 8; ++pixel)
     {
@@ -331,6 +334,75 @@ TEST_CASE("The scene renderer draws the meshes that share a mesh and a material 
     CHECK(twoMaterials.Draws == oneMaterial.Draws + 1);
     CHECK(twoMaterials.Triangles == oneMaterial.Triangles);
     CHECK(glGetError() == GL_NO_ERROR);
+}
+
+TEST_CASE("The scene renderer draws the depth first, so the lit pass shades each pixel once, for the mesh in front")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    std::optional<Quasar::ShaderSpecification> specification =
+        Quasar::ShaderSpecification::FromFile(Quasar::GetEngineResourcesDirectory() / "shaders" / "Unlit.glsl");
+    REQUIRE(specification.has_value());
+    for (Quasar::ShaderSource& source : specification->Sources)
+    {
+        if (source.Stage == Quasar::ShaderStage::Fragment)
+        {
+            const std::string version = "#version 450 core\n";
+            REQUIRE(source.Code.starts_with(version));
+            source.Code.insert(version.size(), "layout(early_fragment_tests) in;\nlayout(std430, binding = 7) buffer Shading\n{\n    uint u_Shaded;\n};\n");
+            const std::size_t end = source.Code.rfind('}');
+            REQUIRE(end != std::string::npos);
+            source.Code.insert(end, "    atomicAdd(u_Shaded, 1u);\n");
+        }
+    }
+    const Quasar::Scope<Quasar::Shader> shader = context.CreateShader(*specification);
+    REQUIRE(shader != nullptr);
+    const Quasar::Scope<Quasar::Pipeline> pipeline = context.CreatePipeline({.Shader = shader.get()});
+    REQUIRE(pipeline != nullptr);
+    const auto create = [&](glm::vec4 color)
+    {
+        Quasar::Scope<Quasar::Material> material = Quasar::Material::Create(
+            context, {.Pipeline = pipeline.get(), .Uniforms = {{"Color", Quasar::UniformType::Vec4}}, .Textures = {{.Name = "Texture", .Slot = 0}}});
+        REQUIRE(material != nullptr);
+        material->SetVec4("Color", color);
+        return fixture.Own(std::move(material));
+    };
+    const MaterialHandle blue = create({0.0f, 0.0f, 1.0f, 1.0f});
+    const MaterialHandle red = create({1.0f, 0.0f, 0.0f, 1.0f});
+    for (int layer = 0; layer < 4; ++layer)
+    {
+        fixture.AddQuad(layer == 3 ? red : blue, {.Position = {0.0f, 0.0f, -0.25f * static_cast<float>(3 - layer)}, .Scale = glm::vec3(10.0f)});
+    }
+    const Quasar::Scope<Quasar::StorageBuffer> shaded = context.CreateStorageBuffer(sizeof(std::uint32_t), 7);
+    REQUIRE(shaded != nullptr);
+    shaded->Bind();
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.SetPosition({0.0f, 0.0f, 1.0f});
+    fixture.GetSceneRenderer().SetSettings(
+        {.Tonemap = Quasar::Tonemapping::None, .Shadows = {.Enabled = false}, .AmbientOcclusion = {.Enabled = false}, .Samples = 1});
+    fixture.Clear();
+    fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+    context.EndFrame();
+
+    const std::vector<std::byte> bytes = shaded->Read();
+    REQUIRE(bytes.size() == sizeof(std::uint32_t));
+    std::uint32_t count = 0;
+    std::memcpy(&count, bytes.data(), sizeof(count));
+    const Quasar::FramebufferSpecification& target = fixture.GetFramebuffer().GetSpecification();
+    CHECK(count == target.Width * target.Height);
+    for (int y = 0; y < 8; y += 3)
+    {
+        for (int x = 0; x < 8; x += 3)
+        {
+            CAPTURE(x);
+            CAPTURE(y);
+            const Color color = fixture.ReadColor(x, y);
+            CHECK(color[0] > color[2] + 100);
+        }
+    }
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
 TEST_CASE("The scene renderer places each mesh once for the image and the shadow map, and draws its casters in one draw")

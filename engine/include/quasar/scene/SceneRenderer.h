@@ -71,13 +71,16 @@ namespace Quasar
     /// SpotLightComponent, up to the maximums of the Renderer. The meshes cast shadows from the directional light, see
     /// ShadowSettings.
     ///
-    /// With SceneRendererSettings::AmbientOcclusion, the depth of the scene is first drawn alone, with the culling of the
-    /// pipeline of each material, and an AmbientOcclusion computes from it how much ambient light reaches each pixel,
-    /// which the shaders read from the Renderer.
+    /// The depth of the meshes whose pipeline tests and writes the depth with DepthCompare::Less, without blending, is
+    /// first drawn alone, with the culling of the pipeline of each material. Their materials are then drawn with a copy
+    /// of their pipeline that keeps only the pixels at that depth, so each pixel is lit once, by the mesh in front. Their
+    /// vertex shaders must declare `invariant gl_Position;`, so both passes find the same depth. With
+    /// SceneRendererSettings::AmbientOcclusion, an AmbientOcclusion computes from that depth how much ambient light
+    /// reaches each pixel, which the shaders read from the Renderer.
     ///
     /// The materials whose `AlphaCutoff` (float) is above 0, and whose pipeline is in the PipelineLibrary of the
     /// AssetManager with a PipelineDefinition::CutoutDepthShader, leave the pixels that they do not draw out of the
-    /// shadows and of the depth of the ambient occlusion, for example between the leaves of a tree.
+    /// shadows and of the depth, for example between the leaves of a tree.
     ///
     /// The scene is drawn in linear colors into a framebuffer of its own, of format FramebufferFormat::Rgba16F, of the
     /// size of the target and with SceneRendererSettings::Samples, cleared with SceneRendererSettings::Background. Its
@@ -189,6 +192,7 @@ namespace Quasar
         {
             const Quasar::Mesh* Mesh = nullptr;
             Quasar::Material* Material = nullptr;
+            Pipeline* Depth = nullptr;
             PlacedObject First;
             std::uint32_t Count = 0;
         };
@@ -204,7 +208,10 @@ namespace Quasar
         static void AddToBatches(std::vector<Batch>& batches, const Batch& object);
         Pipeline* GetCutoutDepth(const Material& material, CullMode culling) const;
         DirectionalShadow RenderShadows(const ShadowCamera& shadow);
-        SceneAmbientOcclusion RenderAmbientOcclusion(const Camera& camera, glm::uvec2 size);
+        void PrepareSceneFramebuffer(glm::uvec2 size);
+        void RenderDepthPrepass(const Camera& camera);
+        Pipeline* GetPrepassDepth(const Material& material) const;
+        Pipeline* GetShadingPipeline(const Pipeline& pipeline);
         void RenderSky(const Camera& camera, const SceneEnvironment& sky);
 
         Renderer* m_Renderer;
@@ -219,6 +226,7 @@ namespace Quasar
         Scope<Framebuffer> m_DepthPrepass;
         Scope<AmbientOcclusion> m_AmbientOcclusion;
         Scope<FogHistory> m_FogHistory;
+        std::vector<Scope<Pipeline>> m_ShadingPipelines;
         Scope<Shader> m_SkyShader;
         Scope<Pipeline> m_SkyPipeline;
         Scope<FullscreenPass> m_SkyPass;
@@ -226,6 +234,7 @@ namespace Quasar
         std::vector<glm::mat4> m_DrawList;
         std::vector<DrawKey> m_DrawOrder;
         std::vector<Batch> m_SceneBatches;
+        std::vector<Batch> m_PrepassBatches;
         std::vector<Batch> m_ShadowBatches;
         glm::mat4 m_ShadowViewProjection{1.0f};
         SceneRendererStatistics m_Statistics;
