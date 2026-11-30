@@ -194,6 +194,9 @@ namespace Quasar
 
         /// @brief Runs a compute shader over groups of invocations, then makes what it wrote visible to the next draws and
         /// dispatches, and to the next reads of the textures and of the storage buffers.
+        ///
+        /// The shader writes the storage buffers only once the earlier draws and dispatches have finished reading them, so
+        /// a storage buffer can be written again for each scene of a frame.
         /// @param shader The compute shader, whose textures and images are already bound. A shader that draws is refused
         /// with an engine error.
         /// @param groups The number of groups along x, y and z, each of the size given by the `local_size` of the shader.
