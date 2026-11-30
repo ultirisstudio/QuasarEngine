@@ -1079,6 +1079,77 @@ TEST_CASE("The fog volume is dark in the shadows of the directional light, unles
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
+TEST_CASE("The scene renderer blends the frames of its fog volume, which smooths the edges of the shadows in the fog")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    const ShadowScene scene(fixture);
+    fixture.GetMaterial(scene.Lit).SetVec4("Color", {0.0f, 0.0f, 0.0f, 1.0f});
+    const float angle = glm::radians(30.0f);
+    auto& occluder = scene.Occluder.Get<TransformComponent>();
+    occluder.Position = {-20.0f * std::cos(angle), 9.0f, 20.0f * std::sin(angle)};
+    occluder.Rotation = glm::angleAxis(angle, glm::vec3(0.0f, 1.0f, 0.0f)) * occluder.Rotation;
+    occluder.Scale = glm::vec3(40.0f);
+    scene.Camera.Get<TransformComponent>().Position.y = 7.0f;
+    scene.Camera.Get<CameraComponent>().Camera.SetViewportSize(320, 180);
+    fixture.GetScene().CreateEntity("Fog").Add<FogComponent>(FogComponent{.Density = 0.15f, .Falloff = 0.0f, .SunScattering = 1.0f, .Anisotropy = 0.0f});
+    const Quasar::Scope<Quasar::Framebuffer> target = fixture.GetContext().CreateFramebuffer({.Width = 320, .Height = 180});
+    REQUIRE(target != nullptr);
+    const auto render = [&]
+    {
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), target.get());
+        fixture.GetContext().EndFrame();
+    };
+    const auto getStairs = [&target]
+    {
+        std::vector<glm::vec2> crossings;
+        for (int y = 40; y < 140; ++y)
+        {
+            for (int x = 60; x < 259; ++x)
+            {
+                const float left = static_cast<float>(TestHelpers::ReadColor(*target, x, y)[0]);
+                const float right = static_cast<float>(TestHelpers::ReadColor(*target, x + 1, y)[0]);
+                if ((left - 128.0f) * (right - 128.0f) <= 0.0f && left != right)
+                {
+                    crossings.emplace_back(static_cast<float>(x) + ((128.0f - left) / (right - left)), static_cast<float>(y));
+                    break;
+                }
+            }
+        }
+        REQUIRE(crossings.size() > 50);
+        glm::vec2 mean(0.0f);
+        for (const glm::vec2& crossing : crossings)
+        {
+            mean += crossing / static_cast<float>(crossings.size());
+        }
+        float covariance = 0.0f;
+        float variance = 0.0f;
+        for (const glm::vec2& crossing : crossings)
+        {
+            covariance += (crossing.x - mean.x) * (crossing.y - mean.y);
+            variance += (crossing.y - mean.y) * (crossing.y - mean.y);
+        }
+        const float slope = covariance / variance;
+        float stairs = 0.0f;
+        for (const glm::vec2& crossing : crossings)
+        {
+            stairs = std::max(stairs, std::abs(crossing.x - (mean.x + (slope * (crossing.y - mean.y)))));
+        }
+        return stairs;
+    };
+
+    render();
+    const float alone = getStairs();
+    for (int frame = 0; frame < 48; ++frame)
+    {
+        render();
+    }
+    const float blended = getStairs();
+    CHECK(alone > 0.3f);
+    CHECK(blended < 0.6f * alone);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
 TEST_CASE("The scene renderer measures each of its steps, from the culling to the post-processing, with the lights and the fog volume")
 {
     const TestHelpers::ScopedLog log;
