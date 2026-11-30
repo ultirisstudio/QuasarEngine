@@ -8,9 +8,11 @@
 #include <quasar/renderer/Frustum.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/effects/FullscreenPass.h>
+#include <quasar/renderer/lighting/Fog.h>
 #include <quasar/scene/Entity.h>
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
+#include <quasar/scene/components/FogComponent.h>
 #include <quasar/scene/components/MeshRendererComponent.h>
 #include <quasar/scene/components/PointLightComponent.h>
 #include <quasar/scene/components/RelationshipComponent.h>
@@ -167,6 +169,23 @@ namespace Quasar
         }
     }
 
+    void SceneRenderer::GatherFog(Scene& scene)
+    {
+        m_Lights.Fog.reset();
+        auto fogs = scene.GetRegistry().view<FogComponent>();
+        if (fogs.begin() != fogs.end())
+        {
+            const Entity entity(*fogs.begin(), &scene);
+            const FogComponent& fog = entity.Get<FogComponent>();
+            m_Lights.Fog = HeightFog{.Color = fog.Color,
+                                     .Density = fog.Density,
+                                     .Height = entity.GetWorldTransform().Position.y,
+                                     .Falloff = fog.Falloff,
+                                     .MaxOpacity = fog.MaxOpacity,
+                                     .SunScattering = fog.SunScattering};
+        }
+    }
+
     void SceneRenderer::RenderSky(const Camera& camera, const SceneEnvironment& sky)
     {
         const ProfilerSection section(&m_Renderer->GetContext().GetProfiler(), "Sky");
@@ -304,6 +323,7 @@ namespace Quasar
             GatherDrawList(scene, view, shadow ? std::optional(Frustum::FromViewProjection(shadow->View.GetViewProjection())) : std::nullopt);
             CullLights(view);
             GatherSky(scene);
+            GatherFog(scene);
         }
         {
             const ProfilerSection section(profiler, "Sort and batch");

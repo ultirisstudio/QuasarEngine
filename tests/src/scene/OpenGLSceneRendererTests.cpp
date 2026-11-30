@@ -29,6 +29,7 @@
 #include <quasar/scene/SceneRenderer.h>
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
+#include <quasar/scene/components/FogComponent.h>
 #include <quasar/scene/components/MeshRendererComponent.h>
 #include <quasar/scene/components/PointLightComponent.h>
 #include <quasar/scene/components/SkyboxComponent.h>
@@ -59,6 +60,7 @@
 using Quasar::CameraComponent;
 using Quasar::DirectionalLightComponent;
 using Quasar::Entity;
+using Quasar::FogComponent;
 using Quasar::MeshRendererComponent;
 using Quasar::PointLightComponent;
 using Quasar::SpotLightComponent;
@@ -1047,6 +1049,51 @@ TEST_CASE("The sky is drawn behind the meshes instead of the background, by its 
     sky.Get<Quasar::SkyboxComponent>().Map = {};
     render();
     CHECK(IsNear(fixture.ReadColor(0, 0), Black));
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("The fog of a FogComponent hides the meshes and the sky, from the height of its entity")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    const Quasar::Scope<Quasar::Texture2D> panorama = TestHelpers::CreatePanorama(context, {8, 4}, [](glm::uvec2 /*pixel*/) { return glm::vec4(1.0f); });
+    const Quasar::AssetHandle<Quasar::Environment> environment = fixture.GetAssets().Add(Quasar::Environment::FromPanorama(context, *panorama, 16));
+    REQUIRE(environment.IsValid());
+    fixture.GetScene().CreateEntity("Sky").Add<Quasar::SkyboxComponent>(Quasar::SkyboxComponent{.Map = environment});
+    const MaterialHandle green = fixture.CreateColor({0.0f, 1.0f, 0.0f, 1.0f});
+    fixture.AddQuad(green, {.Position = {2.0f, 0.0f, 0.0f}, .Rotation = glm::angleAxis(glm::radians(-90.0f), glm::vec3(0.0f, 1.0f, 0.0f))});
+    Entity fog = fixture.GetScene().CreateEntity("Fog");
+    fog.Get<TransformComponent>().Position.y = -50.0f;
+    fog.Add<FogComponent>(FogComponent{.Color = {1.0f, 0.0f, 0.0f}, .Density = 100.0f, .Falloff = 1.0f, .SunScattering = 0.0f});
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.LookAt({1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
+    const auto render = [&]
+    {
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+        context.EndFrame();
+    };
+
+    render();
+    CHECK(IsNear(fixture.ReadColor(4, 4), {0, 255, 0, 255}));
+    CHECK(IsNear(fixture.ReadColor(0, 0), {255, 255, 255, 255}));
+
+    fog.Get<TransformComponent>().Position.y = 0.0f;
+    render();
+    CHECK(IsNear(fixture.ReadColor(4, 4), Red));
+    CHECK(IsNear(fixture.ReadColor(0, 0), Red));
+
+    fog.Get<FogComponent>().Density = 1.0f;
+    camera.LookAt({0.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 0.0f});
+    render();
+    const Color straightUp = fixture.ReadColor(4, 4);
+    CHECK(IsNear(straightUp, {255, 165, 165, 255}, 4));
+    CHECK(fixture.ReadColor(0, 0)[1] < straightUp[1]);
+
+    fog.Remove<FogComponent>();
+    render();
+    CHECK(IsNear(fixture.ReadColor(4, 4), {255, 255, 255, 255}));
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
