@@ -103,6 +103,9 @@ namespace Quasar
         /// The sky of the first SkyboxComponent that has a map is drawn behind the meshes, instead of the background
         /// color, and lights the scene: see SceneLights::Environment.
         ///
+        /// The fog of the first FogComponent hides the meshes and the sky, which it treats as endlessly far: see
+        /// HeightFog. The background color, drawn without a sky, is not fogged.
+        ///
         /// Each step is a section of the profiler of the graphics context: "Gather and cull", "Sort and batch",
         /// "Shadows", "Depth prepass", "Ambient occlusion", "Scene", "Sky" and "Post-processing", which holds a section
         /// for each effect. See FrameProfiler.
@@ -186,6 +189,7 @@ namespace Quasar
 
         bool GatherLights(Scene& scene);
         void GatherSky(Scene& scene);
+        void GatherFog(Scene& scene);
         void GatherDrawList(Scene& scene, const Frustum& view, const std::optional<Frustum>& light);
         void CullLights(const Frustum& view);
         void BuildBatches();

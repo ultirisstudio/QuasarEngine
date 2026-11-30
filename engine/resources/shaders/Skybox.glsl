@@ -13,6 +13,10 @@ void main()
 #version 450 core
 layout(location = 0) in vec2 v_Position;
 
+#include "include/Common.glsl"
+#include "include/Lights.glsl"
+#include "include/Fog.glsl"
+
 layout(binding = 0) uniform samplerCube u_Sky;
 uniform mat4 u_ClipToSky;
 uniform float u_Intensity;
@@ -23,6 +27,7 @@ void main()
 {
     vec4 far = u_ClipToSky * vec4(v_Position, 1.0, 1.0);
     vec4 near = u_ClipToSky * vec4(v_Position, 0.0, 1.0);
-    vec3 direction = far.xyz / far.w - near.xyz / near.w;
-    o_Color = vec4(textureLod(u_Sky, direction, 0.0).rgb * u_Intensity, 1.0);
+    vec3 direction = normalize(far.xyz / far.w - near.xyz / near.w);
+    vec3 sky = textureLod(u_Sky, direction, 0.0).rgb * u_Intensity;
+    o_Color = vec4(ApplySkyFog(sky, transpose(mat3(u_WorldToEnvironment)) * direction), 1.0);
 }

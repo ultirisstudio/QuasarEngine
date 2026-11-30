@@ -182,6 +182,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/Frustum.h
             include/quasar/renderer/Image.h
             include/quasar/renderer/lighting/Environment.h
+            include/quasar/renderer/lighting/Fog.h
             include/quasar/renderer/lighting/Lights.h
             include/quasar/renderer/lighting/Panorama.h
             include/quasar/renderer/lighting/Shadows.h
@@ -200,6 +201,7 @@ target_sources(QuasarEngine
             include/quasar/scene/SceneRenderer.h
             include/quasar/scene/components/CameraComponent.h
             include/quasar/scene/components/DirectionalLightComponent.h
+            include/quasar/scene/components/FogComponent.h
             include/quasar/scene/components/IdComponent.h
             include/quasar/scene/components/MeshRendererComponent.h
             include/quasar/scene/components/NameComponent.h

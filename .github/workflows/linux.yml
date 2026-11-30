@@ -106,4 +106,4 @@ jobs:
 
       # The tests use the X11 driver of SDL, so they run in a virtual X server
       - name: Test
-        run: xvfb-run -a ctest --preset ${{ matrix.preset }}
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" ctest --preset ${{ matrix.preset }}

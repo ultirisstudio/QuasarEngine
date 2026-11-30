@@ -1,12 +1,13 @@
 #pragma once
 
 /// \file
-/// \brief The lights of a scene, as the Renderer draws them: a directional light with its shadows, point lights and spot
-/// lights.
+/// \brief The lights of a scene, as the Renderer draws them: a directional light with its shadows, point lights, spot
+/// lights and a fog.
 /// \author Kurogenshi
 /// \date 2026-11-20
 
 #include <quasar/renderer/api/Framebuffer.h>
+#include <quasar/renderer/lighting/Fog.h>
 
 #include <glm/mat4x4.hpp>
 #include <glm/trigonometric.hpp>
@@ -104,8 +105,8 @@ namespace Quasar
         glm::mat4 WorldToEnvironment{1.0f}; ///< The rotation that turns the directions of the world into the ones of the environment.
     };
 
-    /// @brief The lights of a scene: at most one directional light, with its shadows, point lights, spot lights and an
-    /// environment.
+    /// @brief The lights of a scene: at most one directional light, with its shadows, point lights, spot lights, an
+    /// environment and a fog that scatters their light.
     struct SceneLights
     {
         std::optional<DirectionalLight> Directional = DirectionalLight{}; ///< The directional light, if the scene has one.
@@ -114,5 +115,6 @@ namespace Quasar
         std::vector<SpotLight> Spots{};                                   ///< The spot lights.
         SceneAmbientOcclusion AmbientOcclusion{};                         ///< How much ambient light reaches each pixel.
         SceneEnvironment Environment{};                                   ///< The light that surrounds the scene.
+        std::optional<HeightFog> Fog{};                                   ///< The fog, if the scene has one.
     };
 }

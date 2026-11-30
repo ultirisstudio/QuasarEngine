@@ -104,6 +104,8 @@ void main()
         std::array<glm::vec4, 3> NormalMatrix{glm::vec4(1.0f, 0.0f, 0.0f, 0.0f), glm::vec4(0.0f, 1.0f, 0.0f, 0.0f), glm::vec4(0.0f, 0.0f, 1.0f, 0.0f)};
     };
 
+    constexpr std::size_t LightsBlockSize = 1024;
+
     class Scene
     {
     public:
@@ -113,10 +115,12 @@ void main()
             m_Framebuffer = GetContext().CreateFramebuffer({.Width = 2, .Height = 2, .Attachments = {format}});
             m_Quad = Quasar::Mesh::Create(GetContext(), Quasar::Primitives::CreateQuad(2.0f));
             m_Camera = GetContext().CreateUniformBuffer(3 * sizeof(glm::mat4) + sizeof(glm::vec4), 0);
+            m_Lights = GetContext().CreateUniformBuffer(LightsBlockSize, Quasar::ShaderBindings::Lights);
             m_Objects = GetContext().CreateFrameStorageBuffer(sizeof(ObjectData), Quasar::ShaderBindings::Objects);
             REQUIRE(m_Framebuffer != nullptr);
             REQUIRE(m_Quad != nullptr);
             REQUIRE(m_Camera != nullptr);
+            REQUIRE(m_Lights != nullptr);
             REQUIRE(m_Objects != nullptr);
             m_Camera->Set(glm::mat4(1.0f));
             REQUIRE(m_Objects->Add(ObjectData{}) == 0U);
@@ -150,6 +154,7 @@ void main()
         {
             m_Framebuffer->Bind();
             m_Camera->Bind();
+            m_Lights->Bind();
             m_Objects->Bind();
             GetContext().DrawIndexed(m_Quad->GetVertexArray());
             m_Framebuffer->Unbind();
@@ -174,6 +179,7 @@ void main()
         Quasar::Scope<Quasar::Framebuffer> m_Framebuffer;
         Quasar::Scope<Quasar::Mesh> m_Quad;
         Quasar::Scope<Quasar::UniformBuffer> m_Camera;
+        Quasar::Scope<Quasar::UniformBuffer> m_Lights;
         Quasar::Scope<Quasar::FrameStorageBuffer> m_Objects;
     };
 
