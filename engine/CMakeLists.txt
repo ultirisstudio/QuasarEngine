@@ -89,6 +89,8 @@ target_sources(QuasarEngine
         src/renderer/Frustum.cpp
         src/renderer/Image.cpp
         src/renderer/lighting/Environment.cpp
+        src/renderer/lighting/FogVolume.cpp
+        src/renderer/lighting/FogVolume.h
         src/renderer/lighting/LightClusters.cpp
         src/renderer/lighting/LightClusters.h
         src/renderer/lighting/LightValues.h

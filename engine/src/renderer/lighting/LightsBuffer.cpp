@@ -80,7 +80,7 @@ namespace Quasar
             const glm::vec3 color = SrgbToLinear(glm::max(fog->Color, glm::vec3(0.0f)));
             data.Fog = {fog->Density, std::max(fog->Falloff, 0.0f), fog->Height, std::clamp(fog->MaxOpacity, 0.0f, 1.0f)};
             data.FogAmbient = glm::vec4(color * glm::vec3(data.EnvironmentDiffuse[0]), 0.0f);
-            data.FogSun = glm::vec4(color * data.DirectionalColor * std::max(fog->SunScattering, 0.0f), 0.0f);
+            data.FogSun = glm::vec4(color * data.DirectionalColor * std::max(fog->SunScattering, 0.0f), std::clamp(fog->Anisotropy, -0.9f, 0.9f));
         }
 
         LightsData ToLightsData(const SceneLights& lights)

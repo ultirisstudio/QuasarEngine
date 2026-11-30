@@ -62,7 +62,7 @@ void main()
 
     vec3 color = Shade(base.rgb, normal, toCamera, -u_DirectionalDirection, u_DirectionalColor * ReadShadow(v_Position, normal));
 
-    uint cluster = GetCluster(v_Position);
+    uint cluster = GetCluster(gl_FragCoord.xy, v_Position);
     uint lightCount = GetClusterLightCount(cluster);
     for (uint index = 0u; index < lightCount; ++index)
     {
@@ -75,7 +75,7 @@ void main()
         }
     }
 
-    float occlusion = ReadAmbientOcclusion();
+    float occlusion = ReadAmbientOcclusion(gl_FragCoord.xy);
     color = color * GetDirectOcclusion(occlusion) + GetEnvironmentDiffuse(normal) * base.rgb * occlusion;
 
     o_Color = vec4(ApplyFog(color, v_Position), base.a);

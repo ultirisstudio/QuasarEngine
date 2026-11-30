@@ -25,9 +25,9 @@ layout(binding = 13) uniform sampler2D u_ReflectionLookup;
 layout(binding = 14) uniform sampler2D u_AmbientOcclusionMap;
 layout(binding = 15) uniform sampler2DShadow u_ShadowMap;
 
-float ReadAmbientOcclusion()
+float ReadAmbientOcclusion(vec2 pixel)
 {
-    return u_AmbientOcclusion.x == 0.0 ? 1.0 : texelFetch(u_AmbientOcclusionMap, ivec2(gl_FragCoord.xy), 0).r;
+    return u_AmbientOcclusion.x == 0.0 ? 1.0 : texelFetch(u_AmbientOcclusionMap, ivec2(pixel), 0).r;
 }
 
 float GetDirectOcclusion(float occlusion)
@@ -67,16 +67,20 @@ bool IsInRange(vec3 toLight, float range)
     return dot(toLight, toLight) < range * range;
 }
 
-uint GetCluster(vec3 position)
+uint GetClusterAt(vec2 pixel, float depth)
 {
     if (u_LocalLightRange.y == 0u)
     {
         return 0u;
     }
-    float depth = max(-(u_View * vec4(position, 1.0)).z, 1e-4);
-    float slice = clamp(floor(log(depth) * u_ClusterSlices.x + u_ClusterSlices.y), 0.0, float(u_ClusterCount.z - 1u));
-    uvec2 tile = min(uvec2(gl_FragCoord.xy / u_ClusterSlices.zw), u_ClusterCount.xy - 1u);
+    float slice = clamp(floor(log(max(depth, 1e-4)) * u_ClusterSlices.x + u_ClusterSlices.y), 0.0, float(u_ClusterCount.z - 1u));
+    uvec2 tile = min(uvec2(max(pixel, vec2(0.0)) / u_ClusterSlices.zw), u_ClusterCount.xy - 1u);
     return GetClusterIndex(uvec3(tile, uint(slice)));
+}
+
+uint GetCluster(vec2 pixel, vec3 position)
+{
+    return GetClusterAt(pixel, -(u_View * vec4(position, 1.0)).z);
 }
 
 uint GetClusterLightCount(uint cluster)

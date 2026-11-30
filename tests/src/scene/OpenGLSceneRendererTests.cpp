@@ -312,7 +312,7 @@ TEST_CASE("The scene renderer draws the meshes that share a mesh and a material 
 
     render();
     const Quasar::RenderStatistics twoMaterials = render();
-    const std::uint32_t sceneBlocks = 3;
+    const std::uint32_t sceneBlocks = 4;
     const std::uint32_t materials = 2;
     CHECK(twoMaterials.UniformBufferBinds == sceneBlocks + materials);
     CHECK(twoMaterials.StorageBufferBinds == 1);

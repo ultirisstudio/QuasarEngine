@@ -135,9 +135,10 @@ namespace
 
     glm::vec3 GetFogColor(const Quasar::HeightFog& fog, glm::vec3 direction)
     {
-        const glm::vec3 toSun = -glm::normalize(SunDirection);
-        const float glow = std::pow(std::max(glm::dot(direction, toSun), 0.0f), 8.0f);
-        return Quasar::SrgbToLinear(fog.Color) * (Ambient + (fog.SunScattering * glow));
+        const float cosine = glm::dot(direction, -glm::normalize(SunDirection));
+        const float spread = 1.0f + (fog.Anisotropy * fog.Anisotropy) - (2.0f * fog.Anisotropy * cosine);
+        const float phase = (1.0f - (fog.Anisotropy * fog.Anisotropy)) / (spread * std::sqrt(spread));
+        return Quasar::SrgbToLinear(fog.Color) * (Ambient + (fog.SunScattering * phase));
     }
 
     float CrossFog(const Quasar::HeightFog& fog, glm::vec3 start, glm::vec3 end)
@@ -270,5 +271,49 @@ TEST_CASE("Every pipeline of the engine hides its surfaces in the fog")
             }
         }
     }
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("Up to its volume distance, the fog is computed in cells, which give nearly the exact fog of the same density")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    const Quasar::Scope<Quasar::Material> ground = CreateGround(fixture);
+
+    for (const float distance : {50.0f, 8.0f})
+    {
+        CAPTURE(distance);
+        Quasar::HeightFog fog = CreateFog();
+        fog.VolumeDistance = distance;
+        const Quasar::Camera perspective = CreatePerspective();
+        CHECK(GetLargestDifference(fixture.Render(*ground, perspective, CreateLights(fog)), FogGround(perspective, fog)) < 0.01f);
+        const Quasar::Camera orthographic = CreateOrthographic();
+        CHECK(GetLargestDifference(fixture.Render(*ground, orthographic, CreateLights(fog)), FogGround(orthographic, fog)) < 0.025f);
+    }
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("In the volume of fog, the point and spot lights light the fog around them")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    const Quasar::Scope<Quasar::Material> ground = fixture.CreateMaterial(Quasar::PipelineLibrary::Unlit);
+    ground->SetVec4("Color", glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    const Quasar::Camera camera = CreatePerspective();
+    Quasar::SceneLights lights{.Directional = std::nullopt,
+                               .Points = {{.Position = {0.0f, 1.0f, 0.0f}, .Intensity = 2.0f, .Range = 4.0f}},
+                               .Fog = Quasar::HeightFog{.Density = 0.3f, .Falloff = 0.0f}};
+    const glm::vec4 clip = camera.GetViewProjection() * glm::vec4(lights.Points[0].Position, 1.0f);
+    const glm::uvec2 light = glm::uvec2(((glm::vec2(clip) / clip.w * 0.5f) + 0.5f) * static_cast<float>(Size));
+    const auto brightness = [](const Image& image, glm::uvec2 pixel) { return image[(std::size_t{pixel.y} * Size) + pixel.x].x; };
+
+    const Image flat = fixture.Render(*ground, camera, lights);
+    CHECK(brightness(flat, light) < 1e-3f);
+
+    lights.Fog->VolumeDistance = 30.0f;
+    const Image lit = fixture.Render(*ground, camera, lights);
+    CHECK(brightness(lit, light) > 0.05f);
+    CHECK(brightness(lit, light) > 4.0f * brightness(lit, {1, Size - 2}));
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }

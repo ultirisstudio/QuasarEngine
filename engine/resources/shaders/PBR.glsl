@@ -148,7 +148,7 @@ void main()
         color += Shade(surface, toSun, u_DirectionalColor * ReadShadow(v_Position, geometric));
     }
 
-    uint cluster = GetCluster(v_Position);
+    uint cluster = GetCluster(gl_FragCoord.xy, v_Position);
     uint lightCount = GetClusterLightCount(cluster);
     for (uint index = 0u; index < lightCount; ++index)
     {
@@ -161,7 +161,7 @@ void main()
         }
     }
 
-    float screenOcclusion = ReadAmbientOcclusion();
+    float screenOcclusion = ReadAmbientOcclusion(gl_FragCoord.xy);
     float occlusion = screenOcclusion * mix(1.0, texture(u_OcclusionMap, texCoord).r, u_OcclusionStrength);
     vec3 reflected = reflect(-surface.ToCamera, surface.Normal);
     float horizon = min(1.0 + dot(reflected, geometric), 1.0);
