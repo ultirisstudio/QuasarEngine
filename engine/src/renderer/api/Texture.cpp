@@ -7,6 +7,7 @@
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -23,6 +24,7 @@ namespace Quasar
                 return 1;
             case TextureFormat::Rgba8:
             case TextureFormat::Srgba8:
+            case TextureFormat::R32F:
                 return 4;
             case TextureFormat::Rgba16F:
                 return 16;
@@ -107,6 +109,11 @@ namespace Quasar
             return false;
         }
         return true;
+    }
+
+    std::uint32_t Texture2D::GetLevelCount() const
+    {
+        return m_Specification.Mipmaps ? static_cast<std::uint32_t>(std::bit_width(std::max(m_Specification.Width, m_Specification.Height))) : 1;
     }
 
     std::uint32_t TextureCube::GetLevelCount() const

@@ -24,15 +24,16 @@ namespace Quasar
     /// @brief Format of the pixels of a texture.
     enum class TextureFormat : std::uint8_t
     {
-        R8,     ///< One channel of 8 bits, for example a mask. The shaders read it in the red channel.
-        Rgba8,  ///< Red, green, blue and alpha, with 8 bits each, read as they are stored.
-        Srgba8, ///< Like Rgba8, but the shaders read red, green and blue converted from sRGB to linear values, as the
-                ///< lighting needs for the colors painted in an image file.
-        Rgba16F ///< Red, green, blue and alpha, with a 16-bit float each, for values above 1 such as HDR images.
+        R8,      ///< One channel of 8 bits, for example a mask. The shaders read it in the red channel.
+        Rgba8,   ///< Red, green, blue and alpha, with 8 bits each, read as they are stored.
+        Srgba8,  ///< Like Rgba8, but the shaders read red, green and blue converted from sRGB to linear values, as the
+                 ///< lighting needs for the colors painted in an image file.
+        Rgba16F, ///< Red, green, blue and alpha, with a 16-bit float each, for values above 1 such as HDR images.
+        R32F     ///< One channel of a 32-bit float, for exact values such as depths. The shaders read it in the red channel.
     };
 
     /// @brief Returns the size of one pixel in the data that fills a texture of this format, in bytes: 1 for R8, 4 for
-    /// Rgba8 and Srgba8, and 16 for Rgba16F, whose pixels are given as four 32-bit floats.
+    /// Rgba8, Srgba8 and R32F, and 16 for Rgba16F, whose pixels are given as four 32-bit floats.
     std::uint32_t GetTexturePixelSize(TextureFormat format);
 
     /// @brief The textures of 1 x 1 pixel that a GraphicsContext makes, for example for a material texture that is not
@@ -116,12 +117,21 @@ namespace Quasar
         /// @param slot The N of the sampler. A slot that the graphics API does not have is refused with an engine error.
         virtual void Bind(std::uint32_t slot) = 0;
 
-        /// @brief Makes the next dispatches write one level of the texture into a
-        /// `layout(binding = N, rgba16f) writeonly uniform image2D`, whose format matches the one of the texture.
+        /// @brief Makes the next dispatches read and write one level of the texture as a
+        /// `layout(binding = N, rgba16f) uniform image2D`, whose format matches the one of the texture, such as `r32f`
+        /// for TextureFormat::R32F. The image can be `readonly` or `writeonly`.
         /// @param unit The N of the image. A unit that the graphics API does not have is refused with an engine error.
         /// @param level The level, 0 for the full size. A level that the texture does not have is refused with an engine
         /// error, and so is a texture of format TextureFormat::Srgba8, which the shaders cannot write.
         virtual void BindImage(std::uint32_t unit, std::uint32_t level) = 0;
+
+        /// @brief Reads the pixels of one level back from the graphics card. It waits for the graphics card, so it is
+        /// meant for tests and tools, not for each frame.
+        /// @param level The level, 0 for the full size.
+        /// @return The red, green, blue and alpha of the pixels, from the first row, with 0 for the green and the blue
+        /// and 1 for the alpha that the format does not have, or nothing if the texture does not have the level. The
+        /// reason is logged as an engine error.
+        virtual std::vector<glm::vec4> Read(std::uint32_t level) const = 0;
 
         /// @brief Returns the texture that ImGui::Image() draws, upright with the default texture coordinates.
         virtual ImTextureID GetImGuiTexture() const = 0;
@@ -131,6 +141,10 @@ namespace Quasar
 
         /// @brief Returns the size of all the pixels of the texture, in bytes, which SetData() expects.
         std::size_t GetDataSize() const;
+
+        /// @brief Returns the number of levels: 1 without mipmaps, or one per halving of the larger side down to 1
+        /// pixel. Each level is half the size of the previous one, rounded down, and at least 1 pixel.
+        std::uint32_t GetLevelCount() const;
 
     protected:
         /// @brief Keeps the specification, which must be valid. See IsValid().
