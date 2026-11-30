@@ -108,6 +108,11 @@ namespace Quasar
             QUASAR_ENGINE_ERROR("Cannot create a cube texture of faces of 0x0 pixels");
             return false;
         }
+        if (specification.Layers == 0)
+        {
+            QUASAR_ENGINE_ERROR("Cannot create a cube texture of 0 layers");
+            return false;
+        }
         return true;
     }
 
