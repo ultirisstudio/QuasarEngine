@@ -44,5 +44,8 @@ namespace Quasar
         /// every direction, and 0.6 makes a bright glow around the directional light, as a real mist does.
         float Anisotropy = 0.6f;
         float VolumeDistance = 0.0f; ///< The distance along the view up to which the fog is a volume. 0 computes no volume.
+
+        /// @brief Compares all the settings.
+        bool operator==(const HeightFog&) const = default;
     };
 }

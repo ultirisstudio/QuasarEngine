@@ -3,6 +3,10 @@ layout(std140, binding = 6) uniform FogVolume
     mat4 u_FogViewToWorld;
     vec4 u_FogVolume;
     vec4 u_FogAlbedo;
+    mat4 u_FogPreviousViewProjection;
+    vec4 u_FogPreviousDepth;
+    vec4 u_FogHistory;
+    vec4 u_FogJitter;
 };
 
 float GetFogSliceDepth(float slice)

@@ -10,6 +10,7 @@
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/lighting/Fog.h>
+#include <quasar/renderer/lighting/FogHistory.h>
 #include <quasar/renderer/lighting/Lights.h>
 #include <quasar/renderer/material/Material.h>
 #include <quasar/renderer/material/PipelineLibrary.h>
@@ -315,5 +316,36 @@ TEST_CASE("In the volume of fog, the point and spot lights light the fog around 
     const Image lit = fixture.Render(*ground, camera, lights);
     CHECK(brightness(lit, light) > 0.05f);
     CHECK(brightness(lit, light) > 4.0f * brightness(lit, {1, Size - 2}));
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("With a history, the volume of fog blends each frame with the previous ones, seen from where the camera was")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    const Quasar::Scope<Quasar::Material> ground = CreateGround(fixture);
+    const Quasar::Scope<Quasar::FogHistory> history = Quasar::FogHistory::Create(fixture.GetContext());
+    REQUIRE(history != nullptr);
+    CHECK_FALSE(history->IsValid());
+    Quasar::HeightFog fog = CreateFog();
+    fog.VolumeDistance = 50.0f;
+    Quasar::SceneLights lights = CreateLights(fog);
+    lights.FogHistory = history.get();
+    Quasar::Camera camera = CreatePerspective();
+
+    for (int frame = 0; frame < 40; ++frame)
+    {
+        fixture.Render(*ground, camera, lights);
+    }
+    CHECK(history->IsValid());
+    const Image still = fixture.Render(*ground, camera, lights);
+    CHECK(GetLargestDifference(still, FogGround(camera, fog)) < 0.035f);
+    CHECK(GetLargestDifference(fixture.Render(*ground, camera, lights), still) < 0.005f);
+
+    camera.LookAt({0.5f, 0.0f, -4.5f}, {0.0f, 1.0f, 0.0f});
+    CHECK(GetLargestDifference(fixture.Render(*ground, camera, lights), FogGround(camera, fog)) < 0.035f);
+
+    history->Reset();
+    CHECK_FALSE(history->IsValid());
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
