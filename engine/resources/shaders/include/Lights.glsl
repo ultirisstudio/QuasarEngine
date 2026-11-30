@@ -1,30 +1,20 @@
-struct PointLight
-{
-    vec4 PositionRange;
-    vec4 Color;
-};
-
-struct SpotLight
-{
-    vec4 PositionRange;
-    vec4 DirectionOuter;
-    vec4 ColorInner;
-};
-
 layout(std140, binding = 3) uniform Lights
 {
     vec3 u_DirectionalDirection;
-    int u_PointLightCount;
     vec3 u_DirectionalColor;
-    int u_SpotLightCount;
     mat4 u_ShadowViewProjection;
     vec4 u_Shadow;
     vec4 u_AmbientOcclusion;
     mat4 u_WorldToEnvironment;
     vec4 u_Environment;
     vec4 u_EnvironmentDiffuse[9];
-    PointLight u_PointLights[32];
-    SpotLight u_SpotLights[32];
+};
+
+#include "LightGrid.glsl"
+
+layout(std430, binding = 4) readonly buffer LightClusters
+{
+    uint u_ClusterLights[];
 };
 
 layout(binding = 12) uniform samplerCube u_ReflectionMap;
@@ -74,12 +64,29 @@ bool IsInRange(vec3 toLight, float range)
     return dot(toLight, toLight) < range * range;
 }
 
-vec3 GetPointLightRadiance(PointLight light, vec3 toLight)
+uint GetCluster(vec3 position)
 {
-    return light.Color.rgb * Attenuate(toLight, light.PositionRange.w);
+    if (u_LocalLightRange.y == 0u)
+    {
+        return 0u;
+    }
+    float depth = max(-(u_View * vec4(position, 1.0)).z, 1e-4);
+    float slice = clamp(floor(log(depth) * u_ClusterSlices.x + u_ClusterSlices.y), 0.0, float(u_ClusterCount.z - 1u));
+    uvec2 tile = min(uvec2(gl_FragCoord.xy / u_ClusterSlices.zw), u_ClusterCount.xy - 1u);
+    return GetClusterIndex(uvec3(tile, uint(slice)));
 }
 
-vec3 GetSpotLightRadiance(SpotLight light, vec3 toLight, vec3 direction)
+uint GetClusterLightCount(uint cluster)
+{
+    return u_LocalLightRange.y == 0u ? 0u : min(u_ClusterLights[cluster], u_ClusterCount.w);
+}
+
+LocalLight GetClusterLight(uint cluster, uint index)
+{
+    return u_LocalLights[u_ClusterLights[GetClusterLightSlot(cluster, index)]];
+}
+
+vec3 GetLocalLightRadiance(LocalLight light, vec3 toLight, vec3 direction)
 {
     float cone = clamp((dot(-direction, light.DirectionOuter.xyz) - light.DirectionOuter.w) / (light.ColorInner.w - light.DirectionOuter.w), 0.0, 1.0);
     return light.ColorInner.rgb * (Attenuate(toLight, light.PositionRange.w) * cone * cone);

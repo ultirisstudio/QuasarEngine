@@ -18,6 +18,5 @@ namespace Quasar
         explicit LightsBuffer(Scope<FrameUniformBuffer> buffer) : m_Buffer(std::move(buffer)) {}
 
         Scope<FrameUniformBuffer> m_Buffer;
-        bool m_ReportedTooManyLights = false;
     };
 }

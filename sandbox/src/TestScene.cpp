@@ -2,7 +2,6 @@
 
 #include <quasar/asset/AssetManager.h>
 #include <quasar/asset/MaterialDescription.h>
-#include <quasar/renderer/lighting/Lights.h>
 #include <quasar/renderer/material/PipelineLibrary.h>
 #include <quasar/scene/Scene.h>
 #include <quasar/scene/components/MeshRendererComponent.h>
@@ -37,8 +36,6 @@ namespace Quasar::Sandbox
                                                        glm::vec3(1.0f, 0.3f, 0.8f), glm::vec3(1.0f, 0.9f, 0.3f), glm::vec3(0.3f, 1.0f, 1.0f)};
         constexpr std::string_view GroundMaterial = "Ground";
         constexpr std::array<std::string_view, 4> ObjectMaterials{"Bricks", "Metal", "Wood", "Tiles"};
-
-        static_assert(MaxLightsPerSide * MaxLightsPerSide * MaxLightsPerSide <= MaxPointLights);
 
         struct SpinComponent
         {

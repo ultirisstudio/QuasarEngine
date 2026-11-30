@@ -372,31 +372,24 @@ TEST_CASE("The point and spot lights add up with the directional light")
     CHECK(IsNear(fixture.Draw(*lit, lights), Gray(185)));
 }
 
-TEST_CASE("A scene uses only its first lights up to the maximums, and warns once until it has few enough lights again")
+TEST_CASE("A scene uses all its point and spot lights, and each cluster of the view up to the most lights per cluster")
 {
     const TestHelpers::ScopedLog log;
     const Fixture fixture;
     REQUIRE(fixture.GetLibrary().AddDefaults());
     const Quasar::Scope<Quasar::Material> lit = CreateLit(fixture.GetLibrary());
-    const auto countWarnings = []
-    {
-        const std::vector<Quasar::LogMessage> messages = Quasar::Log::GetMemorySink()->GetMessages();
-        return std::ranges::count_if(messages, [](const Quasar::LogMessage& message) { return message.Level == Quasar::LogLevel::Warning; });
-    };
+    const Quasar::PointLight point{.Position = {0.0f, 0.0f, 1.0f}, .Intensity = 0.01f};
+    const Quasar::SpotLight spot{.Position = {0.0f, 0.0f, 1.0f}, .Intensity = 0.01f};
+    const Quasar::SceneLights single{.Directional = std::nullopt, .Points = {{.Position = {0.0f, 0.0f, 1.0f}}}};
+    const Quasar::SceneLights many{.Directional = std::nullopt, .Points = std::vector(50, point), .Spots = std::vector(50, spot)};
+    CHECK(IsNear(fixture.Draw(*lit, many), fixture.Draw(*lit, single), 2));
 
-    Quasar::SceneLights points{.Directional = std::nullopt,
-                               .Points = std::vector<Quasar::PointLight>(32, {.Position = {0.0f, 0.0f, 1.0f}, .Intensity = 0.01f})};
-    points.Points.push_back({.Position = {0.0f, 0.0f, 1.0f}, .Intensity = 100.0f});
-    CHECK(IsNear(fixture.Draw(*lit, points), Gray(78)));
-    CHECK(IsNear(fixture.Draw(*lit, points), Gray(78)));
-    CHECK(countWarnings() == 1);
-
-    Quasar::SceneLights spots{.Directional = std::nullopt, .Spots = std::vector<Quasar::SpotLight>(32, {.Position = {0.0f, 0.0f, 1.0f}, .Intensity = 0.01f})};
-    CHECK(IsNear(fixture.Draw(*lit, spots), Gray(78)));
-    CHECK(countWarnings() == 1);
-    spots.Spots.push_back({.Position = {0.0f, 0.0f, 1.0f}, .Intensity = 100.0f});
-    CHECK(IsNear(fixture.Draw(*lit, spots), Gray(78)));
-    CHECK(countWarnings() == 2);
+    const Quasar::SceneLights full{.Directional = std::nullopt, .Points = std::vector(Quasar::MaxLightsPerCluster, point)};
+    Quasar::SceneLights crowded = full;
+    crowded.Points.push_back({.Position = {0.0f, 0.0f, 1.0f}, .Intensity = 100.0f});
+    CHECK(fixture.Draw(*lit, full)[0] > 150);
+    CHECK(IsNear(fixture.Draw(*lit, crowded), fixture.Draw(*lit, full)));
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
 TEST_CASE("The PBR materials start white, not metallic, half rough, without emission and with flat normals")
