@@ -216,4 +216,58 @@ namespace Quasar
     private:
         TextureCubeSpecification m_Specification;
     };
+    /// @brief Settings of a 3D texture.
+    struct Texture3DSpecification
+    {
+        std::uint32_t Width = 1;                       ///< The width, in pixels.
+        std::uint32_t Height = 1;                      ///< The height, in pixels.
+        std::uint32_t Depth = 1;                       ///< The depth, in pixels.
+        TextureFormat Format = TextureFormat::Rgba16F; ///< The format of the pixels, Rgba16F for light.
+    };
+
+    /// @brief A block of pixels in 3 dimensions, which a compute shader writes and the shaders read with a `sampler3D`,
+    /// for example the fog of a scene seen from a camera.
+    ///
+    /// A 3D texture is created black with GraphicsContext::CreateTexture3D(), without mipmaps. It is read with linear
+    /// filtering between its pixels, and its pixels of the edges continue outside of the coordinates 0 to 1. The
+    /// pixel of column x, row y and layer z is at the coordinates `(x + 0.5, y + 0.5, z + 0.5) / size`.
+    class Texture3D
+    {
+    public:
+        virtual ~Texture3D() = default;
+
+        Texture3D(const Texture3D&) = delete;
+        Texture3D& operator=(const Texture3D&) = delete;
+        Texture3D(Texture3D&&) = delete;
+        Texture3D& operator=(Texture3D&&) = delete;
+
+        /// @brief Returns true if a 3D texture can be created from the specification, whatever the graphics API. Its
+        /// sizes must not be 0. The reason a specification is refused is logged as an engine error.
+        static bool IsValid(const Texture3DSpecification& specification);
+
+        /// @brief Makes the next draws and dispatches read the texture from a `layout(binding = N) uniform sampler3D`.
+        /// @param slot The N of the sampler. A slot that the graphics API does not have is refused with an engine error.
+        virtual void Bind(std::uint32_t slot) = 0;
+
+        /// @brief Makes the next dispatches write the texture into a `layout(binding = N, rgba16f) writeonly uniform
+        /// image3D`, whose format matches the one of the texture.
+        /// @param unit The N of the image. A unit that the graphics API does not have is refused with an engine error,
+        /// and so is a texture of format TextureFormat::Srgba8, which the shaders cannot write.
+        virtual void BindImage(std::uint32_t unit) = 0;
+
+        /// @brief Reads the pixels back from the graphics card. It waits for the graphics card, so it is meant for tests
+        /// and tools, not for each frame.
+        /// @return The red, green, blue and alpha of the pixels, layer after layer, each from its first row.
+        virtual std::vector<glm::vec4> Read() const = 0;
+
+        /// @brief Returns the specification of the texture.
+        const Texture3DSpecification& GetSpecification() const { return m_Specification; }
+
+    protected:
+        /// @brief Keeps the specification, which must be valid. See IsValid().
+        explicit Texture3D(const Texture3DSpecification& specification);
+
+    private:
+        Texture3DSpecification m_Specification;
+    };
 }

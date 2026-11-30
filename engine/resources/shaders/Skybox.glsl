@@ -29,5 +29,5 @@ void main()
     vec4 near = u_ClipToSky * vec4(v_Position, 0.0, 1.0);
     vec3 direction = normalize(far.xyz / far.w - near.xyz / near.w);
     vec3 sky = textureLod(u_Sky, direction, 0.0).rgb * u_Intensity;
-    o_Color = vec4(ApplySkyFog(sky, transpose(mat3(u_WorldToEnvironment)) * direction), 1.0);
+    o_Color = vec4(ApplySkyFog(sky, transpose(mat3(u_WorldToEnvironment)) * direction, v_Position * 0.5 + 0.5), 1.0);
 }

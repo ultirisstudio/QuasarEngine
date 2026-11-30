@@ -42,6 +42,7 @@ namespace Quasar
         Tonemapping Tonemap = Tonemapping::Aces;     ///< How the colors above 1 are brought to the screen.
         ShadowSettings Shadows{};                    ///< The shadows of the directional light.
         AmbientOcclusionSettings AmbientOcclusion{}; ///< The darkening of the ambient light in corners and creases.
+        FogVolumeSettings FogVolume{};               ///< The volume of the fog of the scene, if it has one.
 
         /// Samples per pixel of the scene, which smooth the edges of the meshes (MSAA). 1 turns it off, and a value above
         /// GraphicsContext::GetMaxSamples() is lowered to it. If the framebuffer cannot be created with them, the

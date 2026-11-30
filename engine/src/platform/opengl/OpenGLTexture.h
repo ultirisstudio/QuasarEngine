@@ -64,4 +64,27 @@ namespace Quasar
         OpenGLDevice* m_Device;
         std::uint32_t m_Texture = 0;
     };
+
+    class OpenGLTexture3D final : public Texture3D
+    {
+    public:
+        static Scope<OpenGLTexture3D> Create(const Texture3DSpecification& specification, OpenGLDevice& device);
+
+        ~OpenGLTexture3D() override;
+
+        OpenGLTexture3D(const OpenGLTexture3D&) = delete;
+        OpenGLTexture3D& operator=(const OpenGLTexture3D&) = delete;
+        OpenGLTexture3D(OpenGLTexture3D&&) = delete;
+        OpenGLTexture3D& operator=(OpenGLTexture3D&&) = delete;
+
+        void Bind(std::uint32_t slot) override;
+        void BindImage(std::uint32_t unit) override;
+        std::vector<glm::vec4> Read() const override;
+
+    private:
+        OpenGLTexture3D(const Texture3DSpecification& specification, OpenGLDevice& device);
+
+        OpenGLDevice* m_Device;
+        std::uint32_t m_Texture = 0;
+    };
 }

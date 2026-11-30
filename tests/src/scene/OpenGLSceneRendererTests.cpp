@@ -312,7 +312,7 @@ TEST_CASE("The scene renderer draws the meshes that share a mesh and a material 
 
     render();
     const Quasar::RenderStatistics twoMaterials = render();
-    const std::uint32_t sceneBlocks = 3;
+    const std::uint32_t sceneBlocks = 4;
     const std::uint32_t materials = 2;
     CHECK(twoMaterials.UniformBufferBinds == sceneBlocks + materials);
     CHECK(twoMaterials.StorageBufferBinds == 1);
@@ -1053,7 +1053,33 @@ TEST_CASE("The cut out materials leave the pixels that they do not draw out of t
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
-TEST_CASE("The scene renderer measures each of its steps, from the culling to the post-processing, with the sorting of the lights")
+TEST_CASE("The fog volume is dark in the shadows of the directional light, unless the settings turn the volume off")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    const ShadowScene scene(fixture);
+    fixture.GetMaterial(scene.Lit).SetVec4("Color", {0.0f, 0.0f, 0.0f, 1.0f});
+    scene.Occluder.Get<TransformComponent>().Position.x = -2.0f;
+    fixture.GetScene().CreateEntity("Fog").Add<FogComponent>(FogComponent{.Density = 2.0f, .Falloff = 0.0f, .SunScattering = 1.0f, .Anisotropy = 0.0f});
+    const auto render = [&fixture](bool volume)
+    {
+        Quasar::SceneRendererSettings settings = fixture.GetSceneRenderer().GetSettings();
+        settings.FogVolume.Enabled = volume;
+        fixture.GetSceneRenderer().SetSettings(settings);
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), &fixture.GetFramebuffer());
+        return std::pair(fixture.ReadColor(1, 4)[0], fixture.ReadColor(6, 4)[0]);
+    };
+
+    const auto [shadowed, lit] = render(true);
+    CHECK(lit > 230);
+    CHECK(shadowed < 110);
+    const auto [left, right] = render(false);
+    CHECK(left > 230);
+    CHECK(std::abs(left - right) <= 3);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("The scene renderer measures each of its steps, from the culling to the post-processing, with the lights and the fog volume")
 {
     const TestHelpers::ScopedLog log;
     Fixture fixture;
@@ -1062,6 +1088,7 @@ TEST_CASE("The scene renderer measures each of its steps, from the culling to th
     profiler.SetEnabled(true);
     REQUIRE(fixture.GetSceneRenderer().GetPostProcessing().Add(Quasar::Bloom::Create(fixture.GetContext())) != nullptr);
     fixture.GetScene().CreateEntity("Lamp").Add<PointLightComponent>(PointLightComponent{.Range = 2.0f});
+    fixture.GetScene().CreateEntity("Fog").Add<FogComponent>();
 
     for (std::size_t frame = 0; frame <= Quasar::FrameProfiler::FramesInFlight && profiler.GetTimings().empty(); ++frame)
     {
@@ -1077,10 +1104,20 @@ TEST_CASE("The scene renderer measures each of its steps, from the culling to th
         sections.emplace_back(timing.Name, timing.Depth);
         CHECK(timing.GpuMilliseconds >= 0.0);
     }
-    const std::vector<std::pair<std::string, std::uint32_t>> expected{
-        {"Gather and cull", 0}, {"Sort and batch", 0}, {"Shadows", 0},     {"Depth prepass", 0}, {"Ambient occlusion", 0},
-        {"Occlusion", 1},       {"Blur", 1},           {"Upsample", 1},    {"Scene", 0},         {"Light culling", 1},
-        {"Post-processing", 0}, {"Bloom", 1},          {"Tone mapping", 1}};
+    const std::vector<std::pair<std::string, std::uint32_t>> expected{{"Gather and cull", 0},
+                                                                      {"Sort and batch", 0},
+                                                                      {"Shadows", 0},
+                                                                      {"Depth prepass", 0},
+                                                                      {"Ambient occlusion", 0},
+                                                                      {"Occlusion", 1},
+                                                                      {"Blur", 1},
+                                                                      {"Upsample", 1},
+                                                                      {"Scene", 0},
+                                                                      {"Light culling", 1},
+                                                                      {"Fog volume", 1},
+                                                                      {"Post-processing", 0},
+                                                                      {"Bloom", 1},
+                                                                      {"Tone mapping", 1}};
     CHECK(sections == expected);
     CHECK(profiler.GetFrameGpuMilliseconds() > 0.0);
     profiler.SetEnabled(false);

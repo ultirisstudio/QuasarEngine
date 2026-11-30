@@ -285,4 +285,72 @@ namespace Quasar
         glGetTextureImage(m_Texture, static_cast<GLint>(level), GL_RGBA, GL_FLOAT, static_cast<GLsizei>(pixels.size() * sizeof(glm::vec4)), pixels.data());
         return pixels;
     }
+
+    OpenGLTexture3D::OpenGLTexture3D(const Texture3DSpecification& specification, OpenGLDevice& device) : Texture3D(specification), m_Device(&device)
+    {
+        glCreateTextures(GL_TEXTURE_3D, 1, &m_Texture);
+        glTextureStorage3D(m_Texture, 1, GetPixelFormat(specification.Format).Internal, static_cast<GLsizei>(specification.Width),
+                           static_cast<GLsizei>(specification.Height), static_cast<GLsizei>(specification.Depth));
+        glTextureParameteri(m_Texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTextureParameteri(m_Texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        for (const GLenum wrap : std::array<GLenum, 3>{GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R})
+        {
+            glTextureParameteri(m_Texture, wrap, GL_CLAMP_TO_EDGE);
+        }
+    }
+
+    OpenGLTexture3D::~OpenGLTexture3D()
+    {
+        m_Device->GetState().ForgetTexture(m_Texture);
+        glDeleteTextures(1, &m_Texture);
+    }
+
+    Scope<OpenGLTexture3D> OpenGLTexture3D::Create(const Texture3DSpecification& specification, OpenGLDevice& device)
+    {
+        if (!IsValid(specification))
+        {
+            return nullptr;
+        }
+        const std::uint32_t maxSize = device.GetLimits().Texture3DSize;
+        if (std::max({specification.Width, specification.Height, specification.Depth}) > maxSize)
+        {
+            QUASAR_ENGINE_ERROR("Cannot create a 3D texture of {}x{}x{} pixels: OpenGL allows at most {} along each axis", specification.Width,
+                                specification.Height, specification.Depth, maxSize);
+            return nullptr;
+        }
+
+        Scope<OpenGLTexture3D> texture(new OpenGLTexture3D(specification, device));
+        const PixelFormat format = GetPixelFormat(specification.Format);
+        glClearTexImage(texture->m_Texture, 0, format.Format, format.Type, nullptr);
+        return texture;
+    }
+
+    void OpenGLTexture3D::Bind(std::uint32_t slot)
+    {
+        const std::uint32_t slotCount = m_Device->GetLimits().TextureSlots;
+        if (slot >= slotCount)
+        {
+            QUASAR_ENGINE_ERROR("Cannot bind a 3D texture to the slot {}: OpenGL has the slots 0 to {}", slot, slotCount - 1);
+            return;
+        }
+        m_Device->GetState().BindTexture(slot, m_Texture);
+    }
+
+    void OpenGLTexture3D::BindImage(std::uint32_t unit)
+    {
+        if (!CanBindImage(*m_Device, unit, 0, 1, GetSpecification().Format))
+        {
+            return;
+        }
+        ++m_Device->GetStatistics().TextureBinds;
+        glBindImageTexture(unit, m_Texture, 0, GL_TRUE, 0, GL_WRITE_ONLY, GetPixelFormat(GetSpecification().Format).Internal);
+    }
+
+    std::vector<glm::vec4> OpenGLTexture3D::Read() const
+    {
+        const Texture3DSpecification& specification = GetSpecification();
+        std::vector<glm::vec4> pixels(std::size_t{specification.Width} * specification.Height * specification.Depth);
+        glGetTextureImage(m_Texture, 0, GL_RGBA, GL_FLOAT, static_cast<GLsizei>(pixels.size() * sizeof(glm::vec4)), pixels.data());
+        return pixels;
+    }
 }

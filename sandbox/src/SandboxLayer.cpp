@@ -303,6 +303,7 @@ namespace Quasar::Sandbox
         ImGui::SliderFloat("Falloff", &fog.Falloff, 0.0f, 1.0f, "%.2f");
         ImGui::SliderFloat("Max opacity", &fog.MaxOpacity, 0.0f, 1.0f, "%.2f");
         ImGui::SliderFloat("Sun scattering", &fog.SunScattering, 0.0f, 4.0f, "%.2f");
+        ImGui::SliderFloat("Anisotropy", &fog.Anisotropy, -0.9f, 0.9f, "%.2f");
         ImGui::ColorEdit3("Fog color", &fog.Color.x);
     }
 

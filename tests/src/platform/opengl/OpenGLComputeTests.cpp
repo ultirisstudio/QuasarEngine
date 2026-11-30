@@ -237,3 +237,86 @@ void main()
     texture->BindImage(1, 1);
     CHECK(TestHelpers::CountErrors() == 2);
 }
+
+namespace
+{
+    constexpr std::string_view VolumeShader = R"(
+#type compute
+#version 450 core
+layout(local_size_x = 4, local_size_y = 2) in;
+layout(binding = 1, rgba16f) writeonly uniform image3D u_Volume;
+
+void main()
+{
+    ivec3 texel = ivec3(gl_GlobalInvocationID);
+    imageStore(u_Volume, texel, vec4(vec3(texel), 1.0));
+}
+)";
+
+    constexpr std::string_view SampleShader = R"(
+#type compute
+#version 450 core
+layout(local_size_x = 1) in;
+layout(binding = 3) uniform sampler3D u_Volume;
+layout(binding = 1, rgba16f) writeonly uniform image3D u_Sample;
+
+void main()
+{
+    imageStore(u_Sample, ivec3(0), texture(u_Volume, vec3(0.5, 0.75, 5.0 / 6.0)));
+}
+)";
+}
+
+TEST_CASE("A compute shader writes a 3D texture, which the next dispatches read with linear filtering")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    const Quasar::Scope<Quasar::Texture3D> volume = context.CreateTexture3D({.Width = 4, .Height = 2, .Depth = 3});
+    const Quasar::Scope<Quasar::Texture3D> sample = context.CreateTexture3D({});
+    REQUIRE(volume != nullptr);
+    REQUIRE(sample != nullptr);
+    CHECK(volume->Read() == std::vector<glm::vec4>(24, glm::vec4(0.0f)));
+
+    volume->BindImage(1);
+    context.DispatchCompute(*fixture.CreateShader(VolumeShader), {1, 1, 3});
+    volume->Bind(3);
+    sample->BindImage(1);
+    context.DispatchCompute(*fixture.CreateShader(SampleShader), {1, 1, 1});
+
+    const std::vector<glm::vec4> pixels = volume->Read();
+    REQUIRE(pixels.size() == 24);
+    CHECK(pixels[(2 * 8) + (1 * 4) + 3] == glm::vec4(3.0f, 1.0f, 2.0f, 1.0f));
+    const glm::vec4 blended = sample->Read().at(0);
+    CHECK(TestHelpers::IsNear(blended.x, 1.5f, 1e-3f));
+    CHECK(TestHelpers::IsNear(blended.y, 1.0f, 1e-3f));
+    CHECK(TestHelpers::IsNear(blended.z, 2.0f, 1e-3f));
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("A 3D texture is refused at a size of 0 or above the limit, and as an image at a unit out of range or in sRGB")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    GLint limit = 0;
+    glGetIntegerv(GL_MAX_3D_TEXTURE_SIZE, &limit);
+
+    CHECK(context.CreateTexture3D({.Width = 4, .Height = 0, .Depth = 4}) == nullptr);
+    CHECK(TestHelpers::CountErrors("0x4") == 1);
+    CHECK(context.CreateTexture3D({.Width = 4, .Height = 4, .Depth = static_cast<std::uint32_t>(limit) + 1}) == nullptr);
+    CHECK(TestHelpers::CountErrors("OpenGL allows at most") == 1);
+
+    const Quasar::Scope<Quasar::Texture3D> colors = context.CreateTexture3D({.Format = Quasar::TextureFormat::Srgba8});
+    REQUIRE(colors != nullptr);
+    colors->BindImage(0);
+    CHECK(TestHelpers::CountErrors("Srgba8") == 1);
+    GLint units = 0;
+    glGetIntegerv(GL_MAX_IMAGE_UNITS, &units);
+    const Quasar::Scope<Quasar::Texture3D> volume = context.CreateTexture3D({});
+    REQUIRE(volume != nullptr);
+    volume->BindImage(static_cast<std::uint32_t>(units));
+    CHECK(TestHelpers::CountErrors("image unit") == 1);
+    CHECK(glGetError() == GL_NO_ERROR);
+}

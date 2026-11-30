@@ -14,15 +14,6 @@ const uint BatchSize = 64u;
 
 shared vec4 s_Lights[BatchSize];
 
-vec3 GetViewPoint(vec2 ndc, float depth)
-{
-    vec4 nearPoint = u_ClusterInverseProjection * vec4(ndc, -1.0, 1.0);
-    vec4 farPoint = u_ClusterInverseProjection * vec4(ndc, 1.0, 1.0);
-    vec3 start = nearPoint.xyz / nearPoint.w;
-    vec3 end = farPoint.xyz / farPoint.w;
-    return mix(start, end, (-depth - start.z) / (end.z - start.z));
-}
-
 float GetSliceDepth(uint slice)
 {
     if (slice == 0u)
