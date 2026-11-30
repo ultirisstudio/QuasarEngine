@@ -120,7 +120,8 @@ namespace Quasar
         for (const CullMode culling : {CullMode::None, CullMode::Back, CullMode::Front})
         {
             Scope<Quasar::Pipeline>& depth = entry.CutoutDepth.at(static_cast<std::size_t>(culling));
-            depth = m_Context->CreatePipeline({.Shader = entry.CutoutShader.get(), .Culling = culling});
+            depth = m_Context->CreatePipeline(
+                {.Shader = entry.CutoutShader.get(), .Culling = culling, .AlphaToCoverage = entry.Pipeline->GetSpecification().AlphaToCoverage});
             if (depth == nullptr)
             {
                 QUASAR_ENGINE_ERROR("Cannot add the pipeline '{}': the pipelines of its cut out depth cannot be created", entry.Name);
@@ -159,6 +160,7 @@ namespace Quasar
             definition.State.Culling = pipeline.Culling;
             if (pipeline.CutoutDepthShader != nullptr)
             {
+                definition.State.AlphaToCoverage = true;
                 definition.CutoutDepthShader = ReadEngineShader(pipeline.CutoutDepthShader);
                 if (!definition.CutoutDepthShader)
                 {

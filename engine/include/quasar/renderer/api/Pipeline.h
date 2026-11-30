@@ -51,6 +51,11 @@ namespace Quasar
         CullMode Culling = CullMode::Back;         ///< Which side of the triangles is not drawn.
         BlendMode Blending = BlendMode::None;      ///< How the colors are combined.
 
+        /// With several samples per pixel, the alpha of the first color output, from 0 to 1, gives the share of the
+        /// samples of the pixel that the draw covers, so that the edges that a shader cuts, such as the edges of leaves,
+        /// are as smooth as the edges of the triangles. With one sample per pixel, it changes nothing.
+        bool AlphaToCoverage = false;
+
         /// @brief Compares all the settings, and the shaders by address.
         bool operator==(const PipelineSpecification&) const = default;
     };

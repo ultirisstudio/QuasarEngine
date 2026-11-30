@@ -1119,6 +1119,62 @@ namespace
     }
 }
 
+TEST_CASE("With several samples per pixel, the edges of the cut out materials are partly covered instead of jagged")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    REQUIRE(fixture.GetPipelines().AddDefaults());
+    std::array<std::uint8_t, 32> pixels{};
+    for (std::size_t texel = 0; texel < 8; ++texel)
+    {
+        std::fill_n(pixels.begin() + static_cast<std::ptrdiff_t>(texel * 4), 3, std::uint8_t{255});
+        pixels.at((texel * 4) + 3) = static_cast<std::uint8_t>(texel * 255 / 7);
+    }
+    const Quasar::Scope<Quasar::Texture2D> ramp = fixture.GetContext().CreateTexture2D(
+        {.Width = 8, .Height = 1, .Format = Quasar::TextureFormat::Rgba8, .Wrap = Quasar::TextureWrap::ClampToEdge, .Mipmaps = false},
+        std::as_bytes(std::span(pixels)));
+    REQUIRE(ramp != nullptr);
+    const MaterialHandle leaves = fixture.Own(fixture.GetPipelines().CreateMaterial(Quasar::PipelineLibrary::Pbr));
+    Quasar::Material& material = fixture.GetMaterial(leaves);
+    material.SetTexture("Texture", ramp.get());
+    material.SetVec4("Color", {0.0f, 0.0f, 0.0f, 1.0f});
+    material.SetVec3("Emissive", glm::vec3(1.0f));
+    material.SetFloat("AlphaCutoff", 0.45f);
+    fixture.AddQuad(leaves, {.Scale = glm::vec3(2.0f)});
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.SetPosition({0.0f, 0.0f, 1.0f});
+    const auto render = [&](std::uint32_t samples)
+    {
+        fixture.GetSceneRenderer().SetSettings({.Background = glm::vec3(0.0f),
+                                                .Tonemap = Quasar::Tonemapping::None,
+                                                .Shadows = {.Enabled = false},
+                                                .AmbientOcclusion = {.Enabled = false},
+                                                .Samples = samples});
+        fixture.Clear();
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+        fixture.GetContext().EndFrame();
+        std::array<int, 8> row{};
+        for (int x = 0; x < 8; ++x)
+        {
+            row.at(static_cast<std::size_t>(x)) = fixture.ReadColor(x, 4)[0];
+        }
+        return row;
+    };
+
+    const std::array<int, 8> jagged = render(1);
+    CHECK(jagged[0] < 5);
+    CHECK(jagged[3] < 5);
+    CHECK(jagged[4] > 250);
+    CHECK(jagged[7] > 250);
+    const std::array<int, 8> smooth = render(4);
+    CHECK(smooth[0] < 5);
+    CHECK(smooth[3] > 20);
+    CHECK(smooth[3] < 235);
+    CHECK(smooth[4] > 250);
+    CHECK(smooth[7] > 250);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
 TEST_CASE("The cut out materials leave the pixels that they do not draw out of the shadows")
 {
     const TestHelpers::ScopedLog log;

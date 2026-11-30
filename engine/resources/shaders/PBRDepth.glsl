@@ -25,10 +25,9 @@ layout(location = 0) in vec2 v_TexCoord;
 
 layout(binding = 0) uniform sampler2D u_Texture;
 
+layout(location = 0) out vec4 o_Coverage;
+
 void main()
 {
-    if (texture(u_Texture, v_TexCoord * u_Tiling + u_TilingOffset).a * u_Color.a < u_AlphaCutoff)
-    {
-        discard;
-    }
+    o_Coverage = vec4(GetCoverage(texture(u_Texture, v_TexCoord * u_Tiling + u_TilingOffset).a * u_Color.a));
 }
