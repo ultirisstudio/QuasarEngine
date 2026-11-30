@@ -13,6 +13,13 @@ namespace Quasar
     /// Renderer computes it when HeightFog::VolumeDistance is above 0.
     inline constexpr glm::uvec3 FogVolumeSize{160, 90, 64};
 
+    /// @brief Settings of the volume of the fog of a SceneRenderer. See HeightFog::VolumeDistance.
+    struct FogVolumeSettings
+    {
+        bool Enabled = true;    ///< Whether the fog is computed in a volume, with the shafts of the shadows and the lights.
+        float Distance = 64.0f; ///< The distance along the view up to which the fog is a volume.
+    };
+
     /// @brief A fog whose density falls with the height, as the mist of a valley, which hides what is far away behind
     /// the light that it scatters.
     ///

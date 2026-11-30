@@ -182,7 +182,9 @@ namespace Quasar
                                      .Height = entity.GetWorldTransform().Position.y,
                                      .Falloff = fog.Falloff,
                                      .MaxOpacity = fog.MaxOpacity,
-                                     .SunScattering = fog.SunScattering};
+                                     .SunScattering = fog.SunScattering,
+                                     .Anisotropy = fog.Anisotropy,
+                                     .VolumeDistance = m_Settings.FogVolume.Enabled ? m_Settings.FogVolume.Distance : 0.0f};
         }
     }
 
