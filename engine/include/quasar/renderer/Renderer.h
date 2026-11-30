@@ -66,6 +66,9 @@ namespace Quasar
     ///     mat4 u_WorldToEnvironment;   // SceneEnvironment::WorldToEnvironment.
     ///     vec4 u_Environment;          // 1 with an environment, Environment::GetRoughLevel() and the intensity.
     ///     vec4 u_EnvironmentDiffuse[9]; // SphericalHarmonics::GetDiffuseCoefficients() by the intensity, in rgb.
+    ///     vec4 u_Fog;                  // HeightFog::Density, Falloff, Height and MaxOpacity, all 0 without a fog.
+    ///     vec4 u_FogAmbient;           // The linear color of the fog by u_EnvironmentDiffuse[0], in rgb.
+    ///     vec4 u_FogSun;               // The linear color of the fog by u_DirectionalColor and SunScattering, in rgb.
     /// };
     /// struct LocalLight
     /// {
@@ -108,6 +111,10 @@ namespace Quasar
     /// as it needs. A point light is a LocalLight whose cone covers every direction. The engine shaders find the cluster
     /// of a pixel and loop over its lights with the functions of `include/Lights.glsl`. A cluster keeps at most
     /// MaxLightsPerCluster lights.
+    ///
+    /// The fog hides each pixel by the fog between the camera and its position in the world, with the functions
+    /// `ApplyFog()` and `ApplySkyFog()` of `include/Fog.glsl`, which the engine shaders include after
+    /// `include/Common.glsl` and `include/Lights.glsl`.
     ///
     /// The vertex shaders read the object of each instance with `u_Objects[gl_BaseInstanceARB + gl_InstanceID]`, after
     /// `#extension GL_ARB_shader_draw_parameters : require` on the line after `#version`.

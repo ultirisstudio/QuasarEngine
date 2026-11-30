@@ -2,9 +2,11 @@
 
 #include <renderer/lighting/LightValues.h>
 
+#include <quasar/renderer/Color.h>
 #include <quasar/renderer/ShaderBindings.h>
 #include <quasar/renderer/lighting/Environment.h>
 
+#include <glm/common.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -32,9 +34,12 @@ namespace Quasar
             glm::mat4 WorldToEnvironment{1.0f};
             glm::vec4 Environment{0.0f};
             std::array<glm::vec4, 9> EnvironmentDiffuse{};
+            glm::vec4 Fog{0.0f};
+            glm::vec4 FogAmbient{0.0f};
+            glm::vec4 FogSun{0.0f};
         };
 
-        static_assert(sizeof(LightsData) == 352, "The Lights block follows std140");
+        static_assert(sizeof(LightsData) == 400, "The Lights block follows std140");
 
         void SetDirectional(LightsData& data, const std::optional<DirectionalLight>& light)
         {
@@ -66,11 +71,24 @@ namespace Quasar
             data.Environment = {1.0f, static_cast<float>(environment.GetRoughLevel()), intensity, 0.0f};
         }
 
+        void SetFog(LightsData& data, const std::optional<HeightFog>& fog)
+        {
+            if (!fog || fog->Density <= 0.0f)
+            {
+                return;
+            }
+            const glm::vec3 color = SrgbToLinear(glm::max(fog->Color, glm::vec3(0.0f)));
+            data.Fog = {fog->Density, std::max(fog->Falloff, 0.0f), fog->Height, std::clamp(fog->MaxOpacity, 0.0f, 1.0f)};
+            data.FogAmbient = glm::vec4(color * glm::vec3(data.EnvironmentDiffuse[0]), 0.0f);
+            data.FogSun = glm::vec4(color * data.DirectionalColor * std::max(fog->SunScattering, 0.0f), 0.0f);
+        }
+
         LightsData ToLightsData(const SceneLights& lights)
         {
             LightsData data;
             SetDirectional(data, lights.Directional);
             SetEnvironment(data, lights);
+            SetFog(data, lights.Fog);
             if (lights.Shadow.Map != nullptr)
             {
                 data.ShadowViewProjection = lights.Shadow.ViewProjection;

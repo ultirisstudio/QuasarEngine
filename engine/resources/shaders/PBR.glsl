@@ -49,6 +49,7 @@ layout(std140, binding = 1) uniform Material
 };
 
 #include "include/Lights.glsl"
+#include "include/Fog.glsl"
 #include "include/BRDF.glsl"
 
 layout(binding = 0) uniform sampler2D u_Texture;
@@ -183,5 +184,5 @@ void main()
                     specularColor * surface.EnergyCompensation * (GetSpecularOcclusion(surface.NormalDotView, occlusion, surface.Roughness) * horizon * horizon);
     vec3 emission = SrgbToLinear(u_Emissive) * u_EmissiveIntensity * texture(u_EmissiveMap, texCoord).rgb;
 
-    o_Color = vec4(color * GetDirectOcclusion(screenOcclusion) + diffuse + specular + emission, base.a);
+    o_Color = vec4(ApplyFog(color * GetDirectOcclusion(screenOcclusion) + diffuse + specular + emission, v_Position), base.a);
 }

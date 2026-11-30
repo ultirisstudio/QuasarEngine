@@ -8,6 +8,9 @@ layout(std140, binding = 3) uniform Lights
     mat4 u_WorldToEnvironment;
     vec4 u_Environment;
     vec4 u_EnvironmentDiffuse[9];
+    vec4 u_Fog;
+    vec4 u_FogAmbient;
+    vec4 u_FogSun;
 };
 
 #include "LightGrid.glsl"

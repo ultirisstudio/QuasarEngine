@@ -37,6 +37,7 @@ layout(std140, binding = 1) uniform Material
 };
 
 #include "include/Lights.glsl"
+#include "include/Fog.glsl"
 
 layout(binding = 0) uniform sampler2D u_Texture;
 
@@ -77,5 +78,5 @@ void main()
     float occlusion = ReadAmbientOcclusion();
     color = color * GetDirectOcclusion(occlusion) + GetEnvironmentDiffuse(normal) * base.rgb * occlusion;
 
-    o_Color = vec4(color, base.a);
+    o_Color = vec4(ApplyFog(color, v_Position), base.a);
 }
