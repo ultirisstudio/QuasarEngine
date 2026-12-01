@@ -21,7 +21,13 @@ namespace Quasar
     {
         None,     ///< The colors above 1 are cut to 1, so bright areas lose their details.
         Reinhard, ///< Each channel c becomes c / (1 + c): soft, but the whites never reach 1.
-        Aces      ///< The curve of the film industry standard ACES, as fitted by Krzysztof Narkowicz: contrasted, with soft whites.
+        Aces,     ///< The curve of the film industry standard ACES, as fitted by Krzysztof Narkowicz: contrasted, with soft whites.
+        /// The AgX curve of Troy Sobotka, as fitted by Benjamin Wrensch: the very bright colors fade to white, as on a
+        /// film, instead of turning to pure hues, so a sun or a fire keeps its color.
+        AgX,
+        /// The Khronos PBR Neutral curve: the colors up to about 0.8 stay as they are, so the colors of the materials are
+        /// kept, and only the brighter ones are compressed and fade to white.
+        PbrNeutral
     };
 
     /// @brief Draws an image in linear colors into a target in sRGB colors, with an exposure and a tonemapping.

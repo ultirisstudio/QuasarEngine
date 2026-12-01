@@ -84,7 +84,7 @@ namespace Quasar
 
             ImGui::SeparatorText("Image");
             ImGui::SliderFloat("Exposure", &settings.Exposure, 0.1f, 4.0f, "%.2f");
-            constexpr std::array<const char*, 3> tonemaps{"None", "Reinhard", "ACES"};
+            constexpr std::array<const char*, 5> tonemaps{"None", "Reinhard", "ACES", "AgX", "PBR Neutral"};
             int tonemap = static_cast<int>(settings.Tonemap);
             ImGui::Combo("Tonemapping", &tonemap, tonemaps.data(), static_cast<int>(tonemaps.size()));
             settings.Tonemap = static_cast<Tonemapping>(tonemap);
