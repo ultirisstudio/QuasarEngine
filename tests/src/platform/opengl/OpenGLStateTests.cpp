@@ -46,7 +46,7 @@ void main()
 }
 )";
 
-    constexpr std::uint32_t PipelineStates = 9;
+    constexpr std::uint32_t PipelineStates = 10;
 
     struct Objects
     {

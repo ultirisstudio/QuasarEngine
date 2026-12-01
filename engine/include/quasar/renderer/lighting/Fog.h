@@ -24,8 +24,10 @@ namespace Quasar
     /// the light that it scatters.
     ///
     /// Above its height, the density falls by the factor e at each 1 / Falloff of height, and below it grows the same
-    /// way. The fog scatters the ambient light of the scene, the average of the sky or the ambient of the directional
-    /// light, and the directional light, more toward the direction of the light with a higher Anisotropy.
+    /// way. The fog scatters the directional light, more toward the direction of the light with a higher Anisotropy, and
+    /// the ambient light of the scene: the ambient of the directional light, or the sky blurred as the reflections of the
+    /// roughest surfaces, in the direction of the view. So the fog takes the colors of the sky around it, and below the
+    /// horizon the colors of the ground of the sky, which it meets at the horizon without a seam.
     ///
     /// Without a volume, each pixel is hidden by the fog that the view crosses to reach it, computed exactly for this
     /// density, so the fog costs the same whatever its size, but it ignores the shadows and the point and spot lights.

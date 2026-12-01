@@ -11,3 +11,17 @@ layout(std140, binding = 1) uniform Material
     vec2 u_TilingOffset;
     float u_AlphaCutoff;
 };
+
+float GetCoverage(float alpha)
+{
+    if (u_AlphaCutoff <= 0.0)
+    {
+        return 1.0;
+    }
+    float coverage = clamp((alpha - u_AlphaCutoff) / max(fwidth(alpha), 1.0e-4) + 0.5, 0.0, 1.0);
+    if (coverage < (gl_NumSamples > 1 ? 1.0e-3 : 0.5))
+    {
+        discard;
+    }
+    return coverage;
+}

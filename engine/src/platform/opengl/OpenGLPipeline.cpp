@@ -52,6 +52,7 @@ namespace Quasar
         m_Device->GetState().SetCullFace(specification.Culling == CullMode::Front ? GL_FRONT : GL_BACK);
         m_Device->GetState().SetFrontFace(GL_CCW);
         m_Device->GetState().SetEnabled(OpenGLState::Capability::Blend, specification.Blending != BlendMode::None);
+        m_Device->GetState().SetEnabled(OpenGLState::Capability::AlphaToCoverage, specification.AlphaToCoverage);
         if (specification.Blending == BlendMode::Alpha)
         {
             m_Device->GetState().SetBlendFunction(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

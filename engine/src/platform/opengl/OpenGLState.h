@@ -21,6 +21,7 @@ namespace Quasar
             CullFace,
             Blend,
             ScissorTest,
+            AlphaToCoverage,
         };
 
         explicit OpenGLState(RenderStatistics& statistics);
@@ -93,7 +94,7 @@ namespace Quasar
         std::vector<std::optional<GLuint>> m_Textures;
         std::vector<std::optional<BufferBinding>> m_UniformBuffers;
         std::vector<std::optional<BufferBinding>> m_StorageBuffers;
-        std::array<std::optional<bool>, 4> m_Capabilities;
+        std::array<std::optional<bool>, 5> m_Capabilities;
         std::optional<bool> m_DepthWrite;
         std::optional<GLenum> m_DepthFunction;
         std::optional<GLenum> m_CullFace;

@@ -28,11 +28,6 @@ namespace Quasar
             QUASAR_ENGINE_ERROR("Cannot create a framebuffer with more than one depth attachment");
             return false;
         }
-        if (specification.Samples > 1 && std::ranges::find(specification.Attachments, FramebufferFormat::Depth32F) != specification.Attachments.end())
-        {
-            QUASAR_ENGINE_ERROR("Cannot create a framebuffer with a Depth32F attachment and {} samples per pixel", specification.Samples);
-            return false;
-        }
         if (specification.Samples == 0)
         {
             QUASAR_ENGINE_ERROR("Cannot create a framebuffer with 0 samples per pixel");

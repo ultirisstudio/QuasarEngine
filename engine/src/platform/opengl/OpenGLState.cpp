@@ -19,6 +19,8 @@ namespace Quasar
                     return GL_BLEND;
                 case OpenGLState::Capability::ScissorTest:
                     return GL_SCISSOR_TEST;
+                case OpenGLState::Capability::AlphaToCoverage:
+                    return GL_SAMPLE_ALPHA_TO_COVERAGE;
             }
             return GL_DEPTH_TEST;
         }

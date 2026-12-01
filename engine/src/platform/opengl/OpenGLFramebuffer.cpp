@@ -277,7 +277,41 @@ namespace Quasar
             QUASAR_ENGINE_ERROR("Cannot bind the depth of a framebuffer that has no Depth32F attachment");
             return false;
         }
+        if (IsMultisampled())
+        {
+            QUASAR_ENGINE_ERROR("Cannot bind the depth of a framebuffer of {} samples per pixel: copy it with CopyDepth()", GetSpecification().Samples);
+            return false;
+        }
         return true;
+    }
+
+    void OpenGLFramebuffer::CopyDepth(Framebuffer& target) const
+    {
+        const auto* destination = dynamic_cast<const OpenGLFramebuffer*>(&target);
+        const FramebufferSpecification& from = GetSpecification();
+        const FramebufferSpecification& to = target.GetSpecification();
+        if (destination == nullptr || !m_DepthFormat || destination->m_DepthFormat != m_DepthFormat)
+        {
+            QUASAR_ENGINE_ERROR("Cannot copy the depth of a framebuffer into one without a depth attachment of the same format");
+            return;
+        }
+        if (from.Width != to.Width || from.Height != to.Height)
+        {
+            QUASAR_ENGINE_ERROR("Cannot copy the depth of a framebuffer of {}x{} pixels into one of {}x{} pixels", from.Width, from.Height, to.Width,
+                                to.Height);
+            return;
+        }
+
+        OpenGLState& state = m_Device->GetState();
+        const bool scissor = state.IsEnabled(OpenGLState::Capability::ScissorTest);
+        const bool depthWrite = state.IsDepthWriteEnabled();
+        state.SetEnabled(OpenGLState::Capability::ScissorTest, false);
+        state.SetDepthWrite(true);
+        const auto width = static_cast<GLint>(from.Width);
+        const auto height = static_cast<GLint>(from.Height);
+        glBlitNamedFramebuffer(m_Framebuffer, destination->m_Framebuffer, 0, 0, width, height, 0, 0, width, height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        state.SetDepthWrite(depthWrite);
+        state.SetEnabled(OpenGLState::Capability::ScissorTest, scissor);
     }
 
     ImTextureID OpenGLFramebuffer::GetImGuiTexture(std::uint32_t attachment) const
@@ -317,6 +351,12 @@ namespace Quasar
             glCreateRenderbuffers(1, &m_DepthStencil);
             glNamedRenderbufferStorageMultisample(m_DepthStencil, samples > 1 ? samples : 0, GL_DEPTH24_STENCIL8, width, height);
             glNamedFramebufferRenderbuffer(m_Framebuffer, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, m_DepthStencil);
+        }
+        else if (m_DepthFormat == FramebufferFormat::Depth32F && IsMultisampled())
+        {
+            glCreateRenderbuffers(1, &m_DepthStencil);
+            glNamedRenderbufferStorageMultisample(m_DepthStencil, samples, GL_DEPTH_COMPONENT32F, width, height);
+            glNamedFramebufferRenderbuffer(m_Framebuffer, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_DepthStencil);
         }
         else if (m_DepthFormat == FramebufferFormat::Depth32F)
         {

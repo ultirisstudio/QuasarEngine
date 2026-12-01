@@ -35,6 +35,21 @@ namespace Quasar
         std::uint64_t Frame = 0; ///< The GraphicsContext::GetFrameNumber() of the frame in which it was placed.
     };
 
+    /// @brief Instances of a mesh that a compute shader chose to draw, for example the visible ones that
+    /// OcclusionCulling keeps. See Renderer::Submit().
+    struct IndirectInstances
+    {
+        /// The objects of the instances to draw, which the draw reads as the `Objects` storage block, from the index of
+        /// First.
+        StorageBuffer* Objects = nullptr;
+        /// The commands, see GraphicsContext::DrawInstancesIndirect(). The command gives the number of instances to
+        /// draw, and First as the first one.
+        StorageBuffer* Commands = nullptr;
+        std::uint32_t Command = 0; ///< The index of the command.
+        PlacedObject First;        ///< The first of the instances that can be drawn, given by Renderer::PlaceObject().
+        std::uint32_t Count = 0;   ///< The most instances that can be drawn, placed one after the other from First.
+    };
+
     /// @brief Draws meshes with their materials, seen from a camera and lit by the lights of a scene, into a framebuffer
     /// or the window.
     ///
@@ -68,7 +83,7 @@ namespace Quasar
     ///     vec4 u_Environment;          // 1 with an environment, Environment::GetRoughLevel() and the intensity.
     ///     vec4 u_EnvironmentDiffuse[9]; // SphericalHarmonics::GetDiffuseCoefficients() by the intensity, in rgb.
     ///     vec4 u_Fog;                  // HeightFog::Density, Falloff, Height and MaxOpacity, all 0 without a fog.
-    ///     vec4 u_FogAmbient;           // The linear color of the fog by u_EnvironmentDiffuse[0], in rgb.
+    ///     vec4 u_FogColor;             // The linear color of the fog, in rgb.
     ///     vec4 u_FogSun;               // The linear color of the fog by u_DirectionalColor and SunScattering, in rgb,
     ///                                  // and HeightFog::Anisotropy in w.
     /// };
@@ -176,6 +191,10 @@ namespace Quasar
         /// cannot be written. The reason is logged as an engine error.
         std::optional<PlacedObject> PlaceObject(const glm::mat4& transform);
 
+        /// @brief Makes the next dispatches read the objects placed in the current frame from the `Objects` storage
+        /// block, for example to test which ones are visible. It can be called outside of a scene.
+        void BindObjects();
+
         /// @brief Draws instances of a mesh with a material, in one draw.
         /// @param mesh The mesh.
         /// @param material The material.
@@ -213,6 +232,15 @@ namespace Quasar
         ///
         /// A mesh refused as with the other Submit() is not drawn and logs an engine error.
         void Submit(const Mesh& mesh, Pipeline& pipeline, Material& material, PlacedObject first, std::uint32_t count = 1);
+
+        /// @brief Draws the instances of a mesh that a compute shader chose, with a pipeline and the values and the
+        /// textures of a material, in one draw. See GraphicsContext::DrawInstancesIndirect().
+        /// @param mesh The mesh.
+        /// @param pipeline The pipeline, whose shader reads the block and the textures of the material.
+        /// @param material The material, whose pipeline is not bound.
+        /// @param instances The instances. Instances without objects or commands are not drawn and log an engine error,
+        /// and so are instances refused as with the other Submit().
+        void Submit(const Mesh& mesh, Pipeline& pipeline, Material& material, const IndirectInstances& instances);
 
         /// @brief Ends the scene, and makes the next draws go into the window. Ending without a scene is refused with
         /// an engine error.

@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -37,6 +36,8 @@ namespace Quasar
                     return {.Internal = GL_SRGB8_ALPHA8, .Format = GL_RGBA, .Type = GL_UNSIGNED_BYTE};
                 case TextureFormat::Rgba16F:
                     return {.Internal = GL_RGBA16F, .Format = GL_RGBA, .Type = GL_FLOAT};
+                case TextureFormat::R32F:
+                    return {.Internal = GL_R32F, .Format = GL_RED, .Type = GL_FLOAT};
             }
             return {};
         }
@@ -87,8 +88,7 @@ namespace Quasar
     }
 
     OpenGLTexture2D::OpenGLTexture2D(const TextureSpecification& specification, OpenGLDevice& device)
-        : Texture2D(specification), m_Device(&device),
-          m_Levels(specification.Mipmaps ? static_cast<std::uint32_t>(std::bit_width(std::max(specification.Width, specification.Height))) : 1)
+        : Texture2D(specification), m_Device(&device), m_Levels(GetLevelCount())
     {
         glCreateTextures(GL_TEXTURE_2D, 1, &m_Texture);
         glTextureStorage2D(m_Texture, static_cast<GLsizei>(m_Levels), GetPixelFormat(specification.Format).Internal, static_cast<GLsizei>(specification.Width),
@@ -164,7 +164,21 @@ namespace Quasar
             return;
         }
         ++m_Device->GetStatistics().TextureBinds;
-        glBindImageTexture(unit, m_Texture, static_cast<GLint>(level), GL_FALSE, 0, GL_WRITE_ONLY, GetPixelFormat(GetSpecification().Format).Internal);
+        glBindImageTexture(unit, m_Texture, static_cast<GLint>(level), GL_FALSE, 0, GL_READ_WRITE, GetPixelFormat(GetSpecification().Format).Internal);
+    }
+
+    std::vector<glm::vec4> OpenGLTexture2D::Read(std::uint32_t level) const
+    {
+        if (level >= m_Levels)
+        {
+            QUASAR_ENGINE_ERROR("Cannot read the level {} of a texture of {} levels", level, m_Levels);
+            return {};
+        }
+        const std::size_t width = std::max(GetSpecification().Width >> level, 1U);
+        const std::size_t height = std::max(GetSpecification().Height >> level, 1U);
+        std::vector<glm::vec4> pixels(width * height);
+        glGetTextureImage(m_Texture, static_cast<GLint>(level), GL_RGBA, GL_FLOAT, static_cast<GLsizei>(pixels.size() * sizeof(glm::vec4)), pixels.data());
+        return pixels;
     }
 
     ImTextureID OpenGLTexture2D::GetImGuiTexture() const

@@ -12,6 +12,7 @@
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/Renderer.h>
 #include <quasar/renderer/ShaderBindings.h>
+#include <quasar/renderer/api/Buffer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/api/Pipeline.h>
@@ -51,6 +52,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <initializer_list>
 #include <optional>
 #include <span>
@@ -78,6 +80,29 @@ namespace
     constexpr Color Black{0, 0, 0, 255};
     constexpr Color Red{255, 0, 0, 255};
     constexpr Color Blue{0, 0, 255, 255};
+
+    Quasar::Scope<Quasar::Shader> CreateUnlitWith(Quasar::GraphicsContext& context, Quasar::ShaderStage stage, std::string_view declarations,
+                                                  std::string_view statement)
+    {
+        std::optional<Quasar::ShaderSpecification> specification =
+            Quasar::ShaderSpecification::FromFile(Quasar::GetEngineResourcesDirectory() / "shaders" / "Unlit.glsl");
+        REQUIRE(specification.has_value());
+        for (Quasar::ShaderSource& source : specification->Sources)
+        {
+            if (source.Stage == stage)
+            {
+                const std::size_t main = source.Code.find("void main()");
+                REQUIRE(main != std::string::npos);
+                source.Code.insert(main, std::string(declarations) + "\n");
+                const std::size_t end = source.Code.rfind('}');
+                REQUIRE(end != std::string::npos);
+                source.Code.insert(end, "    " + std::string(statement) + "\n");
+            }
+        }
+        Quasar::Scope<Quasar::Shader> shader = context.CreateShader(*specification);
+        REQUIRE(shader != nullptr);
+        return shader;
+    }
 
     class Fixture
     {
@@ -159,11 +184,13 @@ namespace
 
         Color ReadColor(int x, int y) const { return TestHelpers::ReadColor(*m_Framebuffer, x, y); }
 
-        MaterialHandle CreateColor(glm::vec4 color) const
+        MaterialHandle CreateColor(glm::vec4 color) const { return CreateColor(color, *m_Pipeline); }
+
+        MaterialHandle CreateColor(glm::vec4 color, Quasar::Pipeline& pipeline) const
         {
             Quasar::Scope<Quasar::Material> material = Quasar::Material::Create(
                 *m_Window->GetGraphicsContext(),
-                {.Pipeline = m_Pipeline.get(), .Uniforms = {{"Color", Quasar::UniformType::Vec4}}, .Textures = {{.Name = "Texture", .Slot = 0}}});
+                {.Pipeline = &pipeline, .Uniforms = {{"Color", Quasar::UniformType::Vec4}}, .Textures = {{.Name = "Texture", .Slot = 0}}});
             REQUIRE(material != nullptr);
             material->SetVec4("Color", color);
             return Own(std::move(material));
@@ -313,9 +340,13 @@ TEST_CASE("The scene renderer draws the meshes that share a mesh and a material 
     render();
     const Quasar::RenderStatistics twoMaterials = render();
     const std::uint32_t sceneBlocks = 4;
+    const std::uint32_t passes = 2;
     const std::uint32_t materials = 2;
-    CHECK(twoMaterials.UniformBufferBinds == sceneBlocks + materials);
-    CHECK(twoMaterials.StorageBufferBinds == 1);
+    CHECK(twoMaterials.UniformBufferBinds == (passes * sceneBlocks) + materials);
+    const std::uint32_t objects = 1;
+    const std::uint32_t cullingGroups = 1;
+    const std::uint32_t visibleObjects = 1;
+    CHECK(twoMaterials.StorageBufferBinds == objects + cullingGroups + visibleObjects);
     for (int pixel = 0; pixel < 8; ++pixel)
     {
         CAPTURE(pixel);
@@ -331,6 +362,107 @@ TEST_CASE("The scene renderer draws the meshes that share a mesh and a material 
     CHECK(twoMaterials.Draws == oneMaterial.Draws + 1);
     CHECK(twoMaterials.Triangles == oneMaterial.Triangles);
     CHECK(glGetError() == GL_NO_ERROR);
+}
+
+TEST_CASE("The scene renderer draws the depth first, so the lit pass shades each pixel once, for the mesh in front")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    const Quasar::Scope<Quasar::Shader> shader = CreateUnlitWith(
+        context, Quasar::ShaderStage::Fragment, "layout(early_fragment_tests) in;\nlayout(std430, binding = 7) buffer Shading\n{\n    uint u_Shaded;\n};\n",
+        "atomicAdd(u_Shaded, 1u);");
+    const Quasar::Scope<Quasar::Pipeline> pipeline = context.CreatePipeline({.Shader = shader.get()});
+    REQUIRE(pipeline != nullptr);
+    const auto create = [&](glm::vec4 color) { return fixture.CreateColor(color, *pipeline); };
+    const MaterialHandle blue = create({0.0f, 0.0f, 1.0f, 1.0f});
+    const MaterialHandle red = create({1.0f, 0.0f, 0.0f, 1.0f});
+    for (int layer = 0; layer < 4; ++layer)
+    {
+        fixture.AddQuad(layer == 3 ? red : blue, {.Position = {0.0f, 0.0f, -0.25f * static_cast<float>(3 - layer)}, .Scale = glm::vec3(10.0f)});
+    }
+    const Quasar::Scope<Quasar::StorageBuffer> shaded = context.CreateStorageBuffer(sizeof(std::uint32_t), 7);
+    REQUIRE(shaded != nullptr);
+    shaded->Bind();
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.SetPosition({0.0f, 0.0f, 1.0f});
+    fixture.GetSceneRenderer().SetSettings(
+        {.Tonemap = Quasar::Tonemapping::None, .Shadows = {.Enabled = false}, .AmbientOcclusion = {.Enabled = false}, .Samples = 1});
+    fixture.Clear();
+    fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+    context.EndFrame();
+
+    const std::vector<std::byte> bytes = shaded->Read();
+    REQUIRE(bytes.size() == sizeof(std::uint32_t));
+    std::uint32_t count = 0;
+    std::memcpy(&count, bytes.data(), sizeof(count));
+    const Quasar::FramebufferSpecification& target = fixture.GetFramebuffer().GetSpecification();
+    CHECK(count == target.Width * target.Height);
+    for (int y = 0; y < 8; y += 3)
+    {
+        for (int x = 0; x < 8; x += 3)
+        {
+            CAPTURE(x);
+            CAPTURE(y);
+            const Color color = fixture.ReadColor(x, y);
+            CHECK(color[0] > color[2] + 100);
+        }
+    }
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("With occlusion culling, the lit pass skips the meshes hidden behind the depth, and keeps the ones that show")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    const Quasar::Scope<Quasar::Shader> shader =
+        CreateUnlitWith(context, Quasar::ShaderStage::Vertex, "layout(std430, binding = 7) buffer Drawn\n{\n    uint u_Drawn[16];\n};\n",
+                        "u_Drawn[min(uint(round(object.Model[0][0] * 4.0)), 15u)] = 1u;");
+    const Quasar::Scope<Quasar::Pipeline> pipeline = context.CreatePipeline({.Shader = shader.get()});
+    REQUIRE(pipeline != nullptr);
+    const MaterialHandle red = fixture.CreateColor({1.0f, 0.0f, 0.0f, 1.0f}, *pipeline);
+    const MaterialHandle blue = fixture.CreateColor({0.0f, 0.0f, 1.0f, 1.0f}, *pipeline);
+    constexpr std::uint32_t wall = 4;
+    constexpr std::uint32_t hidden = 2;
+    constexpr std::uint32_t showing = 5;
+    fixture.AddQuad(red, {.Scale = glm::vec3(1.0f)});
+    fixture.AddQuad(blue, {.Position = {0.0f, 0.0f, -1.0f}, .Scale = glm::vec3(0.5f)});
+    fixture.AddQuad(blue, {.Position = {1.0f, 0.0f, -1.0f}, .Scale = glm::vec3(1.25f)});
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.SetPosition({0.0f, 0.0f, 1.0f});
+    const auto render = [&](bool culling)
+    {
+        const Quasar::Scope<Quasar::StorageBuffer> drawn = context.CreateStorageBuffer(16 * sizeof(std::uint32_t), 7);
+        REQUIRE(drawn != nullptr);
+        drawn->Bind();
+        fixture.GetSceneRenderer().SetSettings(
+            {.Tonemap = Quasar::Tonemapping::None, .Shadows = {.Enabled = false}, .AmbientOcclusion = {.Enabled = false}, .OcclusionCulling = culling});
+        fixture.Clear();
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+        context.EndFrame();
+        std::array<std::uint32_t, 16> values{};
+        const std::vector<std::byte> bytes = drawn->Read();
+        REQUIRE(bytes.size() == sizeof(values));
+        std::memcpy(values.data(), bytes.data(), sizeof(values));
+        return values;
+    };
+
+    const std::array<std::uint32_t, 16> culled = render(true);
+    CHECK(culled.at(wall) == 1);
+    CHECK(culled.at(showing) == 1);
+    CHECK(culled.at(hidden) == 0);
+    CHECK(fixture.ReadColor(4, 4)[0] > 200);
+    const Color right = fixture.ReadColor(6, 4);
+    CHECK(right[2] > right[0] + 100);
+
+    const std::array<std::uint32_t, 16> all = render(false);
+    CHECK(all.at(wall) == 1);
+    CHECK(all.at(showing) == 1);
+    CHECK(all.at(hidden) == 1);
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
 TEST_CASE("The scene renderer places each mesh once for the image and the shadow map, and draws its casters in one draw")
@@ -987,6 +1119,62 @@ namespace
     }
 }
 
+TEST_CASE("With several samples per pixel, the edges of the cut out materials are partly covered instead of jagged")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    REQUIRE(fixture.GetPipelines().AddDefaults());
+    std::array<std::uint8_t, 32> pixels{};
+    for (std::size_t texel = 0; texel < 8; ++texel)
+    {
+        std::fill_n(pixels.begin() + static_cast<std::ptrdiff_t>(texel * 4), 3, std::uint8_t{255});
+        pixels.at((texel * 4) + 3) = static_cast<std::uint8_t>(texel * 255 / 7);
+    }
+    const Quasar::Scope<Quasar::Texture2D> ramp = fixture.GetContext().CreateTexture2D(
+        {.Width = 8, .Height = 1, .Format = Quasar::TextureFormat::Rgba8, .Wrap = Quasar::TextureWrap::ClampToEdge, .Mipmaps = false},
+        std::as_bytes(std::span(pixels)));
+    REQUIRE(ramp != nullptr);
+    const MaterialHandle leaves = fixture.Own(fixture.GetPipelines().CreateMaterial(Quasar::PipelineLibrary::Pbr));
+    Quasar::Material& material = fixture.GetMaterial(leaves);
+    material.SetTexture("Texture", ramp.get());
+    material.SetVec4("Color", {0.0f, 0.0f, 0.0f, 1.0f});
+    material.SetVec3("Emissive", glm::vec3(1.0f));
+    material.SetFloat("AlphaCutoff", 0.45f);
+    fixture.AddQuad(leaves, {.Scale = glm::vec3(2.0f)});
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.SetPosition({0.0f, 0.0f, 1.0f});
+    const auto render = [&](std::uint32_t samples)
+    {
+        fixture.GetSceneRenderer().SetSettings({.Background = glm::vec3(0.0f),
+                                                .Tonemap = Quasar::Tonemapping::None,
+                                                .Shadows = {.Enabled = false},
+                                                .AmbientOcclusion = {.Enabled = false},
+                                                .Samples = samples});
+        fixture.Clear();
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+        fixture.GetContext().EndFrame();
+        std::array<int, 8> row{};
+        for (int x = 0; x < 8; ++x)
+        {
+            row.at(static_cast<std::size_t>(x)) = fixture.ReadColor(x, 4)[0];
+        }
+        return row;
+    };
+
+    const std::array<int, 8> jagged = render(1);
+    CHECK(jagged[0] < 5);
+    CHECK(jagged[3] < 5);
+    CHECK(jagged[4] > 250);
+    CHECK(jagged[7] > 250);
+    const std::array<int, 8> smooth = render(4);
+    CHECK(smooth[0] < 5);
+    CHECK(smooth[3] > 20);
+    CHECK(smooth[3] < 235);
+    CHECK(smooth[4] > 250);
+    CHECK(smooth[7] > 250);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
 TEST_CASE("The cut out materials leave the pixels that they do not draw out of the shadows")
 {
     const TestHelpers::ScopedLog log;
@@ -1175,20 +1363,10 @@ TEST_CASE("The scene renderer measures each of its steps, from the culling to th
         sections.emplace_back(timing.Name, timing.Depth);
         CHECK(timing.GpuMilliseconds >= 0.0);
     }
-    const std::vector<std::pair<std::string, std::uint32_t>> expected{{"Gather and cull", 0},
-                                                                      {"Sort and batch", 0},
-                                                                      {"Shadows", 0},
-                                                                      {"Depth prepass", 0},
-                                                                      {"Ambient occlusion", 0},
-                                                                      {"Occlusion", 1},
-                                                                      {"Blur", 1},
-                                                                      {"Upsample", 1},
-                                                                      {"Scene", 0},
-                                                                      {"Light culling", 1},
-                                                                      {"Fog volume", 1},
-                                                                      {"Post-processing", 0},
-                                                                      {"Bloom", 1},
-                                                                      {"Tone mapping", 1}};
+    const std::vector<std::pair<std::string, std::uint32_t>> expected{
+        {"Gather and cull", 0}, {"Sort and batch", 0},    {"Shadows", 0}, {"Depth prepass", 0}, {"Ambient occlusion", 0}, {"Occlusion", 1},       {"Blur", 1},
+        {"Upsample", 1},        {"Occlusion culling", 0}, {"Scene", 0},   {"Light culling", 1}, {"Fog volume", 1},        {"Post-processing", 0}, {"Bloom", 1},
+        {"Tone mapping", 1}};
     CHECK(sections == expected);
     CHECK(profiler.GetFrameGpuMilliseconds() > 0.0);
     profiler.SetEnabled(false);

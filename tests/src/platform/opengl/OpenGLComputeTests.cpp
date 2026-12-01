@@ -18,8 +18,11 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -236,6 +239,53 @@ void main()
     colors->BindImage(1, 0);
     texture->BindImage(1, 1);
     CHECK(TestHelpers::CountErrors() == 2);
+}
+
+TEST_CASE("An R32F texture keeps exact floats, and a compute shader reads one of its levels and writes the next one")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    const std::array<float, 15> values{0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f, 0.123456789f, 1.2f, 1.3f, 1.4f, 1.5f};
+    const Quasar::Scope<Quasar::Texture2D> texture = context.CreateTexture2D(
+        {.Width = 5, .Height = 3, .Format = Quasar::TextureFormat::R32F, .Filter = Quasar::TextureFilter::Nearest}, std::as_bytes(std::span(values)));
+    REQUIRE(texture != nullptr);
+    CHECK(texture->GetLevelCount() == 3);
+    const std::vector<glm::vec4> pixels = texture->Read(0);
+    REQUIRE(pixels.size() == values.size());
+    for (std::size_t index = 0; index < values.size(); ++index)
+    {
+        CAPTURE(index);
+        CHECK(pixels[index] == glm::vec4(values.at(index), 0.0f, 0.0f, 1.0f));
+    }
+
+    const Quasar::Scope<Quasar::Shader> shader = fixture.CreateShader(R"(
+#type compute
+#version 450 core
+layout(local_size_x = 2, local_size_y = 1) in;
+layout(binding = 0, r32f) readonly uniform image2D u_Source;
+layout(binding = 1, r32f) writeonly uniform image2D u_Target;
+
+void main()
+{
+    ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+    imageStore(u_Target, texel, imageLoad(u_Source, texel * 2) * 10.0);
+}
+)");
+    REQUIRE(shader != nullptr);
+    texture->BindImage(0, 0);
+    texture->BindImage(1, 1);
+    context.DispatchCompute(*shader, {1, 1, 1});
+    const std::vector<glm::vec4> level = texture->Read(1);
+    REQUIRE(level.size() == 2);
+    CHECK(TestHelpers::IsNear(level[0].x, 1.0f));
+    CHECK(TestHelpers::IsNear(level[1].x, 3.0f));
+    CHECK(texture->Read(2).size() == 1);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+
+    const TestHelpers::ScopedLog missing;
+    CHECK(texture->Read(3).empty());
+    CHECK(TestHelpers::CountErrors() == 1);
 }
 
 namespace

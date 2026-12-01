@@ -139,7 +139,7 @@ TEST_CASE("The statistics of a frame count its draws, its binds and its uploads,
                                                                    .FramebufferBinds = 2,
                                                                    .TextureBinds = 2,
                                                                    .UniformBufferBinds = 1,
-                                                                   .StateChanges = 12,
+                                                                   .StateChanges = 13,
                                                                    .UniformChanges = 1,
                                                                    .Uploads = 3,
                                                                    .UploadedBytes = 24});

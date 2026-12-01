@@ -9,6 +9,7 @@
 #include <quasar/core/Base.h>
 #include <quasar/renderer/Camera.h>
 #include <quasar/renderer/Frustum.h>
+#include <quasar/renderer/OcclusionCulling.h>
 #include <quasar/renderer/Renderer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/Pipeline.h>
@@ -45,6 +46,10 @@ namespace Quasar
         AmbientOcclusionSettings AmbientOcclusion{}; ///< The darkening of the ambient light in corners and creases.
         FogVolumeSettings FogVolume{};               ///< The volume of the fog of the scene, if it has one.
 
+        /// Skips the instances hidden behind the depth of the scene, such as the meshes behind a wall, in the lit pass.
+        /// See OcclusionCulling.
+        bool OcclusionCulling = true;
+
         /// Samples per pixel of the scene, which smooth the edges of the meshes (MSAA). 1 turns it off, and a value above
         /// GraphicsContext::GetMaxSamples() is lowered to it. If the framebuffer cannot be created with them, the
         /// previous samples are kept and set back here.
@@ -71,13 +76,18 @@ namespace Quasar
     /// SpotLightComponent, up to the maximums of the Renderer. The meshes cast shadows from the directional light, see
     /// ShadowSettings.
     ///
-    /// With SceneRendererSettings::AmbientOcclusion, the depth of the scene is first drawn alone, with the culling of the
-    /// pipeline of each material, and an AmbientOcclusion computes from it how much ambient light reaches each pixel,
-    /// which the shaders read from the Renderer.
+    /// The depth of the meshes whose pipeline tests and writes the depth with DepthCompare::Less, without blending, is
+    /// first drawn alone, with the culling of the pipeline of each material. Their materials are then drawn with a copy
+    /// of their pipeline that keeps only the pixels at that depth, so each pixel is lit once, by the mesh in front. Their
+    /// vertex shaders must declare `invariant gl_Position;`, so both passes find the same depth. With
+    /// SceneRendererSettings::AmbientOcclusion, an AmbientOcclusion computes from that depth how much ambient light
+    /// reaches each pixel, which the shaders read from the Renderer. With SceneRendererSettings::OcclusionCulling, an
+    /// OcclusionCulling then keeps, for the lit pass, only the instances that this depth does not hide, among the ones
+    /// whose pipeline tests the depth with DepthCompare::Less or DepthCompare::LessOrEqual.
     ///
     /// The materials whose `AlphaCutoff` (float) is above 0, and whose pipeline is in the PipelineLibrary of the
     /// AssetManager with a PipelineDefinition::CutoutDepthShader, leave the pixels that they do not draw out of the
-    /// shadows and of the depth of the ambient occlusion, for example between the leaves of a tree.
+    /// shadows and of the depth, for example between the leaves of a tree.
     ///
     /// The scene is drawn in linear colors into a framebuffer of its own, of format FramebufferFormat::Rgba16F, of the
     /// size of the target and with SceneRendererSettings::Samples, cleared with SceneRendererSettings::Background. Its
@@ -114,8 +124,8 @@ namespace Quasar
         /// with the previous ones, in a FogHistory of the scene renderer: see SceneLights::FogHistory.
         ///
         /// Each step is a section of the profiler of the graphics context: "Gather and cull", "Sort and batch",
-        /// "Shadows", "Depth prepass", "Ambient occlusion", "Scene", "Sky" and "Post-processing", which holds a section
-        /// for each effect. See FrameProfiler.
+        /// "Shadows", "Depth prepass", "Ambient occlusion", "Occlusion culling", "Scene", "Sky" and "Post-processing",
+        /// which holds a section for each effect. See FrameProfiler.
         /// @param scene The scene.
         /// @param camera The camera, whose viewport size should be the size of the target.
         /// @param target The framebuffer to draw into, or nullptr for the window.
@@ -167,6 +177,7 @@ namespace Quasar
             Scope<Pipeline> SkyPipeline;
             Scope<FullscreenPass> SkyPass;
             Scope<Quasar::FogHistory> FogHistory;
+            Scope<Quasar::OcclusionCulling> OcclusionCulling;
         };
 
         enum class DrawPasses : std::uint8_t
@@ -189,6 +200,7 @@ namespace Quasar
         {
             const Quasar::Mesh* Mesh = nullptr;
             Quasar::Material* Material = nullptr;
+            Pipeline* Depth = nullptr;
             PlacedObject First;
             std::uint32_t Count = 0;
         };
@@ -204,7 +216,11 @@ namespace Quasar
         static void AddToBatches(std::vector<Batch>& batches, const Batch& object);
         Pipeline* GetCutoutDepth(const Material& material, CullMode culling) const;
         DirectionalShadow RenderShadows(const ShadowCamera& shadow);
-        SceneAmbientOcclusion RenderAmbientOcclusion(const Camera& camera, glm::uvec2 size);
+        void PrepareSceneFramebuffer(glm::uvec2 size);
+        void RenderDepthPrepass(const Camera& camera);
+        Pipeline* GetPrepassDepth(const Material& material) const;
+        Pipeline* GetShadingPipeline(const Pipeline& pipeline);
+        void CullOccludedBatches(const Camera& camera);
         void RenderSky(const Camera& camera, const SceneEnvironment& sky);
 
         Renderer* m_Renderer;
@@ -219,6 +235,8 @@ namespace Quasar
         Scope<Framebuffer> m_DepthPrepass;
         Scope<AmbientOcclusion> m_AmbientOcclusion;
         Scope<FogHistory> m_FogHistory;
+        Scope<Quasar::OcclusionCulling> m_OcclusionCulling;
+        std::vector<Scope<Pipeline>> m_ShadingPipelines;
         Scope<Shader> m_SkyShader;
         Scope<Pipeline> m_SkyPipeline;
         Scope<FullscreenPass> m_SkyPass;
@@ -226,7 +244,10 @@ namespace Quasar
         std::vector<glm::mat4> m_DrawList;
         std::vector<DrawKey> m_DrawOrder;
         std::vector<Batch> m_SceneBatches;
+        std::vector<Batch> m_PrepassBatches;
         std::vector<Batch> m_ShadowBatches;
+        std::vector<OcclusionGroup> m_OcclusionGroups;
+        std::vector<std::uint32_t> m_BatchGroups;
         glm::mat4 m_ShadowViewProjection{1.0f};
         SceneRendererStatistics m_Statistics;
         bool m_ReportedNoCamera = false;

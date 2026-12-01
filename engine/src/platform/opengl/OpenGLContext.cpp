@@ -18,6 +18,7 @@
 #include <quasar/log/Log.h>
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -294,6 +295,30 @@ namespace Quasar
                                             static_cast<GLsizei>(instanceCount), firstInstance);
     }
 
+    void OpenGLContext::DrawInstancesIndirect(const VertexArray& vertexArray, const StorageBuffer& commands, std::uint32_t command, std::uint32_t maxInstances)
+    {
+        constexpr std::size_t commandSize = 5 * sizeof(std::uint32_t);
+        const IndexBuffer* indexBuffer = vertexArray.GetIndexBuffer();
+        if (indexBuffer == nullptr)
+        {
+            QUASAR_ENGINE_ERROR("Cannot draw the indices of a vertex array that has no index buffer");
+            return;
+        }
+        if ((std::size_t{command} + 1) * commandSize > commands.GetSize())
+        {
+            QUASAR_ENGINE_ERROR("Cannot draw the command {} of a buffer of {} bytes: it holds {} commands", command, commands.GetSize(),
+                                commands.GetSize() / commandSize);
+            return;
+        }
+
+        RenderStatistics& statistics = GetCurrentStatistics();
+        ++statistics.Draws;
+        statistics.Triangles += std::uint64_t{indexBuffer->GetCount() / 3} * maxInstances;
+        GetOpenGLVertexArray(vertexArray).Bind();
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, dynamic_cast<const OpenGLStorageBuffer&>(commands).GetBuffer());
+        glDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, std::bit_cast<const void*>(std::uintptr_t{command} * commandSize));
+    }
+
     void OpenGLContext::DispatchCompute(Shader& shader, glm::uvec3 groups)
     {
         if (!shader.IsCompute())
@@ -318,6 +343,6 @@ namespace Quasar
         glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
         glDispatchCompute(groups.x, groups.y, groups.z);
         glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT |
-                        GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
+                        GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT | GL_COMMAND_BARRIER_BIT);
     }
 }

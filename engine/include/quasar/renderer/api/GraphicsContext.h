@@ -197,8 +197,32 @@ namespace Quasar
         /// @param firstInstance The number of the first instance, `gl_BaseInstanceARB` in the vertex shader.
         virtual void DrawInstances(const VertexArray& vertexArray, std::uint32_t instanceCount, std::uint32_t firstInstance) = 0;
 
+        /// @brief Draws instances of the triangles of the index buffer of a vertex array, as DrawInstances() does, with
+        /// the counts that a compute shader wrote into a storage buffer, for example after testing which instances are
+        /// visible. The buffer holds an array of commands of 5 `uint`, 20 bytes each:
+        /// ```glsl
+        /// struct DrawCommand
+        /// {
+        ///     uint IndexCount;    // The number of indices to draw, usually all the ones of the index buffer.
+        ///     uint InstanceCount; // The number of instances, 0 to draw nothing.
+        ///     uint FirstIndex;    // The first index to draw.
+        ///     uint BaseVertex;    // A number added to each index, usually 0.
+        ///     uint FirstInstance; // The number of the first instance, `gl_BaseInstanceARB` in the vertex shader.
+        /// };
+        /// ```
+        /// The statistics count one draw, and the triangles of the most instances that it can draw.
+        /// @param vertexArray The vertex array, created by this context. A vertex array without an index buffer is
+        /// refused with an engine error.
+        /// @param commands The storage buffer of the commands, created by this context.
+        /// @param command The index of the command in the buffer. A command beyond the end of the buffer is refused with
+        /// an engine error.
+        /// @param maxInstances The most instances that the command can draw, for the statistics.
+        virtual void DrawInstancesIndirect(const VertexArray& vertexArray, const StorageBuffer& commands, std::uint32_t command,
+                                           std::uint32_t maxInstances) = 0;
+
         /// @brief Runs a compute shader over groups of invocations, then makes what it wrote visible to the next draws and
-        /// dispatches, and to the next reads of the textures and of the storage buffers.
+        /// dispatches, to the commands of DrawInstancesIndirect(), and to the next reads of the textures and of the storage
+        /// buffers.
         ///
         /// The shader writes the storage buffers and the images only once the earlier draws and dispatches have finished
         /// reading them, so that they can be written again for each scene of a frame.

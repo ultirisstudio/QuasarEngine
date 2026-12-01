@@ -26,8 +26,8 @@ namespace Quasar
         Depth24Stencil8, ///< Depth on 24 bits and stencil on 8 bits. A framebuffer has at most one depth attachment.
 
         /// Depth on a 32-bit float, without stencil, that the shaders can read as a shadow map, see BindDepthTexture(), or
-        /// as values, see BindDepthValues(). A framebuffer has at most one depth attachment, and this one needs one sample
-        /// per pixel.
+        /// as values, see BindDepthValues(). A framebuffer has at most one depth attachment. With several samples per
+        /// pixel, the shaders cannot read it, but CopyDepth() copies it into a framebuffer of one sample per pixel.
         Depth32F
     };
 
@@ -110,16 +110,25 @@ namespace Quasar
         /// @brief Makes the shaders read the depth attachment of format Depth32F from a texture slot, as a
         /// `sampler2DShadow`, for example a shadow map. A read compares a depth with the stored one, and gives 1 where it
         /// is closer or equal and 0 where it is farther, blended between the closest pixels. Outside of the framebuffer, a
-        /// read gives 1. A framebuffer without such an attachment is refused with an engine error.
+        /// read gives 1. A framebuffer without such an attachment, or with several samples per pixel, is refused with an
+        /// engine error.
         /// @param slot The N of the `layout(binding = N) uniform sampler2DShadow` of the shader.
         virtual void BindDepthTexture(std::uint32_t slot) const = 0;
 
         /// @brief Makes the shaders read the depth attachment of format Depth32F from a texture slot as values, from 0 at
         /// the near plane to 1 at the far plane, with a `sampler2D`, for example to find the positions of the surfaces
         /// of a scene. A read gives the value of the closest pixel, without blending, and the edge pixels outside of the
-        /// framebuffer. A framebuffer without such an attachment is refused with an engine error.
+        /// framebuffer. A framebuffer without such an attachment, or with several samples per pixel, is refused with an
+        /// engine error.
         /// @param slot The N of the `layout(binding = N) uniform sampler2D` of the shader.
         virtual void BindDepthValues(std::uint32_t slot) const = 0;
+
+        /// @brief Copies the depth attachment into the one of another framebuffer of the same size and depth format, for
+        /// example to read the depth of a multisampled framebuffer. With several samples per pixel, one sample of each
+        /// pixel is copied. A framebuffer without depth, of another size or of another depth format is refused with an
+        /// engine error.
+        /// @param target The framebuffer that receives the depth.
+        virtual void CopyDepth(Framebuffer& target) const = 0;
 
         /// @brief Returns the texture that ImGui::Image() draws for a color attachment of format Rgba8 or Rgba16F, or 0
         /// for another attachment. With several samples per pixel, the image comes from the last Unbind().

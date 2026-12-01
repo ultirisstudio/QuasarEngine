@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -41,6 +42,13 @@ namespace Quasar
 {
     namespace
     {
+        constexpr std::uint32_t NoGroup = std::numeric_limits<std::uint32_t>::max();
+
+        bool IsPrepassed(const PipelineSpecification& pipeline)
+        {
+            return pipeline.DepthTest && pipeline.DepthWrite && pipeline.Compare == DepthCompare::Less && pipeline.Blending == BlendMode::None;
+        }
+
         template <typename T>
         class RecentAssets
         {
@@ -74,7 +82,8 @@ namespace Quasar
           m_SceneFramebuffer(std::move(resources.SceneFramebuffer)), m_ShadowShader(std::move(resources.ShadowShader)),
           m_ShadowPipeline(std::move(resources.ShadowPipeline)), m_DepthPipelines(std::move(resources.DepthPipelines)),
           m_ShadowMap(std::move(resources.ShadowMap)), m_DepthPrepass(std::move(resources.DepthPrepass)),
-          m_AmbientOcclusion(std::move(resources.AmbientOcclusion)), m_FogHistory(std::move(resources.FogHistory)), m_SkyShader(std::move(resources.SkyShader)),
+          m_AmbientOcclusion(std::move(resources.AmbientOcclusion)), m_FogHistory(std::move(resources.FogHistory)),
+          m_OcclusionCulling(std::move(resources.OcclusionCulling)), m_SkyShader(std::move(resources.SkyShader)),
           m_SkyPipeline(std::move(resources.SkyPipeline)), m_SkyPass(std::move(resources.SkyPass))
     {
     }
@@ -102,15 +111,16 @@ namespace Quasar
         }
         resources.SkyPass = FullscreenPass::Create(context);
         resources.SceneFramebuffer =
-            context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Rgba16F, FramebufferFormat::Depth24Stencil8}});
+            context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Rgba16F, FramebufferFormat::Depth32F}});
         resources.ShadowMap = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Depth32F}});
         resources.DepthPrepass = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Depth32F}});
         resources.AmbientOcclusion = AmbientOcclusion::Create(context);
         resources.FogHistory = FogHistory::Create(context);
+        resources.OcclusionCulling = OcclusionCulling::Create(context);
         const bool depthPipelines = std::ranges::all_of(resources.DepthPipelines, [](const Scope<Pipeline>& pipeline) { return pipeline != nullptr; });
         if (resources.PostProcessing == nullptr || resources.ShadowPipeline == nullptr || !depthPipelines || resources.SkyPipeline == nullptr ||
             resources.SkyPass == nullptr || resources.SceneFramebuffer == nullptr || resources.ShadowMap == nullptr || resources.DepthPrepass == nullptr ||
-            resources.AmbientOcclusion == nullptr || resources.FogHistory == nullptr)
+            resources.AmbientOcclusion == nullptr || resources.FogHistory == nullptr || resources.OcclusionCulling == nullptr)
         {
             QUASAR_ENGINE_ERROR("Cannot create a scene renderer: its post-processing, its pipelines or its framebuffers cannot be created");
             return nullptr;
@@ -278,15 +288,18 @@ namespace Quasar
                           });
 
         m_SceneBatches.clear();
+        m_PrepassBatches.clear();
         m_ShadowBatches.clear();
         const Material* lastMaterial = nullptr;
         bool cutout = false;
+        Pipeline* depth = nullptr;
         for (const DrawKey& key : m_DrawOrder)
         {
             if (key.Material != lastMaterial)
             {
                 lastMaterial = key.Material;
                 cutout = GetCutoutDepth(*key.Material, CullMode::None) != nullptr;
+                depth = GetPrepassDepth(*key.Material);
             }
             const std::optional<PlacedObject> object = m_Renderer->PlaceObject(m_DrawList[key.Item]);
             if (!object)
@@ -296,6 +309,11 @@ namespace Quasar
             if (key.Passes != DrawPasses::Shadow)
             {
                 AddToBatches(m_SceneBatches, {.Mesh = key.Mesh, .Material = key.Material, .First = *object, .Count = 1});
+                if (depth != nullptr)
+                {
+                    AddToBatches(m_PrepassBatches,
+                                 {.Mesh = key.Mesh, .Material = cutout ? key.Material : nullptr, .Depth = depth, .First = *object, .Count = 1});
+                }
                 ++m_Statistics.VisibleObjects;
             }
             if (key.Passes != DrawPasses::Scene)
@@ -320,7 +338,8 @@ namespace Quasar
         if (!batches.empty())
         {
             Batch& last = batches.back();
-            if (last.Mesh == object.Mesh && last.Material == object.Material && last.First.Index + last.Count == object.First.Index)
+            if (last.Mesh == object.Mesh && last.Material == object.Material && last.Depth == object.Depth &&
+                last.First.Index + last.Count == object.First.Index)
             {
                 ++last.Count;
                 return;
@@ -356,10 +375,53 @@ namespace Quasar
 
         const glm::uvec2 size =
             target != nullptr ? glm::uvec2(target->GetSpecification().Width, target->GetSpecification().Height) : m_Renderer->GetContext().GetWindowSize();
+        PrepareSceneFramebuffer(size);
+        RenderDepthPrepass(camera);
         if (m_Settings.AmbientOcclusion.Enabled)
         {
-            m_Lights.AmbientOcclusion = RenderAmbientOcclusion(camera, size);
+            const ProfilerSection section(profiler, "Ambient occlusion");
+            m_AmbientOcclusion->Compute(*m_DepthPrepass, camera, m_Settings.AmbientOcclusion);
+            m_Lights.AmbientOcclusion = {.Map = &m_AmbientOcclusion->GetResult(), .DirectLightingStrength = m_Settings.AmbientOcclusion.DirectLightingStrength};
         }
+
+        m_BatchGroups.assign(m_SceneBatches.size(), NoGroup);
+        if (m_Settings.OcclusionCulling)
+        {
+            const ProfilerSection section(profiler, "Occlusion culling");
+            CullOccludedBatches(camera);
+        }
+
+        {
+            const ProfilerSection section(profiler, "Scene");
+            m_SceneFramebuffer->ClearColor(0, glm::vec4(SrgbToLinear(m_Settings.Background), 1.0f));
+            m_Renderer->BeginScene(camera, m_SceneFramebuffer.get(), m_Lights);
+            for (std::size_t index = 0; index < m_SceneBatches.size(); ++index)
+            {
+                const Batch& batch = m_SceneBatches[index];
+                Pipeline* shading = GetShadingPipeline(*batch.Material->GetSpecification().Pipeline);
+                Pipeline& pipeline = shading != nullptr ? *shading : *batch.Material->GetSpecification().Pipeline;
+                if (m_BatchGroups[index] != NoGroup)
+                {
+                    m_Renderer->Submit(*batch.Mesh, pipeline, *batch.Material, m_OcclusionCulling->GetInstances(m_BatchGroups[index]));
+                }
+                else
+                {
+                    m_Renderer->Submit(*batch.Mesh, pipeline, *batch.Material, batch.First, batch.Count);
+                }
+            }
+            m_Renderer->EndScene();
+        }
+        if (m_Lights.Environment.Map != nullptr)
+        {
+            RenderSky(camera, m_Lights.Environment);
+        }
+
+        const ProfilerSection section(profiler, "Post-processing");
+        m_PostProcessing->Apply(*m_SceneFramebuffer, target, camera, m_Settings.Exposure, m_Settings.Tonemap);
+    }
+
+    void SceneRenderer::PrepareSceneFramebuffer(glm::uvec2 size)
+    {
         const std::uint32_t samples = std::clamp(m_Settings.Samples, 1U, m_Renderer->GetContext().GetMaxSamples());
         if (m_SceneFramebuffer->GetSpecification().Samples != samples)
         {
@@ -375,53 +437,81 @@ namespace Quasar
             }
         }
         m_SceneFramebuffer->Resize(size.x, size.y);
-
-        {
-            const ProfilerSection section(profiler, "Scene");
-            m_SceneFramebuffer->ClearColor(0, glm::vec4(SrgbToLinear(m_Settings.Background), 1.0f));
-            m_SceneFramebuffer->ClearDepthStencil();
-            m_Renderer->BeginScene(camera, m_SceneFramebuffer.get(), m_Lights);
-            for (const Batch& batch : m_SceneBatches)
-            {
-                m_Renderer->Submit(*batch.Mesh, *batch.Material, batch.First, batch.Count);
-            }
-            m_Renderer->EndScene();
-        }
-        if (m_Lights.Environment.Map != nullptr)
-        {
-            RenderSky(camera, m_Lights.Environment);
-        }
-
-        const ProfilerSection section(profiler, "Post-processing");
-        m_PostProcessing->Apply(*m_SceneFramebuffer, target, camera, m_Settings.Exposure, m_Settings.Tonemap);
+        m_DepthPrepass->Resize(size.x, size.y);
     }
 
-    SceneAmbientOcclusion SceneRenderer::RenderAmbientOcclusion(const Camera& camera, glm::uvec2 size)
+    void SceneRenderer::RenderDepthPrepass(const Camera& camera)
     {
-        FrameProfiler* profiler = &m_Renderer->GetContext().GetProfiler();
-        m_DepthPrepass->Resize(size.x, size.y);
+        const ProfilerSection section(&m_Renderer->GetContext().GetProfiler(), "Depth prepass");
+        m_SceneFramebuffer->ClearDepthStencil();
+        m_Renderer->BeginScene(camera, m_SceneFramebuffer.get(), SceneLights{.Directional = std::nullopt});
+        for (const Batch& batch : m_PrepassBatches)
         {
-            const ProfilerSection section(profiler, "Depth prepass");
-            m_DepthPrepass->ClearDepthStencil();
-            m_Renderer->BeginScene(camera, m_DepthPrepass.get(), SceneLights{.Directional = std::nullopt});
-            for (const Batch& batch : m_SceneBatches)
+            if (batch.Material != nullptr)
             {
-                const CullMode culling = batch.Material->GetSpecification().Pipeline->GetSpecification().Culling;
-                if (Pipeline* cutout = GetCutoutDepth(*batch.Material, culling); cutout != nullptr)
-                {
-                    m_Renderer->Submit(*batch.Mesh, *cutout, *batch.Material, batch.First, batch.Count);
-                }
-                else
-                {
-                    m_Renderer->Submit(*batch.Mesh, *m_DepthPipelines.at(static_cast<std::size_t>(culling)), batch.First, batch.Count);
-                }
+                m_Renderer->Submit(*batch.Mesh, *batch.Depth, *batch.Material, batch.First, batch.Count);
             }
-            m_Renderer->EndScene();
+            else
+            {
+                m_Renderer->Submit(*batch.Mesh, *batch.Depth, batch.First, batch.Count);
+            }
         }
+        m_Renderer->EndScene();
+        m_SceneFramebuffer->CopyDepth(*m_DepthPrepass);
+    }
 
-        const ProfilerSection section(profiler, "Ambient occlusion");
-        m_AmbientOcclusion->Compute(*m_DepthPrepass, camera, m_Settings.AmbientOcclusion);
-        return {.Map = &m_AmbientOcclusion->GetResult(), .DirectLightingStrength = m_Settings.AmbientOcclusion.DirectLightingStrength};
+    Pipeline* SceneRenderer::GetPrepassDepth(const Material& material) const
+    {
+        const PipelineSpecification& pipeline = material.GetSpecification().Pipeline->GetSpecification();
+        if (!IsPrepassed(pipeline))
+        {
+            return nullptr;
+        }
+        if (Pipeline* cutout = GetCutoutDepth(material, pipeline.Culling); cutout != nullptr)
+        {
+            return cutout;
+        }
+        return m_DepthPipelines.at(static_cast<std::size_t>(pipeline.Culling)).get();
+    }
+
+    void SceneRenderer::CullOccludedBatches(const Camera& camera)
+    {
+        m_OcclusionCulling->BuildPyramid(*m_DepthPrepass);
+        m_OcclusionGroups.clear();
+        for (std::size_t index = 0; index < m_SceneBatches.size(); ++index)
+        {
+            const Batch& batch = m_SceneBatches[index];
+            const PipelineSpecification& pipeline = batch.Material->GetSpecification().Pipeline->GetSpecification();
+            if (pipeline.DepthTest && (pipeline.Compare == DepthCompare::Less || pipeline.Compare == DepthCompare::LessOrEqual))
+            {
+                m_BatchGroups[index] = static_cast<std::uint32_t>(m_OcclusionGroups.size());
+                m_OcclusionGroups.push_back({.Mesh = batch.Mesh, .First = batch.First, .Count = batch.Count});
+            }
+        }
+        m_OcclusionCulling->Cull(*m_Renderer, camera.GetViewProjection(), m_OcclusionGroups);
+    }
+
+    Pipeline* SceneRenderer::GetShadingPipeline(const Pipeline& pipeline)
+    {
+        if (!IsPrepassed(pipeline.GetSpecification()))
+        {
+            return nullptr;
+        }
+        PipelineSpecification specification = pipeline.GetSpecification();
+        specification.Compare = DepthCompare::LessOrEqual;
+        specification.DepthWrite = false;
+        const auto found =
+            std::ranges::find_if(m_ShadingPipelines, [&specification](const Scope<Pipeline>& shading) { return shading->GetSpecification() == specification; });
+        if (found != m_ShadingPipelines.end())
+        {
+            return found->get();
+        }
+        Scope<Pipeline> shading = m_Renderer->GetContext().CreatePipeline(specification);
+        if (shading == nullptr)
+        {
+            return nullptr;
+        }
+        return m_ShadingPipelines.emplace_back(std::move(shading)).get();
     }
 
     DirectionalShadow SceneRenderer::RenderShadows(const ShadowCamera& shadow)

@@ -8,6 +8,8 @@ layout(location = 3) in vec4 a_Tangent;
 
 #include "include/Common.glsl"
 
+invariant gl_Position;
+
 layout(location = 0) out vec3 v_Position;
 layout(location = 1) out vec3 v_Normal;
 layout(location = 2) out vec2 v_TexCoord;
@@ -117,10 +119,7 @@ void main()
 {
     vec2 texCoord = v_TexCoord * u_Tiling + u_TilingOffset;
     vec4 base = texture(u_Texture, texCoord) * vec4(SrgbToLinear(u_Color.rgb), u_Color.a);
-    if (base.a < u_AlphaCutoff)
-    {
-        discard;
-    }
+    float coverage = GetCoverage(base.a);
     vec2 metallicRoughness = texture(u_MetallicRoughnessMap, texCoord).bg;
     float metallic = clamp(u_Metallic * metallicRoughness.x, 0.0, 1.0);
 
@@ -170,5 +169,5 @@ void main()
                     specularColor * surface.EnergyCompensation * (GetSpecularOcclusion(surface.NormalDotView, occlusion, surface.Roughness) * horizon * horizon);
     vec3 emission = SrgbToLinear(u_Emissive) * u_EmissiveIntensity * texture(u_EmissiveMap, texCoord).rgb;
 
-    o_Color = vec4(ApplyFog(color * GetDirectOcclusion(screenOcclusion) + diffuse + specular + emission, v_Position), base.a);
+    o_Color = vec4(ApplyFog(color * GetDirectOcclusion(screenOcclusion) + diffuse + specular + emission, v_Position), coverage);
 }

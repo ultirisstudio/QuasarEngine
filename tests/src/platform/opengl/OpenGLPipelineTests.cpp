@@ -17,6 +17,7 @@
 #include <glm/vec4.hpp>
 
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
@@ -281,6 +282,42 @@ TEST_CASE("Blending replaces, lays over or adds the colors")
         CHECK(IsNear(scene.ReadColor(), expected.Result));
     }
     CHECK(glGetError() == GL_NO_ERROR);
+}
+
+TEST_CASE("Alpha to coverage covers the share of the samples given by the alpha, and changes nothing with one sample per pixel")
+{
+    const TestHelpers::ScopedLog log;
+    const Scene scene;
+    Quasar::GraphicsContext& context = scene.GetContext();
+    const Quasar::Scope<Quasar::VertexArray> vertexArray = context.CreateVertexArray();
+    REQUIRE(vertexArray != nullptr);
+    scene.GetShader().SetFloat("u_Depth", 0.5f);
+    scene.GetShader().SetInt("u_Clockwise", 0);
+    scene.GetShader().SetVec4("u_Color", {1.0f, 0.0f, 0.0f, 0.5f});
+    const auto draw = [&](std::uint32_t samples, bool coverage)
+    {
+        const Quasar::Scope<Quasar::Framebuffer> target = context.CreateFramebuffer({.Width = 4, .Height = 4, .Samples = samples});
+        REQUIRE(target != nullptr);
+        target->ClearColor(0, {0.0f, 0.0f, 1.0f, 1.0f});
+        target->ClearDepthStencil();
+        const Quasar::Scope<Quasar::Pipeline> pipeline = scene.CreatePipeline({.AlphaToCoverage = coverage});
+        pipeline->Bind();
+        target->Bind();
+        context.Draw(*vertexArray, 3);
+        target->Unbind();
+        std::array<std::uint8_t, 4> pixel{};
+        glGetTextureSubImage(static_cast<GLuint>(target->GetImGuiTexture(0)), 0, 1, 1, 0, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, sizeof(pixel), pixel.data());
+        return Color{pixel[0], pixel[1], pixel[2], pixel[3]};
+    };
+
+    const Color covered = draw(4, true);
+    CHECK(covered[0] > 64);
+    CHECK(covered[0] < 192);
+    CHECK(IsNear(covered, {covered[0], 0, 255 - covered[0], covered[3]}, 2));
+    CHECK(IsNear(draw(4, false), {255, 0, 0, 128}));
+    CHECK(IsNear(draw(1, true), {255, 0, 0, 128}));
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
 TEST_CASE("BindWindow draws into the whole window, which ClearWindow fills whatever the pipeline")
