@@ -85,10 +85,10 @@ namespace Quasar
 
         /// @brief Returns the texture of the probes, an array of MaxProbes cubes of format TextureFormat::Rgba16F, with
         /// the blur of Environment::GetReflections().
-        const TextureCube& GetMap() const { return *m_Map; }
+        TextureCube& GetMap() { return *m_Map; }
 
         /// @copydoc GetMap()
-        TextureCube& GetMap() { return *m_Map; }
+        const TextureCube& GetMap() const { return *m_Map; }
 
         /// @brief Returns the level of the roughest surfaces in GetMap(), as Environment::GetRoughLevel().
         std::uint32_t GetRoughLevel() const { return m_RoughLevel; }

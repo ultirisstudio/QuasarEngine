@@ -98,10 +98,10 @@ namespace Quasar
         /// blocks of the resolution one after the other along z. A probe keeps there its 9 coefficients of
         /// SphericalHarmonics::GetDiffuseCoefficients() in rgb, one after the other, followed by 1 if it is kept or 0 if
         /// it is left out, all multiplied by that last value.
-        const Texture3D& GetMap() const { return *m_Map; }
+        Texture3D& GetMap() { return *m_Map; }
 
         /// @copydoc GetMap()
-        Texture3D& GetMap() { return *m_Map; }
+        const Texture3D& GetMap() const { return *m_Map; }
 
     private:
         IrradianceVolume(GraphicsContext& context, const BoundingBox& bounds, const glm::uvec3& resolution, Scope<Shader> projection, Scope<Shader> store,
