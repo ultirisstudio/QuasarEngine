@@ -23,6 +23,7 @@ namespace Quasar
     class Environment;
     class FogHistory;
     class IrradianceVolume;
+    class ReflectionProbes;
 
     /// The number of clusters of the view across, up and in depth, in which the Renderer sorts the point and spot lights
     /// of a scene so that each pixel only goes through the lights that can reach it. See Renderer.
@@ -113,6 +114,10 @@ namespace Quasar
         /// The probes of the diffuse light, or nullptr for none. A volume that is not baked is ignored. It must stay
         /// alive until Renderer::EndScene(). See IrradianceVolume.
         IrradianceVolume* Irradiance = nullptr;
+
+        /// The probes of the reflections, or nullptr for none. It must stay alive until Renderer::EndScene(). See
+        /// ReflectionProbes.
+        ReflectionProbes* Reflections = nullptr;
     };
 
     /// @brief The lights of a scene: at most one directional light, with its shadows, point lights, spot lights, an

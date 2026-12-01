@@ -99,6 +99,7 @@ target_sources(QuasarEngine
         src/renderer/lighting/LightsBuffer.cpp
         src/renderer/lighting/LightsBuffer.h
         src/renderer/lighting/Panorama.cpp
+        src/renderer/lighting/ReflectionProbes.cpp
         src/renderer/lighting/Shadows.cpp
         src/renderer/lighting/SphericalHarmonics.cpp
         src/renderer/material/Material.cpp
@@ -192,6 +193,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/lighting/IrradianceVolume.h
             include/quasar/renderer/lighting/Lights.h
             include/quasar/renderer/lighting/Panorama.h
+            include/quasar/renderer/lighting/ReflectionProbes.h
             include/quasar/renderer/lighting/Shadows.h
             include/quasar/renderer/lighting/SphericalHarmonics.h
             include/quasar/renderer/material/Material.h

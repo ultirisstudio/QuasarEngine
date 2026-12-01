@@ -10,6 +10,7 @@
 #include <quasar/renderer/api/Shader.h>
 #include <quasar/renderer/lighting/Environment.h>
 #include <quasar/renderer/lighting/IrradianceVolume.h>
+#include <quasar/renderer/lighting/ReflectionProbes.h>
 
 #include <glm/gtc/matrix_inverse.hpp>
 #include <glm/mat3x3.hpp>
@@ -19,8 +20,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <utility>
 
 namespace Quasar
@@ -42,13 +45,22 @@ namespace Quasar
         };
         static_assert(sizeof(ObjectData) == 112, "The elements of the Objects block follow std430");
 
+        struct ReflectionProbeData
+        {
+            glm::vec4 BoxMin{0.0f};
+            glm::vec4 BoxMax{0.0f};
+            glm::vec4 Position{0.0f};
+        };
+
         struct LightProbesData
         {
             glm::vec4 IrradianceMin{0.0f};
             glm::vec4 IrradianceMax{0.0f};
             glm::vec4 IrradianceResolution{0.0f};
+            glm::vec4 Reflections{0.0f};
+            std::array<ReflectionProbeData, ReflectionProbes::MaxProbes> Probes{};
         };
-        static_assert(sizeof(LightProbesData) == 48, "The LightProbes block follows std140");
+        static_assert(sizeof(LightProbesData) == 448, "The LightProbes block follows std140");
 
         LightProbesData ToLightProbesData(const SceneLightProbes& probes)
         {
@@ -60,6 +72,18 @@ namespace Quasar
                 data.IrradianceMin = glm::vec4(volume.GetBounds().Min, 1.0f);
                 data.IrradianceMax = glm::vec4(volume.GetBounds().Max, 0.5f * std::min({cell.x, cell.y, cell.z}));
                 data.IrradianceResolution = glm::vec4(glm::vec3(volume.GetResolution()), 0.0f);
+            }
+            if (probes.Reflections != nullptr)
+            {
+                const std::span<const ReflectionProbe> reflections = probes.Reflections->GetProbes();
+                data.Reflections = {static_cast<float>(reflections.size()), static_cast<float>(probes.Reflections->GetRoughLevel()), 0.0f, 0.0f};
+                for (std::size_t index = 0; index < reflections.size(); ++index)
+                {
+                    const ReflectionProbe& probe = reflections[index];
+                    data.Probes.at(index) = {.BoxMin = glm::vec4(probe.Box.Min, std::max(probe.BlendDistance, 1e-4f)),
+                                             .BoxMax = glm::vec4(probe.Box.Max, std::max(probe.Intensity, 0.0f)),
+                                             .Position = glm::vec4(probe.Position, static_cast<float>(index))};
+                }
             }
             return data;
         }
@@ -146,6 +170,10 @@ namespace Quasar
         if (lights.Probes.Irradiance != nullptr && lights.Probes.Irradiance->IsBaked())
         {
             lights.Probes.Irradiance->GetMap().Bind(ShaderBindings::IrradianceMap);
+        }
+        if (lights.Probes.Reflections != nullptr)
+        {
+            lights.Probes.Reflections->GetMap().Bind(ShaderBindings::ReflectionProbeMap);
         }
         const glm::uvec2 targetSize =
             m_Target != nullptr ? glm::uvec2(m_Target->GetSpecification().Width, m_Target->GetSpecification().Height) : m_Context->GetWindowSize();

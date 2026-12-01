@@ -24,6 +24,7 @@ namespace Quasar::ShaderBindings
     inline constexpr std::uint32_t LocalLights = 3;          ///< The `LocalLights` storage block, filled by the Renderer for each scene.
     inline constexpr std::uint32_t LightClusters = 4;        ///< The `LightClusters` storage block, written by the Renderer for each scene.
     inline constexpr std::uint32_t IrradianceMap = 9;        ///< The texture slot of the `u_IrradianceMap`, bound by the Renderer.
+    inline constexpr std::uint32_t ReflectionProbeMap = 10;  ///< The texture slot of the `u_ReflectionProbeMap`, bound by the Renderer.
     inline constexpr std::uint32_t FogVolumeMap = 11;        ///< The texture slot of the `u_FogVolumeMap`, bound by the Renderer.
     inline constexpr std::uint32_t ReflectionMap = 12;       ///< The texture slot of the `u_ReflectionMap`, bound by the Renderer.
     inline constexpr std::uint32_t ReflectionLookup = 13;    ///< The texture slot of the `u_ReflectionLookup`, bound by the Renderer.
