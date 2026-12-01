@@ -1,6 +1,7 @@
 #include "helpers/LogHelpers.h"
 #include "helpers/MathHelpers.h"
 
+#include <quasar/renderer/BoundingBox.h>
 #include <quasar/renderer/Camera.h>
 #include <quasar/renderer/lighting/Shadows.h>
 
@@ -14,6 +15,7 @@
 #include <glm/vec4.hpp>
 
 #include <cmath>
+#include <initializer_list>
 
 using Quasar::Camera;
 using Quasar::ComputeShadowCamera;
@@ -111,4 +113,21 @@ TEST_CASE("The shadow camera keeps its size when the camera turns, and moves by 
         CHECK(std::abs(shift.x - std::round(shift.x)) < 0.01f);
         CHECK(std::abs(shift.y - std::round(shift.y)) < 0.01f);
     }
+}
+
+TEST_CASE("The shadow camera of a box covers the box, and the casters up to the shadow distance toward the light")
+{
+    const Quasar::BoundingBox box{.Min = {-4.0f, 0.0f, -2.0f}, .Max = {6.0f, 3.0f, 2.0f}};
+    const ShadowCamera shadow = ComputeShadowCamera(box, {0.0f, -1.0f, 0.0f}, {.Resolution = 256, .Distance = 5.0f});
+
+    CHECK(IsNear(shadow.View.GetForward(), glm::vec3(0.0f, -1.0f, 0.0f)));
+    CHECK(shadow.Resolution == 256);
+    for (const glm::vec3& corner : {box.Min, box.Max, glm::vec3(box.Min.x, box.Max.y, box.Max.z), glm::vec3(box.Max.x, box.Min.y, box.Min.z)})
+    {
+        CAPTURE(corner);
+        CHECK(IsOnMap(shadow, corner));
+    }
+    CHECK(IsOnMap(shadow, {1.0f, 3.0f + 4.5f, 0.0f}));
+    CHECK_FALSE(IsOnMap(shadow, {1.0f, 30.0f, 0.0f}));
+    CHECK_FALSE(IsOnMap(shadow, {20.0f, 1.0f, 0.0f}));
 }

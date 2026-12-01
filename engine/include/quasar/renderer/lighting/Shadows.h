@@ -5,6 +5,7 @@
 /// \author Kurogenshi
 /// \date 2026-11-20
 
+#include <quasar/renderer/BoundingBox.h>
 #include <quasar/renderer/Camera.h>
 
 #include <glm/vec3.hpp>
@@ -45,4 +46,13 @@ namespace Quasar
     /// shines down.
     /// @param settings The resolution and the distance of the shadows.
     ShadowCamera ComputeShadowCamera(const Camera& camera, const glm::vec3& direction, const ShadowSettings& settings);
+
+    /// @brief Computes the camera that draws the shadow map of a directional light over a box, for example to bake the
+    /// light probes of a part of a scene. The map covers the sphere around the box, and the meshes up to
+    /// ShadowSettings::Distance beyond it toward the light cast their shadows into it.
+    /// @param bounds The box, in the world.
+    /// @param direction The direction in which the light shines, which does not need a length of 1. A zero direction
+    /// shines down.
+    /// @param settings The settings, whose Resolution and Distance are used.
+    ShadowCamera ComputeShadowCamera(const BoundingBox& bounds, const glm::vec3& direction, const ShadowSettings& settings);
 }

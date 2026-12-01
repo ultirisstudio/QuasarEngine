@@ -213,9 +213,11 @@ target_sources(QuasarEngine
             include/quasar/scene/components/DirectionalLightComponent.h
             include/quasar/scene/components/FogComponent.h
             include/quasar/scene/components/IdComponent.h
+            include/quasar/scene/components/IrradianceVolumeComponent.h
             include/quasar/scene/components/MeshRendererComponent.h
             include/quasar/scene/components/NameComponent.h
             include/quasar/scene/components/PointLightComponent.h
+            include/quasar/scene/components/ReflectionProbeComponent.h
             include/quasar/scene/components/RelationshipComponent.h
             include/quasar/scene/components/SpotLightComponent.h
             include/quasar/scene/components/TransformComponent.h

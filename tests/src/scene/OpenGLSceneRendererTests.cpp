@@ -8,6 +8,7 @@
 #include <quasar/core/Window.h>
 #include <quasar/io/EngineResources.h>
 #include <quasar/log/MemoryLogSink.h>
+#include <quasar/renderer/BoundingBox.h>
 #include <quasar/renderer/Camera.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/Renderer.h>
@@ -31,8 +32,10 @@
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
 #include <quasar/scene/components/FogComponent.h>
+#include <quasar/scene/components/IrradianceVolumeComponent.h>
 #include <quasar/scene/components/MeshRendererComponent.h>
 #include <quasar/scene/components/PointLightComponent.h>
+#include <quasar/scene/components/ReflectionProbeComponent.h>
 #include <quasar/scene/components/SkyboxComponent.h>
 #include <quasar/scene/components/SpotLightComponent.h>
 #include <quasar/scene/components/TransformComponent.h>
@@ -1471,5 +1474,112 @@ TEST_CASE("The fog of a FogComponent hides the meshes and the sky, from the heig
     render();
     CHECK(IsNear(fixture.ReadColor(4, 4), {255, 255, 255, 255}));
     CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("The scene renderer bakes its light probes once, and again when they change or when asked")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    fixture.AddQuad(fixture.GetRed());
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.SetPosition({0.0f, 0.0f, 1.0f});
+    const auto render = [&]
+    {
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+        fixture.GetContext().EndFrame();
+        return fixture.GetSceneRenderer().GetStatistics().BakedProbes;
+    };
+
+    CHECK(render() == 0);
+    CHECK(fixture.GetSceneRenderer().GetIrradianceVolume() == nullptr);
+    Entity volume = fixture.GetScene().CreateEntity("Volume");
+    volume.Get<TransformComponent>().Scale = glm::vec3(4.0f);
+    volume.Add<Quasar::IrradianceVolumeComponent>(Quasar::IrradianceVolumeComponent{.Resolution = {2, 1, 1}, .Bounces = 1});
+    CHECK(render() == 2);
+    REQUIRE(fixture.GetSceneRenderer().GetIrradianceVolume() != nullptr);
+    CHECK(fixture.GetSceneRenderer().GetIrradianceVolume()->IsBaked());
+    CHECK(fixture.GetSceneRenderer().GetIrradianceVolume()->GetBounds() == Quasar::BoundingBox{.Min = glm::vec3(-2.0f), .Max = glm::vec3(2.0f)});
+    CHECK(render() == 0);
+
+    volume.Get<TransformComponent>().Position.x = 1.0f;
+    CHECK(render() == 2);
+    volume.Get<Quasar::IrradianceVolumeComponent>().Bounces = 3;
+    CHECK(render() == 6);
+    fixture.GetSceneRenderer().BakeLightProbes();
+    CHECK(render() == 6);
+    CHECK(render() == 0);
+
+    Entity probe = fixture.GetScene().CreateEntity("Probe");
+    probe.Add<Quasar::ReflectionProbeComponent>();
+    CHECK(render() == 7);
+    CHECK(fixture.GetSceneRenderer().GetReflectionProbes().GetProbes().size() == 1);
+    volume.Remove<Quasar::IrradianceVolumeComponent>();
+    CHECK(render() == 1);
+    CHECK(fixture.GetSceneRenderer().GetIrradianceVolume() == nullptr);
+    probe.Remove<Quasar::ReflectionProbeComponent>();
+    CHECK(render() == 0);
+    CHECK(fixture.GetSceneRenderer().GetReflectionProbes().GetProbes().empty());
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("Baked light probes darken a closed room that the sky lit, and make its mirror floor reflect its walls")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    REQUIRE(fixture.GetPipelines().AddDefaults());
+    const MaterialHandle walls = fixture.Own(fixture.GetPipelines().CreateMaterial(Quasar::PipelineLibrary::PbrDoubleSided));
+    fixture.GetMaterial(walls).SetVec4("Color", {0.0f, 0.0f, 0.0f, 1.0f});
+    fixture.GetMaterial(walls).SetFloat("Roughness", 1.0f);
+    fixture.GetMaterial(walls).SetVec3("Emissive", {1.0f, 0.0f, 0.0f});
+    const MaterialHandle mirror = fixture.Own(fixture.GetPipelines().CreateMaterial(Quasar::PipelineLibrary::Pbr));
+    fixture.GetMaterial(mirror).SetFloat("Metallic", 1.0f);
+    fixture.GetMaterial(mirror).SetFloat("Roughness", 0.0f);
+    const MaterialHandle plaster = fixture.Own(fixture.GetPipelines().CreateMaterial(Quasar::PipelineLibrary::PbrDoubleSided));
+
+    Entity room = fixture.GetScene().CreateEntity("Room");
+    room.Get<TransformComponent>().Scale = {6.0f, 4.0f, 6.0f};
+    room.Add<MeshRendererComponent>(MeshRendererComponent{.Mesh = Quasar::AssetManager::CubeMesh, .Material = walls});
+    const glm::quat facingUp = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+    const Entity floor = fixture.AddQuad(mirror, {.Position = {0.0f, -1.9f, 0.0f}, .Rotation = facingUp, .Scale = glm::vec3(5.0f)});
+    const Quasar::AssetHandle<Quasar::Environment> sky =
+        fixture.GetAssets().Add(TestHelpers::CreateHorizonEnvironment(context, glm::vec3(1.0f), glm::vec3(1.0f)));
+    fixture.GetScene().CreateEntity("Sky").Add<Quasar::SkyboxComponent>(Quasar::SkyboxComponent{.Map = sky});
+
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.SetPosition({0.0f, 0.5f, 0.0f});
+    camera.SetOrientation(glm::angleAxis(glm::radians(-60.0f), glm::vec3(1.0f, 0.0f, 0.0f)));
+    fixture.GetSceneRenderer().SetSettings({.Background = glm::vec3(0.0f),
+                                            .Tonemap = Quasar::Tonemapping::None,
+                                            .Shadows = {.Enabled = false},
+                                            .AmbientOcclusion = {.Enabled = false},
+                                            .FogVolume = {.Enabled = false}});
+    const auto render = [&]
+    {
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+        context.EndFrame();
+        return fixture.ReadColor(4, 4);
+    };
+
+    const Color reflectsSky = render();
+    CHECK(reflectsSky[1] > 200);
+    Entity probe = fixture.GetScene().CreateEntity("Probe");
+    probe.Get<TransformComponent>().Scale = {6.0f, 4.0f, 6.0f};
+    probe.Add<Quasar::ReflectionProbeComponent>();
+    const Color reflectsWalls = render();
+    CHECK(reflectsWalls[0] > 200);
+    CHECK(reflectsWalls[1] < 80);
+
+    floor.Get<MeshRendererComponent>().Material = plaster;
+    probe.Remove<Quasar::ReflectionProbeComponent>();
+    const Color litBySky = render();
+    CHECK(litBySky[1] > 150);
+    Entity volume = fixture.GetScene().CreateEntity("Volume");
+    volume.Get<TransformComponent>().Scale = {5.0f, 3.0f, 5.0f};
+    volume.Add<Quasar::IrradianceVolumeComponent>(Quasar::IrradianceVolumeComponent{.Resolution = {3, 2, 3}, .Bounces = 1});
+    const Color litByWalls = render();
+    CHECK(litByWalls[0] > 150);
+    CHECK(litByWalls[1] < 60);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
