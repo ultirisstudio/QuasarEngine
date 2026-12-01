@@ -92,12 +92,14 @@ target_sources(QuasarEngine
         src/renderer/lighting/FogHistory.cpp
         src/renderer/lighting/FogVolume.cpp
         src/renderer/lighting/FogVolume.h
+        src/renderer/lighting/IrradianceVolume.cpp
         src/renderer/lighting/LightClusters.cpp
         src/renderer/lighting/LightClusters.h
         src/renderer/lighting/LightValues.h
         src/renderer/lighting/LightsBuffer.cpp
         src/renderer/lighting/LightsBuffer.h
         src/renderer/lighting/Panorama.cpp
+        src/renderer/lighting/ReflectionProbes.cpp
         src/renderer/lighting/Shadows.cpp
         src/renderer/lighting/SphericalHarmonics.cpp
         src/renderer/material/Material.cpp
@@ -188,8 +190,10 @@ target_sources(QuasarEngine
             include/quasar/renderer/lighting/Environment.h
             include/quasar/renderer/lighting/Fog.h
             include/quasar/renderer/lighting/FogHistory.h
+            include/quasar/renderer/lighting/IrradianceVolume.h
             include/quasar/renderer/lighting/Lights.h
             include/quasar/renderer/lighting/Panorama.h
+            include/quasar/renderer/lighting/ReflectionProbes.h
             include/quasar/renderer/lighting/Shadows.h
             include/quasar/renderer/lighting/SphericalHarmonics.h
             include/quasar/renderer/material/Material.h
@@ -209,9 +213,11 @@ target_sources(QuasarEngine
             include/quasar/scene/components/DirectionalLightComponent.h
             include/quasar/scene/components/FogComponent.h
             include/quasar/scene/components/IdComponent.h
+            include/quasar/scene/components/IrradianceVolumeComponent.h
             include/quasar/scene/components/MeshRendererComponent.h
             include/quasar/scene/components/NameComponent.h
             include/quasar/scene/components/PointLightComponent.h
+            include/quasar/scene/components/ReflectionProbeComponent.h
             include/quasar/scene/components/RelationshipComponent.h
             include/quasar/scene/components/SpotLightComponent.h
             include/quasar/scene/components/TransformComponent.h

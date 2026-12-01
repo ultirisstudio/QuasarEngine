@@ -20,8 +20,11 @@ namespace Quasar::ShaderBindings
     inline constexpr std::uint32_t Lights = 3;               ///< The `Lights` block, filled by the Renderer for each scene.
     inline constexpr std::uint32_t LightGrid = 5;            ///< The `LightGrid` block, filled by the Renderer for each scene.
     inline constexpr std::uint32_t FogVolume = 6;            ///< The `FogVolume` block, filled by the Renderer for each scene.
+    inline constexpr std::uint32_t LightProbes = 7;          ///< The `LightProbes` block, filled by the Renderer for each scene.
     inline constexpr std::uint32_t LocalLights = 3;          ///< The `LocalLights` storage block, filled by the Renderer for each scene.
     inline constexpr std::uint32_t LightClusters = 4;        ///< The `LightClusters` storage block, written by the Renderer for each scene.
+    inline constexpr std::uint32_t IrradianceMap = 9;        ///< The texture slot of the `u_IrradianceMap`, bound by the Renderer.
+    inline constexpr std::uint32_t ReflectionProbeMap = 10;  ///< The texture slot of the `u_ReflectionProbeMap`, bound by the Renderer.
     inline constexpr std::uint32_t FogVolumeMap = 11;        ///< The texture slot of the `u_FogVolumeMap`, bound by the Renderer.
     inline constexpr std::uint32_t ReflectionMap = 12;       ///< The texture slot of the `u_ReflectionMap`, bound by the Renderer.
     inline constexpr std::uint32_t ReflectionLookup = 13;    ///< The texture slot of the `u_ReflectionLookup`, bound by the Renderer.
@@ -32,12 +35,12 @@ namespace Quasar::ShaderBindings
     /// bindings, apart from the uniform blocks.
     constexpr bool IsFilledByRenderer(std::uint32_t binding)
     {
-        return binding == Camera || binding == Lights || binding == LightGrid || binding == FogVolume;
+        return binding == Camera || binding == Lights || binding == LightGrid || binding == FogVolume || binding == LightProbes;
     }
 
     /// @brief Returns true if the Renderer binds a texture to this slot.
     constexpr bool IsBoundByRenderer(std::uint32_t slot)
     {
-        return slot >= FogVolumeMap && slot <= ShadowMap;
+        return slot >= IrradianceMap && slot <= ShadowMap;
     }
 }

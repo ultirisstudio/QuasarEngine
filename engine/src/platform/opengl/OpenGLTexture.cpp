@@ -218,9 +218,18 @@ namespace Quasar
 
     OpenGLTextureCube::OpenGLTextureCube(const TextureCubeSpecification& specification, OpenGLDevice& device) : TextureCube(specification), m_Device(&device)
     {
-        glCreateTextures(GL_TEXTURE_CUBE_MAP, 1, &m_Texture);
-        glTextureStorage2D(m_Texture, static_cast<GLsizei>(GetLevelCount()), GetPixelFormat(specification.Format).Internal,
-                           static_cast<GLsizei>(specification.Size), static_cast<GLsizei>(specification.Size));
+        const auto size = static_cast<GLsizei>(specification.Size);
+        if (specification.Layers > 1)
+        {
+            glCreateTextures(GL_TEXTURE_CUBE_MAP_ARRAY, 1, &m_Texture);
+            glTextureStorage3D(m_Texture, static_cast<GLsizei>(GetLevelCount()), GetPixelFormat(specification.Format).Internal, size, size,
+                               static_cast<GLsizei>(specification.Layers * 6));
+        }
+        else
+        {
+            glCreateTextures(GL_TEXTURE_CUBE_MAP, 1, &m_Texture);
+            glTextureStorage2D(m_Texture, static_cast<GLsizei>(GetLevelCount()), GetPixelFormat(specification.Format).Internal, size, size);
+        }
         glTextureParameteri(m_Texture, GL_TEXTURE_MIN_FILTER, GetMinFilter(TextureFilter::Linear, specification.Mipmaps));
         glTextureParameteri(m_Texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         for (const GLenum wrap : std::array<GLenum, 3>{GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R})
@@ -246,6 +255,12 @@ namespace Quasar
         {
             QUASAR_ENGINE_ERROR("Cannot create a cube texture of faces of {}x{} pixels: OpenGL allows at most {}x{}", specification.Size, specification.Size,
                                 maxSize, maxSize);
+            return nullptr;
+        }
+        const std::uint32_t maxLayers = device.GetLimits().ArrayTextureLayers / 6;
+        if (specification.Layers > 1 && specification.Layers > maxLayers)
+        {
+            QUASAR_ENGINE_ERROR("Cannot create a cube texture of {} layers: OpenGL allows at most {}", specification.Layers, maxLayers);
             return nullptr;
         }
 
@@ -279,6 +294,31 @@ namespace Quasar
         glBindImageTexture(unit, m_Texture, static_cast<GLint>(level), GL_TRUE, 0, GL_WRITE_ONLY, GetPixelFormat(GetSpecification().Format).Internal);
     }
 
+    void OpenGLTextureCube::CopyFrom(const TextureCube& source, std::uint32_t layer)
+    {
+        const TextureCubeSpecification& specification = GetSpecification();
+        const TextureCubeSpecification& copied = source.GetSpecification();
+        if (layer >= specification.Layers)
+        {
+            QUASAR_ENGINE_ERROR("Cannot copy a cube texture into the layer {} of a cube texture of {} layers", layer, specification.Layers);
+            return;
+        }
+        if (copied.Layers != 1 || copied.Size != specification.Size || copied.Format != specification.Format || source.GetLevelCount() != GetLevelCount())
+        {
+            QUASAR_ENGINE_ERROR("Cannot copy a cube texture of faces of {}x{} pixels into one of {}x{}: they need one layer, the same size, format and levels",
+                                copied.Size, copied.Size, specification.Size, specification.Size);
+            return;
+        }
+        const GLenum target = specification.Layers > 1 ? GL_TEXTURE_CUBE_MAP_ARRAY : GL_TEXTURE_CUBE_MAP;
+        const GLuint name = dynamic_cast<const OpenGLTextureCube&>(source).m_Texture;
+        for (std::uint32_t level = 0; level < GetLevelCount(); ++level)
+        {
+            const auto size = static_cast<GLsizei>(std::max(specification.Size >> level, 1U));
+            glCopyImageSubData(name, GL_TEXTURE_CUBE_MAP, static_cast<GLint>(level), 0, 0, 0, m_Texture, target, static_cast<GLint>(level), 0, 0,
+                               static_cast<GLint>(layer * 6), size, size, 6);
+        }
+    }
+
     void OpenGLTextureCube::GenerateMipmaps()
     {
         if (GetLevelCount() > 1)
@@ -295,7 +335,7 @@ namespace Quasar
             return {};
         }
         const std::size_t size = std::max(GetSpecification().Size >> level, 1U);
-        std::vector<glm::vec4> pixels(size * size * 6);
+        std::vector<glm::vec4> pixels(size * size * 6 * GetSpecification().Layers);
         glGetTextureImage(m_Texture, static_cast<GLint>(level), GL_RGBA, GL_FLOAT, static_cast<GLsizei>(pixels.size() * sizeof(glm::vec4)), pixels.data());
         return pixels;
     }

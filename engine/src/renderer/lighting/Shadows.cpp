@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace Quasar
 {
@@ -45,6 +46,26 @@ namespace Quasar
             }
             return corners;
         }
+
+        ShadowCamera ComputeShadowCamera(const glm::vec3& center, float radius, const glm::vec3& direction, std::uint32_t resolution, float distance)
+        {
+            const float texel = 2.0f * radius / static_cast<float>(resolution);
+            const float length = glm::length(direction);
+            const glm::vec3 forward = length > 0.0f ? direction / length : glm::vec3(0.0f, -1.0f, 0.0f);
+            const glm::vec3 up = std::abs(forward.y) > 0.99f ? glm::vec3(0.0f, 0.0f, -1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+            const float backward = radius + distance;
+            ShadowCamera shadow{.View = Camera(), .Resolution = resolution, .TexelSize = texel};
+            shadow.View.SetViewportSize(resolution, resolution);
+            shadow.View.SetOrthographic({.Height = 2.0f * radius, .Near = 0.0f, .Far = backward + radius});
+            shadow.View.SetPosition(center - (forward * backward));
+            shadow.View.LookAt(center, up);
+
+            glm::vec3 local = glm::conjugate(shadow.View.GetOrientation()) * center;
+            local.x = std::floor(local.x / texel) * texel;
+            local.y = std::floor(local.y / texel) * texel;
+            shadow.View.SetPosition((shadow.View.GetOrientation() * local) - (forward * backward));
+            return shadow;
+        }
     }
 
     ShadowCamera ComputeShadowCamera(const Camera& camera, const glm::vec3& direction, const ShadowSettings& settings)
@@ -63,22 +84,13 @@ namespace Quasar
         {
             radius = std::max(radius, glm::distance(corner, center));
         }
-        const float texel = 2.0f * radius / static_cast<float>(resolution);
+        return ComputeShadowCamera(center, radius, direction, resolution, distance);
+    }
 
-        const float length = glm::length(direction);
-        const glm::vec3 forward = length > 0.0f ? direction / length : glm::vec3(0.0f, -1.0f, 0.0f);
-        const glm::vec3 up = std::abs(forward.y) > 0.99f ? glm::vec3(0.0f, 0.0f, -1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
-        const float backward = radius + distance;
-        ShadowCamera shadow{.View = Camera(), .Resolution = resolution, .TexelSize = texel};
-        shadow.View.SetViewportSize(resolution, resolution);
-        shadow.View.SetOrthographic({.Height = 2.0f * radius, .Near = 0.0f, .Far = backward + radius});
-        shadow.View.SetPosition(center - (forward * backward));
-        shadow.View.LookAt(center, up);
-
-        glm::vec3 local = glm::conjugate(shadow.View.GetOrientation()) * center;
-        local.x = std::floor(local.x / texel) * texel;
-        local.y = std::floor(local.y / texel) * texel;
-        shadow.View.SetPosition((shadow.View.GetOrientation() * local) - (forward * backward));
-        return shadow;
+    ShadowCamera ComputeShadowCamera(const BoundingBox& bounds, const glm::vec3& direction, const ShadowSettings& settings)
+    {
+        const glm::vec3 center = (bounds.Min + bounds.Max) * 0.5f;
+        const float radius = std::max(glm::distance(bounds.Max, center), 0.01f);
+        return ComputeShadowCamera(center, radius, direction, std::max(settings.Resolution, 1U), std::max(settings.Distance, 0.01f));
     }
 }

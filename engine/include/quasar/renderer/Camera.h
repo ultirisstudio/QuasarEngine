@@ -50,6 +50,14 @@ namespace Quasar
         /// aspect ratio of 1.
         Camera();
 
+        /// @brief Creates a camera that sees one face of a cube from its center, with a field of view of 90 degrees and an
+        /// aspect ratio of 1, for example to draw the 6 faces of what surrounds a point.
+        /// @param face The face, from 0 for +X to 5 for -Z, as the faces of a TextureCube. Another face is +X.
+        /// @param position The center of the cube.
+        /// @param near The distance of the near plane, above 0.
+        /// @param far The distance of the far plane, above near.
+        static Camera ForCubeFace(std::uint32_t face, const glm::vec3& position, float near, float far);
+
         /// @brief Makes the camera use a perspective projection. A field of view outside of 0 to pi, a near plane at 0 or
         /// below, or a far plane not above the near plane is refused with an engine error, and the projection is not
         /// changed.

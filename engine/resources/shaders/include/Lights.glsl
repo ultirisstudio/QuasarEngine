@@ -15,11 +15,29 @@ layout(std140, binding = 3) uniform Lights
 
 #include "LightGrid.glsl"
 
+struct ReflectionProbeData
+{
+    vec4 BoxMin;
+    vec4 BoxMax;
+    vec4 Position;
+};
+
+layout(std140, binding = 7) uniform LightProbes
+{
+    vec4 u_IrradianceMin;
+    vec4 u_IrradianceMax;
+    vec4 u_IrradianceResolution;
+    vec4 u_ReflectionProbeCount;
+    ReflectionProbeData u_ReflectionProbes[8];
+};
+
 layout(std430, binding = 4) readonly buffer LightClusters
 {
     uint u_ClusterLights[];
 };
 
+layout(binding = 9) uniform sampler3D u_IrradianceMap;
+layout(binding = 10) uniform samplerCubeArray u_ReflectionProbeMap;
 layout(binding = 12) uniform samplerCube u_ReflectionMap;
 layout(binding = 13) uniform sampler2D u_ReflectionLookup;
 layout(binding = 14) uniform sampler2D u_AmbientOcclusionMap;
@@ -45,6 +63,52 @@ vec3 GetEnvironmentDiffuse(vec3 normal)
     return max(light, vec3(0.0));
 }
 
+vec4 ReadIrradianceBlock(vec2 across, float depth, int block)
+{
+    float blocks = u_IrradianceResolution.z;
+    return texture(u_IrradianceMap, vec3(across, (depth + float(block) * blocks) / (7.0 * blocks)));
+}
+
+vec3 GetAmbientDiffuse(vec3 position, vec3 normal)
+{
+    vec3 environment = GetEnvironmentDiffuse(normal);
+    if (u_IrradianceMin.w == 0.0)
+    {
+        return environment;
+    }
+    vec3 size = u_IrradianceMax.xyz - u_IrradianceMin.xyz;
+    vec3 resolution = u_IrradianceResolution.xyz;
+    vec3 cell = size / max(resolution - 1.0, vec3(1.0));
+    vec3 point = position + normal * (0.25 * min(cell.x, min(cell.y, cell.z)));
+    vec3 inside = min(point - u_IrradianceMin.xyz, u_IrradianceMax.xyz - point);
+    float fade = clamp(1.0 + min(inside.x, min(inside.y, inside.z)) / u_IrradianceMax.w, 0.0, 1.0);
+    if (fade <= 0.0)
+    {
+        return environment;
+    }
+
+    vec3 texel = clamp((point - u_IrradianceMin.xyz) / size, 0.0, 1.0) * (resolution - 1.0) + 0.5;
+    vec2 across = texel.xy / resolution.xy;
+    float depth = clamp(texel.z, 0.5, resolution.z - 0.5);
+    vec4 b0 = ReadIrradianceBlock(across, depth, 0);
+    vec4 b1 = ReadIrradianceBlock(across, depth, 1);
+    vec4 b2 = ReadIrradianceBlock(across, depth, 2);
+    vec4 b3 = ReadIrradianceBlock(across, depth, 3);
+    vec4 b4 = ReadIrradianceBlock(across, depth, 4);
+    vec4 b5 = ReadIrradianceBlock(across, depth, 5);
+    vec4 b6 = ReadIrradianceBlock(across, depth, 6);
+    float kept = b6.w;
+    if (kept < 1e-3)
+    {
+        return environment;
+    }
+    vec3 n = normal;
+    vec3 light = b0.xyz + vec3(b0.w, b1.xy) * n.y + vec3(b1.zw, b2.x) * n.z + b2.yzw * n.x + b3.xyz * (n.x * n.y) + vec3(b3.w, b4.xy) * (n.y * n.z) +
+                 vec3(b4.zw, b5.x) * (3.0 * n.z * n.z - 1.0) + b5.yzw * (n.x * n.z) + b6.xyz * (n.x * n.x - n.y * n.y);
+    vec3 probes = max(light / kept, vec3(0.0));
+    return mix(environment, probes, fade * smoothstep(0.0, 0.3, kept));
+}
+
 vec3 GetEnvironmentReflection(vec3 direction, float perceptualRoughness)
 {
     if (u_Environment.x == 0.0)
@@ -53,6 +117,40 @@ vec3 GetEnvironmentReflection(vec3 direction, float perceptualRoughness)
     }
     float level = u_Environment.y * perceptualRoughness * (2.0 - perceptualRoughness);
     return textureLod(u_ReflectionMap, mat3(u_WorldToEnvironment) * direction, level).rgb * u_Environment.z;
+}
+
+float GetEnvironmentVisibility(vec3 ambientDiffuse, vec3 normal)
+{
+    if (u_IrradianceMin.w == 0.0)
+    {
+        return 1.0;
+    }
+    const vec3 luminance = vec3(0.2126, 0.7152, 0.0722);
+    float environment = dot(GetEnvironmentDiffuse(normal), luminance);
+    return environment > 1e-4 ? clamp(dot(ambientDiffuse, luminance) / environment, 0.0, 1.0) : 1.0;
+}
+
+vec3 GetAmbientReflection(vec3 position, vec3 direction, float perceptualRoughness, float environmentVisibility)
+{
+    vec3 light = vec3(0.0);
+    float covered = 0.0;
+    float level = u_ReflectionProbeCount.y * perceptualRoughness * (2.0 - perceptualRoughness);
+    int count = int(u_ReflectionProbeCount.x);
+    for (int index = 0; index < count && covered < 1.0; ++index)
+    {
+        ReflectionProbeData probe = u_ReflectionProbes[index];
+        vec3 inside = min(position - probe.BoxMin.xyz, probe.BoxMax.xyz - position);
+        float weight = clamp(1.0 + min(inside.x, min(inside.y, inside.z)) / probe.BoxMin.w, 0.0, 1.0) * (1.0 - covered);
+        if (weight <= 0.0)
+        {
+            continue;
+        }
+        vec3 exits = max((probe.BoxMax.xyz - position) / direction, (probe.BoxMin.xyz - position) / direction);
+        vec3 hit = position + direction * min(exits.x, min(exits.y, exits.z));
+        light += textureLod(u_ReflectionProbeMap, vec4(hit - probe.Position.xyz, probe.Position.w), level).rgb * (probe.BoxMax.w * weight);
+        covered += weight;
+    }
+    return light + GetEnvironmentReflection(direction, perceptualRoughness) * (environmentVisibility * (1.0 - covered));
 }
 
 float Attenuate(vec3 toLight, float range)

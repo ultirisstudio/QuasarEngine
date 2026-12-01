@@ -13,13 +13,16 @@
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
 #include <quasar/scene/components/FogComponent.h>
+#include <quasar/scene/components/IrradianceVolumeComponent.h>
 #include <quasar/scene/components/MeshRendererComponent.h>
 #include <quasar/scene/components/PointLightComponent.h>
+#include <quasar/scene/components/ReflectionProbeComponent.h>
 #include <quasar/scene/components/RelationshipComponent.h>
 #include <quasar/scene/components/SkyboxComponent.h>
 #include <quasar/scene/components/SpotLightComponent.h>
 #include <quasar/scene/components/TransformComponent.h>
 
+#include <glm/common.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
@@ -43,6 +46,22 @@ namespace Quasar
     namespace
     {
         constexpr std::uint32_t NoGroup = std::numeric_limits<std::uint32_t>::max();
+        constexpr std::uint32_t ProbeCaptureSize = 32;
+        constexpr float ProbeNear = 0.05f;
+        constexpr float ProbeFar = 1000.0f;
+
+        BoundingBox GetEntityBox(const Entity& entity)
+        {
+            const TransformComponent world = entity.GetWorldTransform();
+            const glm::vec3 half = glm::abs(world.Scale) * 0.5f;
+            return {.Min = world.Position - half, .Max = world.Position + half};
+        }
+
+        float GetVolume(const BoundingBox& box)
+        {
+            const glm::vec3 size = box.Max - box.Min;
+            return size.x * size.y * size.z;
+        }
 
         bool IsPrepassed(const PipelineSpecification& pipeline)
         {
@@ -83,7 +102,10 @@ namespace Quasar
           m_ShadowPipeline(std::move(resources.ShadowPipeline)), m_DepthPipelines(std::move(resources.DepthPipelines)),
           m_ShadowMap(std::move(resources.ShadowMap)), m_DepthPrepass(std::move(resources.DepthPrepass)),
           m_AmbientOcclusion(std::move(resources.AmbientOcclusion)), m_FogHistory(std::move(resources.FogHistory)),
-          m_OcclusionCulling(std::move(resources.OcclusionCulling)), m_SkyShader(std::move(resources.SkyShader)),
+          m_OcclusionCulling(std::move(resources.OcclusionCulling)), m_ReflectionProbes(std::move(resources.ReflectionProbes)),
+          m_VisibilityShader(std::move(resources.VisibilityShader)), m_VisibilityPipeline(std::move(resources.VisibilityPipeline)),
+          m_ProbeRadiance(std::move(resources.ProbeRadiance)), m_ProbeVisibility(std::move(resources.ProbeVisibility)),
+          m_ReflectionRadiance(std::move(resources.ReflectionRadiance)), m_SkyShader(std::move(resources.SkyShader)),
           m_SkyPipeline(std::move(resources.SkyPipeline)), m_SkyPass(std::move(resources.SkyPass))
     {
     }
@@ -117,10 +139,24 @@ namespace Quasar
         resources.AmbientOcclusion = AmbientOcclusion::Create(context);
         resources.FogHistory = FogHistory::Create(context);
         resources.OcclusionCulling = OcclusionCulling::Create(context);
+        resources.ReflectionProbes = ReflectionProbes::Create(context);
+        resources.VisibilityShader = LoadEngineShader(context, "ProbeVisibility");
+        if (resources.VisibilityShader != nullptr)
+        {
+            resources.VisibilityPipeline = context.CreatePipeline({.Shader = resources.VisibilityShader.get(), .Culling = CullMode::None});
+        }
+        resources.ProbeRadiance = context.CreateFramebuffer(
+            {.Width = ProbeCaptureSize, .Height = ProbeCaptureSize, .Attachments = {FramebufferFormat::Rgba16F, FramebufferFormat::Depth32F}});
+        resources.ProbeVisibility = context.CreateFramebuffer(
+            {.Width = ProbeCaptureSize, .Height = ProbeCaptureSize, .Attachments = {FramebufferFormat::Red8, FramebufferFormat::Depth32F}});
+        resources.ReflectionRadiance = context.CreateFramebuffer(
+            {.Width = ReflectionProbes::Size, .Height = ReflectionProbes::Size, .Attachments = {FramebufferFormat::Rgba16F, FramebufferFormat::Depth32F}});
         const bool depthPipelines = std::ranges::all_of(resources.DepthPipelines, [](const Scope<Pipeline>& pipeline) { return pipeline != nullptr; });
         if (resources.PostProcessing == nullptr || resources.ShadowPipeline == nullptr || !depthPipelines || resources.SkyPipeline == nullptr ||
             resources.SkyPass == nullptr || resources.SceneFramebuffer == nullptr || resources.ShadowMap == nullptr || resources.DepthPrepass == nullptr ||
-            resources.AmbientOcclusion == nullptr || resources.FogHistory == nullptr || resources.OcclusionCulling == nullptr)
+            resources.AmbientOcclusion == nullptr || resources.FogHistory == nullptr || resources.OcclusionCulling == nullptr ||
+            resources.ReflectionProbes == nullptr || resources.VisibilityPipeline == nullptr || resources.ProbeRadiance == nullptr ||
+            resources.ProbeVisibility == nullptr || resources.ReflectionRadiance == nullptr)
         {
             QUASAR_ENGINE_ERROR("Cannot create a scene renderer: its post-processing, its pipelines or its framebuffers cannot be created");
             return nullptr;
@@ -200,17 +236,161 @@ namespace Quasar
         }
     }
 
-    void SceneRenderer::RenderSky(const Camera& camera, const SceneEnvironment& sky)
+    SceneRenderer::ProbeSetup SceneRenderer::GatherProbes(Scene& scene)
+    {
+        ProbeSetup setup;
+        scene.ForEach<IrradianceVolumeComponent>(
+            [&setup](Entity entity, const IrradianceVolumeComponent& volume)
+            {
+                if (!setup.Irradiance)
+                {
+                    setup.Irradiance = IrradianceSetup{.Bounds = GetEntityBox(entity), .Settings = volume};
+                }
+            });
+        scene.ForEach<ReflectionProbeComponent>(
+            [&setup](Entity entity, const ReflectionProbeComponent& probe)
+            {
+                setup.Reflections.push_back({.Position = entity.GetWorldTransform().Position,
+                                             .Box = GetEntityBox(entity),
+                                             .BlendDistance = probe.BlendDistance,
+                                             .Intensity = probe.Intensity});
+            });
+        std::ranges::stable_sort(setup.Reflections, std::less<>(), [](const ReflectionProbe& probe) { return GetVolume(probe.Box); });
+        if (setup.Reflections.size() > ReflectionProbes::MaxProbes)
+        {
+            setup.Reflections.resize(ReflectionProbes::MaxProbes);
+        }
+        return setup;
+    }
+
+    void SceneRenderer::BakeProbes(Scene& scene, const ProbeSetup& setup)
+    {
+        m_ReflectionProbes->Clear();
+        if (!setup.Irradiance)
+        {
+            m_IrradianceVolume.reset();
+        }
+        std::optional<BoundingBox> bounds = setup.Irradiance ? std::optional(setup.Irradiance->Bounds) : std::nullopt;
+        for (const ReflectionProbe& probe : setup.Reflections)
+        {
+            bounds = bounds ? BoundingBox{.Min = glm::min(bounds->Min, probe.Box.Min), .Max = glm::max(bounds->Max, probe.Box.Max)} : probe.Box;
+        }
+        if (!bounds)
+        {
+            return;
+        }
+
+        const bool castShadows = GatherLights(scene);
+        GatherSky(scene);
+        std::optional<ShadowCamera> shadow;
+        if (castShadows && m_Settings.Shadows.Enabled && m_Lights.Directional)
+        {
+            shadow = ComputeShadowCamera(*bounds, m_Lights.Directional->Direction, m_Settings.Shadows);
+        }
+        GatherDrawList(scene, nullptr, shadow ? std::optional(Frustum::FromViewProjection(shadow->View.GetViewProjection())) : std::nullopt);
+        BuildBatches();
+        if (shadow)
+        {
+            m_Lights.Shadow = RenderShadows(*shadow);
+        }
+
+        SceneLights lights = m_Lights;
+        lights.Fog.reset();
+        lights.FogHistory = nullptr;
+        lights.AmbientOcclusion = {};
+        lights.Probes = {};
+        if (setup.Irradiance)
+        {
+            BakeIrradiance(*setup.Irradiance, lights, ProbeFar);
+        }
+        for (std::size_t index = 0; index < setup.Reflections.size(); ++index)
+        {
+            const ReflectionProbe& probe = setup.Reflections[index];
+            m_ReflectionProbes->BeginCapture();
+            for (std::uint32_t face = 0; face < 6; ++face)
+            {
+                const Camera camera = Camera::ForCubeFace(face, probe.Position, ProbeNear, ProbeFar);
+                RenderCapture(camera, *m_ReflectionRadiance, lights);
+                m_ReflectionProbes->AddFace(face, *m_ReflectionRadiance, camera);
+            }
+            m_ReflectionProbes->EndCapture(static_cast<std::uint32_t>(index), probe);
+            ++m_BakedProbeCount;
+        }
+    }
+
+    void SceneRenderer::BakeIrradiance(const IrradianceSetup& setup, SceneLights& lights, float far)
+    {
+        if (m_IrradianceVolume == nullptr || m_IrradianceVolume->GetBounds() != setup.Bounds ||
+            m_IrradianceVolume->GetResolution() != setup.Settings.Resolution)
+        {
+            m_IrradianceVolume = IrradianceVolume::Create(m_Renderer->GetContext(), setup.Bounds, setup.Settings.Resolution);
+            if (m_IrradianceVolume == nullptr)
+            {
+                return;
+            }
+        }
+        IrradianceVolume& volume = *m_IrradianceVolume;
+        volume.BeginCapture();
+        volume.EndCapture();
+        lights.Probes.Irradiance = &volume;
+        for (std::uint32_t bounce = 0; bounce < std::max(setup.Settings.Bounces, 1U); ++bounce)
+        {
+            volume.BeginCapture();
+            for (std::uint32_t probe = 0; probe < volume.GetProbeCount(); ++probe)
+            {
+                for (std::uint32_t face = 0; face < 6; ++face)
+                {
+                    const Camera camera = Camera::ForCubeFace(face, volume.GetProbePosition(probe), ProbeNear, far);
+                    RenderCapture(camera, *m_ProbeRadiance, lights);
+                    RenderVisibility(camera);
+                    volume.AddFace(probe, face, *m_ProbeRadiance, *m_ProbeVisibility, camera.GetViewProjection());
+                }
+            }
+            volume.EndCapture();
+            m_BakedProbeCount += volume.GetProbeCount();
+        }
+    }
+
+    void SceneRenderer::RenderCapture(const Camera& camera, Framebuffer& target, const SceneLights& lights)
+    {
+        target.ClearColor(0, glm::vec4(SrgbToLinear(m_Settings.Background), 1.0f));
+        target.ClearDepthStencil();
+        m_Renderer->BeginScene(camera, &target, lights);
+        for (const Batch& batch : m_SceneBatches)
+        {
+            m_Renderer->Submit(*batch.Mesh, *batch.Material, batch.First, batch.Count);
+        }
+        m_Renderer->EndScene();
+        if (lights.Environment.Map != nullptr)
+        {
+            RenderSky(camera, lights.Environment, target);
+        }
+    }
+
+    void SceneRenderer::RenderVisibility(const Camera& camera)
+    {
+        m_ProbeVisibility->ClearColor(0, glm::vec4(1.0f));
+        m_ProbeVisibility->ClearDepthStencil();
+        m_Renderer->BeginScene(camera, m_ProbeVisibility.get(), SceneLights{.Directional = std::nullopt});
+        for (const Batch& batch : m_SceneBatches)
+        {
+            m_VisibilityShader->SetInt("u_TwoSided", batch.Material->GetSpecification().Pipeline->GetSpecification().Culling == CullMode::None ? 1 : 0);
+            m_Renderer->Submit(*batch.Mesh, *m_VisibilityPipeline, batch.First, batch.Count);
+        }
+        m_Renderer->EndScene();
+    }
+
+    void SceneRenderer::RenderSky(const Camera& camera, const SceneEnvironment& sky, Framebuffer& target)
     {
         const ProfilerSection section(&m_Renderer->GetContext().GetProfiler(), "Sky");
         const glm::mat4 viewRotation(glm::mat3(camera.GetView()));
         m_SkyShader->SetMat4("u_ClipToSky", sky.WorldToEnvironment * glm::inverse(camera.GetProjection() * viewRotation));
         m_SkyShader->SetFloat("u_Intensity", sky.Intensity);
         sky.Map->GetSky().Bind(0);
-        m_SkyPass->Draw(*m_SkyPipeline, m_SceneFramebuffer.get());
+        m_SkyPass->Draw(*m_SkyPipeline, &target);
     }
 
-    void SceneRenderer::GatherDrawList(Scene& scene, const Frustum& view, const std::optional<Frustum>& light)
+    void SceneRenderer::GatherDrawList(Scene& scene, const Frustum* view, const std::optional<Frustum>& light)
     {
         m_DrawList.clear();
         m_DrawOrder.clear();
@@ -232,7 +412,7 @@ namespace Quasar
                 const std::optional<BoundingBox>& bounds = mesh->GetBounds();
                 const std::optional<BoundingBox> box = bounds ? std::optional(bounds->Transformed(world)) : std::nullopt;
                 const auto canSee = [&box](const Frustum& frustum) { return !box || frustum.Intersects(*box); };
-                const bool visible = canSee(view);
+                const bool visible = view == nullptr || canSee(*view);
                 const bool castsShadow = renderer.CastShadows && light && canSee(*light);
                 if (!visible && !castsShadow)
                 {
@@ -351,6 +531,13 @@ namespace Quasar
     void SceneRenderer::Render(Scene& scene, const Camera& camera, Framebuffer* target)
     {
         FrameProfiler* profiler = &m_Renderer->GetContext().GetProfiler();
+        if (ProbeSetup setup = GatherProbes(scene); m_BakeRequested || setup != m_BakedProbes)
+        {
+            const ProfilerSection section(profiler, "Light probes");
+            BakeProbes(scene, setup);
+            m_BakedProbes = std::move(setup);
+            m_BakeRequested = false;
+        }
         std::optional<ShadowCamera> shadow;
         {
             const ProfilerSection section(profiler, "Gather and cull");
@@ -359,7 +546,10 @@ namespace Quasar
                 shadow = ComputeShadowCamera(camera, m_Lights.Directional->Direction, m_Settings.Shadows);
             }
             const Frustum view = Frustum::FromViewProjection(camera.GetViewProjection());
-            GatherDrawList(scene, view, shadow ? std::optional(Frustum::FromViewProjection(shadow->View.GetViewProjection())) : std::nullopt);
+            GatherDrawList(scene, &view, shadow ? std::optional(Frustum::FromViewProjection(shadow->View.GetViewProjection())) : std::nullopt);
+            m_Statistics.BakedProbes = std::exchange(m_BakedProbeCount, 0);
+            m_Lights.Probes = {.Irradiance = m_IrradianceVolume != nullptr && m_IrradianceVolume->IsBaked() ? m_IrradianceVolume.get() : nullptr,
+                               .Reflections = m_ReflectionProbes->GetProbes().empty() ? nullptr : m_ReflectionProbes.get()};
             CullLights(view);
             GatherSky(scene);
             GatherFog(scene);
@@ -413,7 +603,7 @@ namespace Quasar
         }
         if (m_Lights.Environment.Map != nullptr)
         {
-            RenderSky(camera, m_Lights.Environment);
+            RenderSky(camera, m_Lights.Environment, *m_SceneFramebuffer);
         }
 
         const ProfilerSection section(profiler, "Post-processing");

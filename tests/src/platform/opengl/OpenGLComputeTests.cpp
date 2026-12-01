@@ -6,6 +6,7 @@
 #include <quasar/core/Base.h>
 #include <quasar/core/Window.h>
 #include <quasar/log/MemoryLogSink.h>
+#include <quasar/renderer/api/Buffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/api/Pipeline.h>
 #include <quasar/renderer/api/RenderStatistics.h>
@@ -18,9 +19,11 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -198,6 +201,77 @@ TEST_CASE("A cube texture reads back the pixels of its 6 faces at a level")
     const TestHelpers::ScopedLog missing;
     CHECK(cube->Read(4).empty());
     CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+}
+
+TEST_CASE("A cube texture of several layers holds a copy of a cube texture in each layer, which the shaders read as an array")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    Quasar::GraphicsContext& context = fixture.GetContext();
+    const Quasar::Scope<Quasar::TextureCube> cube = context.CreateTextureCube({.Size = 8});
+    const Quasar::Scope<Quasar::TextureCube> array = context.CreateTextureCube({.Size = 8, .Layers = 3});
+    const Quasar::Scope<Quasar::Shader> faces = fixture.CreateShader(FacesShader);
+    const Quasar::Scope<Quasar::Shader> sample = fixture.CreateShader(R"(
+#type compute
+#version 450 core
+layout(local_size_x = 1) in;
+layout(binding = 4) uniform samplerCubeArray u_Cubes;
+layout(std430, binding = 3) writeonly buffer Result
+{
+    vec4 u_Result[2];
+};
+
+void main()
+{
+    u_Result[0] = textureLod(u_Cubes, vec4(0.0, 0.0, 1.0, 1.0), 0.0);
+    u_Result[1] = textureLod(u_Cubes, vec4(0.0, 0.0, 1.0, 2.0), 0.0);
+}
+)");
+    const Quasar::Scope<Quasar::StorageBuffer> result = context.CreateStorageBuffer(2 * sizeof(glm::vec4), 3);
+    REQUIRE(cube != nullptr);
+    REQUIRE(array != nullptr);
+    REQUIRE(sample != nullptr);
+    REQUIRE(result != nullptr);
+    CHECK(array->GetLevelCount() == 4);
+    faces->SetFloat("u_Value", 0.75f);
+    cube->BindImage(2, 0);
+    context.DispatchCompute(*faces, {2, 2, 6});
+    cube->GenerateMipmaps();
+
+    array->CopyFrom(*cube, 1);
+    const std::vector<glm::vec4> copied = array->Read(0);
+    const std::vector<glm::vec4> original = cube->Read(0);
+    REQUIRE(copied.size() == 3 * original.size());
+    CHECK(std::all_of(copied.begin(), copied.begin() + static_cast<std::ptrdiff_t>(original.size()),
+                      [](const glm::vec4& pixel) { return pixel == glm::vec4(0.0f); }));
+    CHECK(std::equal(original.begin(), original.end(), copied.begin() + static_cast<std::ptrdiff_t>(original.size())));
+    CHECK(array->Read(3).size() == 3 * 6);
+    CHECK(array->Read(3)[6 + 4] == cube->Read(3)[4]);
+
+    array->Bind(4);
+    result->Bind();
+    context.DispatchCompute(*sample, {1, 1, 1});
+    std::array<glm::vec4, 2> read{};
+    const std::vector<std::byte> bytes = result->Read();
+    std::memcpy(read.data(), bytes.data(), sizeof(read));
+    CHECK(read[0].y == 0.75f);
+    CHECK(read[0].x == 4.0f);
+    CHECK(read[1] == glm::vec4(0.0f));
+    CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+
+    const TestHelpers::ScopedLog refused;
+    const Quasar::Scope<Quasar::TextureCube> other = context.CreateTextureCube({.Size = 4});
+    REQUIRE(other != nullptr);
+    array->CopyFrom(*cube, 3);
+    array->CopyFrom(*other, 0);
+    array->CopyFrom(*array, 0);
+    GLint layers = 0;
+    glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &layers);
+    CHECK(context.CreateTextureCube({.Size = 8, .Layers = 0}) == nullptr);
+    CHECK(context.CreateTextureCube({.Size = 8, .Layers = (static_cast<std::uint32_t>(layers) / 6) + 1}) == nullptr);
+    CHECK(TestHelpers::CountErrors() == 5);
+    CHECK(glGetError() == GL_NO_ERROR);
 }
 
 TEST_CASE("A compute shader writes a level of a 2D texture as an image")

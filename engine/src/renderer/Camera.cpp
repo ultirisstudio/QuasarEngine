@@ -7,7 +7,10 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/trigonometric.hpp>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace Quasar
@@ -81,6 +84,20 @@ namespace Quasar
         }
         m_Orientation = glm::normalize(orientation);
         UpdateView();
+    }
+
+    Camera Camera::ForCubeFace(std::uint32_t face, const glm::vec3& position, float near, float far)
+    {
+        constexpr std::array<glm::vec3, 6> forwards{glm::vec3(1.0f, 0.0f, 0.0f),  glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f),
+                                                    glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f),  glm::vec3(0.0f, 0.0f, -1.0f)};
+        constexpr std::array<glm::vec3, 6> ups{glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f),
+                                               glm::vec3(0.0f, 0.0f, -1.0f), glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(0.0f, -1.0f, 0.0f)};
+        const std::size_t index = face < forwards.size() ? face : 0;
+        Camera camera;
+        camera.SetPerspective({.VerticalFov = glm::radians(90.0f), .Near = near, .Far = far});
+        camera.SetPosition(position);
+        camera.LookAt(position + forwards.at(index), ups.at(index));
+        return camera;
     }
 
     void Camera::LookAt(const glm::vec3& target, const glm::vec3& up)

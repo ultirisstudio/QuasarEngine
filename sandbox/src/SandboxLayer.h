@@ -43,6 +43,7 @@ namespace Quasar::Sandbox
         void DrawSkyOptions();
         void DrawSunOptions();
         void DrawFogOptions();
+        void DrawProbeOptions();
         void DrawModelOptions();
         void FollowSkySun();
         void UpdateSun();
@@ -54,6 +55,7 @@ namespace Quasar::Sandbox
         Entity m_Sun;
         Entity m_Sky;
         Entity m_Fog;
+        Entity m_Probes;
         FlyCameraController m_CameraController;
         PerformanceMonitor m_Performance;
         EntitiesPanel m_EntitiesPanel;
