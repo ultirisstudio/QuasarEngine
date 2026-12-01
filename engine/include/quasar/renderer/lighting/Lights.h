@@ -22,6 +22,7 @@ namespace Quasar
 {
     class Environment;
     class FogHistory;
+    class IrradianceVolume;
 
     /// The number of clusters of the view across, up and in depth, in which the Renderer sorts the point and spot lights
     /// of a scene so that each pixel only goes through the lights that can reach it. See Renderer.
@@ -106,8 +107,16 @@ namespace Quasar
         glm::mat4 WorldToEnvironment{1.0f}; ///< The rotation that turns the directions of the world into the ones of the environment.
     };
 
+    /// @brief The light probes of a scene, which light its surfaces with the light that surrounds them in the scene.
+    struct SceneLightProbes
+    {
+        /// The probes of the diffuse light, or nullptr for none. A volume that is not baked is ignored. It must stay
+        /// alive until Renderer::EndScene(). See IrradianceVolume.
+        IrradianceVolume* Irradiance = nullptr;
+    };
+
     /// @brief The lights of a scene: at most one directional light, with its shadows, point lights, spot lights, an
-    /// environment and a fog that scatters their light.
+    /// environment, light probes and a fog that scatters their light.
     struct SceneLights
     {
         std::optional<DirectionalLight> Directional = DirectionalLight{}; ///< The directional light, if the scene has one.
@@ -116,6 +125,7 @@ namespace Quasar
         std::vector<SpotLight> Spots{};                                   ///< The spot lights.
         SceneAmbientOcclusion AmbientOcclusion{};                         ///< How much ambient light reaches each pixel.
         SceneEnvironment Environment{};                                   ///< The light that surrounds the scene.
+        SceneLightProbes Probes{};                                        ///< The light probes of the scene.
         std::optional<HeightFog> Fog{};                                   ///< The fog, if the scene has one.
         /// The frames that the volume of the fog of this view keeps, to blend each frame with the previous ones, or
         /// nullptr to compute each frame alone. It must stay alive until Renderer::EndScene().

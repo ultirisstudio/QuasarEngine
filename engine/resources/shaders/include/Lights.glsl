@@ -15,11 +15,19 @@ layout(std140, binding = 3) uniform Lights
 
 #include "LightGrid.glsl"
 
+layout(std140, binding = 7) uniform LightProbes
+{
+    vec4 u_IrradianceMin;
+    vec4 u_IrradianceMax;
+    vec4 u_IrradianceResolution;
+};
+
 layout(std430, binding = 4) readonly buffer LightClusters
 {
     uint u_ClusterLights[];
 };
 
+layout(binding = 9) uniform sampler3D u_IrradianceMap;
 layout(binding = 12) uniform samplerCube u_ReflectionMap;
 layout(binding = 13) uniform sampler2D u_ReflectionLookup;
 layout(binding = 14) uniform sampler2D u_AmbientOcclusionMap;
@@ -43,6 +51,52 @@ vec3 GetEnvironmentDiffuse(vec3 normal)
                  u_EnvironmentDiffuse[6].rgb * (3.0 * n.z * n.z - 1.0) + u_EnvironmentDiffuse[7].rgb * (n.x * n.z) +
                  u_EnvironmentDiffuse[8].rgb * (n.x * n.x - n.y * n.y);
     return max(light, vec3(0.0));
+}
+
+vec4 ReadIrradianceBlock(vec2 across, float depth, int block)
+{
+    float blocks = u_IrradianceResolution.z;
+    return texture(u_IrradianceMap, vec3(across, (depth + float(block) * blocks) / (7.0 * blocks)));
+}
+
+vec3 GetAmbientDiffuse(vec3 position, vec3 normal)
+{
+    vec3 environment = GetEnvironmentDiffuse(normal);
+    if (u_IrradianceMin.w == 0.0)
+    {
+        return environment;
+    }
+    vec3 size = u_IrradianceMax.xyz - u_IrradianceMin.xyz;
+    vec3 resolution = u_IrradianceResolution.xyz;
+    vec3 cell = size / max(resolution - 1.0, vec3(1.0));
+    vec3 point = position + normal * (0.25 * min(cell.x, min(cell.y, cell.z)));
+    vec3 inside = min(point - u_IrradianceMin.xyz, u_IrradianceMax.xyz - point);
+    float fade = clamp(1.0 + min(inside.x, min(inside.y, inside.z)) / u_IrradianceMax.w, 0.0, 1.0);
+    if (fade <= 0.0)
+    {
+        return environment;
+    }
+
+    vec3 texel = clamp((point - u_IrradianceMin.xyz) / size, 0.0, 1.0) * (resolution - 1.0) + 0.5;
+    vec2 across = texel.xy / resolution.xy;
+    float depth = clamp(texel.z, 0.5, resolution.z - 0.5);
+    vec4 b0 = ReadIrradianceBlock(across, depth, 0);
+    vec4 b1 = ReadIrradianceBlock(across, depth, 1);
+    vec4 b2 = ReadIrradianceBlock(across, depth, 2);
+    vec4 b3 = ReadIrradianceBlock(across, depth, 3);
+    vec4 b4 = ReadIrradianceBlock(across, depth, 4);
+    vec4 b5 = ReadIrradianceBlock(across, depth, 5);
+    vec4 b6 = ReadIrradianceBlock(across, depth, 6);
+    float kept = b6.w;
+    if (kept < 1e-3)
+    {
+        return environment;
+    }
+    vec3 n = normal;
+    vec3 light = b0.xyz + vec3(b0.w, b1.xy) * n.y + vec3(b1.zw, b2.x) * n.z + b2.yzw * n.x + b3.xyz * (n.x * n.y) + vec3(b3.w, b4.xy) * (n.y * n.z) +
+                 vec3(b4.zw, b5.x) * (3.0 * n.z * n.z - 1.0) + b5.yzw * (n.x * n.z) + b6.xyz * (n.x * n.x - n.y * n.y);
+    vec3 probes = max(light / kept, vec3(0.0));
+    return mix(environment, probes, fade * smoothstep(0.0, 0.3, kept));
 }
 
 vec3 GetEnvironmentReflection(vec3 direction, float perceptualRoughness)

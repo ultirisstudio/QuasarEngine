@@ -111,6 +111,12 @@ namespace Quasar
     ///     vec4 u_FogHistory;     // 1 to blend with the history, the share of the new frame, and the previous scale and bias.
     ///     vec4 u_FogJitter;      // The offset of the point that each cell lights, in cells, from -0.5 to 0.5.
     /// };
+    /// layout(std140, binding = 7) uniform LightProbes
+    /// {
+    ///     vec4 u_IrradianceMin;        // The minimum of the box of the IrradianceVolume, and 1 with a baked volume in w.
+    ///     vec4 u_IrradianceMax;        // The maximum of the box, and the distance over which the probes fade in w.
+    ///     vec4 u_IrradianceResolution; // The number of probes along each axis.
+    /// };
     /// layout(std430, binding = 3) readonly buffer LocalLights
     /// {
     ///     LocalLight u_LocalLights[];
@@ -130,6 +136,11 @@ namespace Quasar
     /// holds, with `layout(binding = 13) uniform sampler2D u_ReflectionLookup;`, the share of the light that a GGX
     /// surface reflects, for the cosine between its normal and the view in x and its perceptual roughness in y: red
     /// multiplied by the reflectance plus green.
+    ///
+    /// With a baked SceneLightProbes::Irradiance, its probes are read from the slot ShaderBindings::IrradianceMap, with
+    /// `layout(binding = 9) uniform sampler3D u_IrradianceMap;`, see IrradianceVolume::GetMap(). The function
+    /// `GetAmbientDiffuse()` of `include/Lights.glsl` gives the diffuse light at a point, from the probes inside the
+    /// volume and from the environment outside of it.
     ///
     /// The point and spot lights are sorted into clusters, as in clustered forward shading: the view is cut into
     /// LightClusterCount boxes, in tiles across the image and in slices of depth that grow with the distance. At each
@@ -251,7 +262,7 @@ namespace Quasar
 
     private:
         Renderer(GraphicsContext& context, Scope<FrameUniformBuffer> camera, Scope<FrameStorageBuffer> objects, Scope<LightsBuffer> lights,
-                 Scope<LightClusters> clusters, Scope<FogVolume> fog, Scope<Texture2D> reflectionLookup);
+                 Scope<FrameUniformBuffer> probes, Scope<LightClusters> clusters, Scope<FogVolume> fog, Scope<Texture2D> reflectionLookup);
 
         bool CanDraw(PlacedObject first, std::uint32_t count) const;
         void BindPipeline(Pipeline& pipeline);
@@ -262,6 +273,7 @@ namespace Quasar
         Scope<FrameUniformBuffer> m_CameraBuffer;
         Scope<FrameStorageBuffer> m_ObjectBuffer;
         Scope<LightsBuffer> m_LightsBuffer;
+        Scope<FrameUniformBuffer> m_ProbesBuffer;
         Scope<LightClusters> m_LightClusters;
         Scope<FogVolume> m_FogVolume;
         Scope<Texture2D> m_ReflectionLookup;

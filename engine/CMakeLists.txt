@@ -92,6 +92,7 @@ target_sources(QuasarEngine
         src/renderer/lighting/FogHistory.cpp
         src/renderer/lighting/FogVolume.cpp
         src/renderer/lighting/FogVolume.h
+        src/renderer/lighting/IrradianceVolume.cpp
         src/renderer/lighting/LightClusters.cpp
         src/renderer/lighting/LightClusters.h
         src/renderer/lighting/LightValues.h
@@ -188,6 +189,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/lighting/Environment.h
             include/quasar/renderer/lighting/Fog.h
             include/quasar/renderer/lighting/FogHistory.h
+            include/quasar/renderer/lighting/IrradianceVolume.h
             include/quasar/renderer/lighting/Lights.h
             include/quasar/renderer/lighting/Panorama.h
             include/quasar/renderer/lighting/Shadows.h

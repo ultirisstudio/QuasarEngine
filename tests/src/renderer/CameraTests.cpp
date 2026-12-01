@@ -3,6 +3,7 @@
 
 #include <quasar/log/MemoryLogSink.h>
 #include <quasar/renderer/Camera.h>
+#include <quasar/renderer/api/Texture.h>
 
 #include <doctest/doctest.h>
 
@@ -10,11 +11,13 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/trigonometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <initializer_list>
 #include <optional>
 #include <vector>
@@ -201,4 +204,32 @@ TEST_CASE("An orthographic projection without height, or whose far plane is not 
     CHECK(camera.GetProjection() == projection);
     const std::vector<Quasar::LogMessage> messages = Quasar::Log::GetMemorySink()->GetMessages();
     CHECK(std::ranges::count_if(messages, [](const Quasar::LogMessage& message) { return message.Level == Quasar::LogLevel::Error; }) == 2);
+}
+
+TEST_CASE("A camera of a cube face sees exactly the directions of that face of a cube texture")
+{
+    constexpr std::uint32_t size = 8;
+    const glm::vec3 position(1.0f, -2.0f, 3.0f);
+    for (std::uint32_t face = 0; face < 6; ++face)
+    {
+        CAPTURE(face);
+        const Quasar::Camera camera = Quasar::Camera::ForCubeFace(face, position, 0.1f, 10.0f);
+        CHECK(camera.GetPosition() == position);
+        CHECK(camera.GetAspectRatio() == 1.0f);
+        for (std::uint32_t y = 0; y < size; ++y)
+        {
+            for (std::uint32_t x = 0; x < size; ++x)
+            {
+                const glm::vec4 clip = camera.GetViewProjection() * glm::vec4(position + Quasar::GetTextureCubeDirection(face, x, y, size), 1.0f);
+                const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+                CHECK(clip.w > 0.0f);
+                CHECK(std::abs(ndc.x) < 1.0f);
+                CHECK(std::abs(ndc.y) < 1.0f);
+                const float u = std::abs((2.0f * (static_cast<float>(x) + 0.5f) / static_cast<float>(size)) - 1.0f);
+                const float v = std::abs((2.0f * (static_cast<float>(y) + 0.5f) / static_cast<float>(size)) - 1.0f);
+                CHECK(TestHelpers::IsNear(std::max(std::abs(ndc.x), std::abs(ndc.y)), std::max(u, v), 1e-4f));
+                CHECK(TestHelpers::IsNear(std::min(std::abs(ndc.x), std::abs(ndc.y)), std::min(u, v), 1e-4f));
+            }
+        }
+    }
 }
