@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -49,6 +50,7 @@ namespace Quasar
         constexpr std::uint32_t ProbeCaptureSize = 32;
         constexpr float ProbeNear = 0.05f;
         constexpr float ProbeFar = 1000.0f;
+        constexpr float MaxExposureStep = 0.25f;
 
         BoundingBox GetEntityBox(const Entity& entity)
         {
@@ -105,8 +107,8 @@ namespace Quasar
           m_OcclusionCulling(std::move(resources.OcclusionCulling)), m_ReflectionProbes(std::move(resources.ReflectionProbes)),
           m_VisibilityShader(std::move(resources.VisibilityShader)), m_VisibilityPipeline(std::move(resources.VisibilityPipeline)),
           m_ProbeRadiance(std::move(resources.ProbeRadiance)), m_ProbeVisibility(std::move(resources.ProbeVisibility)),
-          m_ReflectionRadiance(std::move(resources.ReflectionRadiance)), m_SkyShader(std::move(resources.SkyShader)),
-          m_SkyPipeline(std::move(resources.SkyPipeline)), m_SkyPass(std::move(resources.SkyPass))
+          m_ReflectionRadiance(std::move(resources.ReflectionRadiance)), m_AutoExposure(std::move(resources.AutoExposure)),
+          m_SkyShader(std::move(resources.SkyShader)), m_SkyPipeline(std::move(resources.SkyPipeline)), m_SkyPass(std::move(resources.SkyPass))
     {
     }
 
@@ -140,6 +142,7 @@ namespace Quasar
         resources.FogHistory = FogHistory::Create(context);
         resources.OcclusionCulling = OcclusionCulling::Create(context);
         resources.ReflectionProbes = ReflectionProbes::Create(context);
+        resources.AutoExposure = AutoExposure::Create(context);
         resources.VisibilityShader = LoadEngineShader(context, "ProbeVisibility");
         if (resources.VisibilityShader != nullptr)
         {
@@ -156,7 +159,7 @@ namespace Quasar
             resources.SkyPass == nullptr || resources.SceneFramebuffer == nullptr || resources.ShadowMap == nullptr || resources.DepthPrepass == nullptr ||
             resources.AmbientOcclusion == nullptr || resources.FogHistory == nullptr || resources.OcclusionCulling == nullptr ||
             resources.ReflectionProbes == nullptr || resources.VisibilityPipeline == nullptr || resources.ProbeRadiance == nullptr ||
-            resources.ProbeVisibility == nullptr || resources.ReflectionRadiance == nullptr)
+            resources.ProbeVisibility == nullptr || resources.ReflectionRadiance == nullptr || resources.AutoExposure == nullptr)
         {
             QUASAR_ENGINE_ERROR("Cannot create a scene renderer: its post-processing, its pipelines or its framebuffers cannot be created");
             return nullptr;
@@ -606,8 +609,27 @@ namespace Quasar
             RenderSky(camera, m_Lights.Environment, *m_SceneFramebuffer);
         }
 
+        StorageBuffer* exposure = nullptr;
+        if (m_Settings.AutoExposure.Enabled)
+        {
+            const ProfilerSection exposureSection(profiler, "Auto exposure");
+            const auto now = std::chrono::steady_clock::now();
+            if (!m_LastExposure)
+            {
+                m_AutoExposure->Reset();
+            }
+            const float elapsed = m_LastExposure ? std::chrono::duration<float>(now - *m_LastExposure).count() : 0.0f;
+            m_AutoExposure->Update(*m_SceneFramebuffer, m_Settings.AutoExposure, std::min(elapsed, MaxExposureStep));
+            m_LastExposure = now;
+            exposure = &m_AutoExposure->GetExposure();
+        }
+        else
+        {
+            m_LastExposure.reset();
+        }
+
         const ProfilerSection section(profiler, "Post-processing");
-        m_PostProcessing->Apply(*m_SceneFramebuffer, target, camera, m_Settings.Exposure, m_Settings.Tonemap);
+        m_PostProcessing->Apply(*m_SceneFramebuffer, target, camera, m_Settings.Exposure, m_Settings.Tonemap, exposure);
     }
 
     void SceneRenderer::PrepareSceneFramebuffer(glm::uvec2 size)

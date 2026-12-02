@@ -7,6 +7,12 @@
 layout(binding = 0) uniform sampler2D u_Scene;
 uniform float u_Exposure;
 uniform int u_Tonemapping;
+uniform int u_UseAutoExposure;
+
+layout(std430, binding = 0) readonly buffer AutoExposure
+{
+    float u_AutoExposure;
+};
 
 layout(location = 0) out vec4 o_Color;
 
@@ -64,7 +70,8 @@ vec3 LinearToSrgb(vec3 color)
 
 void main()
 {
-    vec3 color = max(texelFetch(u_Scene, ivec2(gl_FragCoord.xy), 0).rgb * u_Exposure, vec3(0.0));
+    float exposure = u_UseAutoExposure != 0 ? u_Exposure * u_AutoExposure : u_Exposure;
+    vec3 color = max(texelFetch(u_Scene, ivec2(gl_FragCoord.xy), 0).rgb * exposure, vec3(0.0));
     if (u_Tonemapping == 1)
     {
         color = Reinhard(color);
