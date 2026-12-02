@@ -1583,3 +1583,28 @@ TEST_CASE("Baked light probes darken a closed room that the sky lit, and make it
     CHECK(litByWalls[1] < 60);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
+
+TEST_CASE("With auto exposure, the scene renderer brings a dark scene to mid gray, and without it keeps its exposure")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    fixture.AddQuad(fixture.CreateColor({0.3f, 0.3f, 0.3f, 1.0f}), {.Scale = glm::vec3(4.0f)});
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.SetPosition({0.0f, 0.0f, 1.0f});
+    const auto render = [&](bool automatic)
+    {
+        fixture.GetSceneRenderer().SetSettings({.Tonemap = Quasar::Tonemapping::None,
+                                                .AutoExposure = {.Enabled = automatic},
+                                                .Shadows = {.Enabled = false},
+                                                .AmbientOcclusion = {.Enabled = false}});
+        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+        fixture.GetContext().EndFrame();
+        return fixture.ReadColor(4, 4)[0];
+    };
+
+    CHECK(std::abs(render(false) - 77) <= 1);
+    CHECK(std::abs(render(true) - 118) <= 3);
+    CHECK(std::abs(render(true) - 118) <= 3);
+    CHECK(std::abs(render(false) - 77) <= 1);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}

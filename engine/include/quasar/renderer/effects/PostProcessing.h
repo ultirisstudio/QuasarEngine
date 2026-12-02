@@ -149,7 +149,10 @@ namespace Quasar
         /// @param camera The camera that the scene was drawn from.
         /// @param exposure The factor of the linear colors, applied before the tonemapping.
         /// @param tonemapping How the colors above 1 are brought to the screen.
-        void Apply(const Framebuffer& scene, Framebuffer* target, const Camera& camera, float exposure, Tonemapping tonemapping);
+        /// @param autoExposure The buffer of an AutoExposure, whose exposure multiplies the colors too, or nullptr. See
+        /// ToneMapper::Apply().
+        void Apply(const Framebuffer& scene, Framebuffer* target, const Camera& camera, float exposure, Tonemapping tonemapping,
+                   StorageBuffer* autoExposure = nullptr);
 
     private:
         using Buffers = std::array<Scope<Framebuffer>, 2>;

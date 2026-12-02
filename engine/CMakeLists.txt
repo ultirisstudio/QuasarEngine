@@ -80,6 +80,7 @@ target_sources(QuasarEngine
         src/renderer/Camera.cpp
         src/renderer/Color.cpp
         src/renderer/effects/AmbientOcclusion.cpp
+        src/renderer/effects/AutoExposure.cpp
         src/renderer/effects/Bloom.cpp
         src/renderer/effects/FullscreenPass.cpp
         src/renderer/effects/PostProcessing.cpp
@@ -179,6 +180,7 @@ target_sources(QuasarEngine
             include/quasar/renderer/Camera.h
             include/quasar/renderer/Color.h
             include/quasar/renderer/effects/AmbientOcclusion.h
+            include/quasar/renderer/effects/AutoExposure.h
             include/quasar/renderer/effects/Bloom.h
             include/quasar/renderer/effects/FullscreenPass.h
             include/quasar/renderer/effects/PostProcessing.h

@@ -71,6 +71,13 @@ TEST_CASE("The tone mapper writes the first color attachment of its source in sR
     CHECK(IsNear(fixture.Apply({0.25f, 0.0f, 0.0f, 1.0f}, 2.0f, Quasar::Tonemapping::None), {188, 0, 0, 255}));
     CHECK(IsNear(fixture.Apply({1.0f, 2.0f, 0.0f, 1.0f}, 1.0f, Quasar::Tonemapping::Reinhard), {188, 213, 0, 255}));
     CHECK(IsNear(fixture.Apply({1.0f, 2.0f, 0.0f, 1.0f}, 1.0f, Quasar::Tonemapping::Aces), {232, 245, 0, 255}));
+    CHECK(IsNear(fixture.Apply({1.0f, 2.0f, 0.0f, 1.0f}, 1.0f, Quasar::Tonemapping::AgX), {207, 230, 120, 255}));
+    CHECK(IsNear(fixture.Apply({0.18f, 0.18f, 0.18f, 1.0f}, 1.0f, Quasar::Tonemapping::AgX), {128, 128, 128, 255}));
+    CHECK(IsNear(fixture.Apply({4.0f, 4.0f, 4.0f, 1.0f}, 2.0f, Quasar::Tonemapping::AgX), {248, 248, 248, 255}));
+    CHECK(IsNear(fixture.Apply({8.0f, 8.0f, 8.0f, 1.0f}, 1.0f, Quasar::Tonemapping::PbrNeutral), {254, 254, 254, 255}));
+    CHECK(IsNear(fixture.Apply({1.0f, 2.0f, 0.0f, 1.0f}, 1.0f, Quasar::Tonemapping::PbrNeutral), {195, 251, 101, 255}));
+    CHECK(IsNear(fixture.Apply({0.5f, 0.25f, 0.1f, 1.0f}, 1.0f, Quasar::Tonemapping::PbrNeutral), {181, 126, 69, 255}));
+    CHECK(IsNear(fixture.Apply({0.5f, 0.25f, 0.1f, 1.0f}, 1.0f, Quasar::Tonemapping::AgX), {178, 144, 106, 255}));
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }

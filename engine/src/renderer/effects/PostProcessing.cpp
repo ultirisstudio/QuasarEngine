@@ -90,7 +90,8 @@ namespace Quasar
         return input.Source;
     }
 
-    void PostProcessStack::Apply(const Framebuffer& scene, Framebuffer* target, const Camera& camera, float exposure, Tonemapping tonemapping)
+    void PostProcessStack::Apply(const Framebuffer& scene, Framebuffer* target, const Camera& camera, float exposure, Tonemapping tonemapping,
+                                 StorageBuffer* autoExposure)
     {
         PostProcessInput input{.Source = &scene, .Scene = &scene, .View = &camera, .Size = {scene.GetSpecification().Width, scene.GetSpecification().Height}};
 
@@ -101,14 +102,14 @@ namespace Quasar
         if (m_Enabled.empty())
         {
             const ProfilerSection section(m_Profiler, ToneMappingSection);
-            m_ToneMapper->Apply(*linear, target, exposure, tonemapping);
+            m_ToneMapper->Apply(*linear, target, exposure, tonemapping, autoExposure);
             return;
         }
         Framebuffer& display = *m_DisplayBuffers[0];
         display.Resize(input.Size.x, input.Size.y);
         {
             const ProfilerSection section(m_Profiler, ToneMappingSection);
-            m_ToneMapper->Apply(*linear, &display, exposure, tonemapping);
+            m_ToneMapper->Apply(*linear, &display, exposure, tonemapping, autoExposure);
         }
         input.Source = &display;
         ApplyStage(input, m_DisplayBuffers, 1, true, target);
