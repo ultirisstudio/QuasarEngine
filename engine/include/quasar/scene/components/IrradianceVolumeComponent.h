@@ -18,7 +18,8 @@ namespace Quasar
     /// The box is the cube of size 1 centered on the entity, moved and scaled by its transform in the world, without its
     /// rotation: the scale gives the size of the box, which should be a little smaller than the room it lights, so that
     /// its probes are not inside the walls. The SceneRenderer uses the first one it finds, and bakes its probes when the
-    /// component or its box changes, or when SceneRenderer::BakeLightProbes() asks for it.
+    /// component or its box changes, or when SceneRenderer::BakeLightProbes() asks for it. A scene does not need one:
+    /// without it, the SceneRenderer places a volume over all the meshes, see LightProbeSettings::AutomaticVolume.
     struct IrradianceVolumeComponent
     {
         glm::uvec3 Resolution{4, 2, 4}; ///< The number of probes along each axis, at most IrradianceVolume::MaxProbes in all.

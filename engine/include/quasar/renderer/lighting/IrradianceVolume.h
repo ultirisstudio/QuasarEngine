@@ -20,6 +20,17 @@
 
 namespace Quasar
 {
+    /// @brief A grid of probes placed over a box, see IrradianceVolume::Cover().
+    struct IrradianceGrid
+    {
+        BoundingBox Bounds;       ///< The box of the probes, to give to IrradianceVolume::Create().
+        glm::uvec3 Resolution{1}; ///< The number of probes along each axis, to give to IrradianceVolume::Create().
+        BoundingBox Cells;        ///< The box filled by the cells around the probes, which holds the covered box.
+
+        /// @brief Compares the boxes and the resolution.
+        bool operator==(const IrradianceGrid&) const = default;
+    };
+
     /// @brief A grid of light probes in a box, each of which keeps the diffuse light that reaches it from every
     /// direction, so that the surfaces inside the box are lit by what surrounds them instead of by the environment
     /// alone: a room is dark where the walls hide the sky, and a red wall tints the floor next to it.
@@ -39,6 +50,21 @@ namespace Quasar
     public:
         /// The most probes of a volume.
         static constexpr std::uint32_t MaxProbes = 4096;
+        /// The smallest distance between two probes placed by Cover().
+        static constexpr float MinSpacing = 0.25f;
+
+        /// @brief Places probes about a distance apart over a box, for example the box of the meshes of a scene.
+        ///
+        /// The box is cut into cubic cells, aligned on the multiples of the distance in the world, and a probe is
+        /// placed at the center of each cell. A box that moves a little inside its cells keeps the same grid, and no
+        /// probe lies on a floor or a wall placed at a multiple of the distance. A side of the box less than a
+        /// thousandth of a cell past a multiple, as left by the rounding of a rotation, stays at that multiple. A box
+        /// of size 0 along an axis gets one cell along it. A box that needs more than MaxProbes cells gets a longer
+        /// distance, until they fit.
+        /// @param box The box to cover.
+        /// @param spacing The distance between two probes, raised to MinSpacing.
+        /// @return The grid, whose cells hold the box.
+        static IrradianceGrid Cover(const BoundingBox& box, float spacing);
 
         /// @brief Creates a volume whose probes are not baked yet, which the Renderer ignores until EndCapture().
         /// @param context The context that creates the textures and the buffers.
