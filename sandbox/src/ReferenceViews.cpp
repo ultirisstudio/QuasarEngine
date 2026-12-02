@@ -86,11 +86,11 @@ namespace Quasar::Sandbox
                                  .Fog = true},
         };
 
-        bool ContainsSponza(const std::filesystem::path& file)
+        bool NameContains(const std::filesystem::path& file, std::string_view word)
         {
             std::string name = PathToUtf8(file.filename());
             std::ranges::transform(name, name.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
-            return name.find("sponza") != std::string::npos;
+            return name.find(word) != std::string::npos;
         }
 
         void AddQuad(Scene& scene, std::string name, AssetHandle<Material> material, const glm::vec3& position, const glm::quat& rotation,
@@ -315,7 +315,7 @@ namespace Quasar::Sandbox
         for (auto entry = std::filesystem::recursive_directory_iterator(folder, error); !error && entry != std::filesystem::recursive_directory_iterator();
              entry.increment(error))
         {
-            if (entry->is_regular_file(error) && AssetManager::CanImportModel(entry->path()) && ContainsSponza(entry->path()))
+            if (entry->is_regular_file(error) && AssetManager::CanImportModel(entry->path()) && NameContains(entry->path(), "sponza"))
             {
                 found.push_back(entry->path().lexically_relative(m_Assets->GetDirectory()));
             }
@@ -324,7 +324,9 @@ namespace Quasar::Sandbox
         {
             return std::nullopt;
         }
-        std::ranges::sort(found);
+        const auto isMain = [](const std::filesystem::path& file) { return NameContains(file, "main"); };
+        std::ranges::sort(found, [&isMain](const std::filesystem::path& first, const std::filesystem::path& second)
+                          { return isMain(first) != isMain(second) ? isMain(first) : first < second; });
         return found.front();
     }
 }
