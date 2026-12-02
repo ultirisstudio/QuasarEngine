@@ -49,6 +49,12 @@ build/linux-clang-asan/bin/Debug/QuasarSandbox
 On Windows, use the `windows-asan` preset the same way, or select it in Visual Studio. The programs are in
 `build/windows-asan/bin/Debug`. When a check fails under the Visual Studio debugger, it stops on the faulty line.
 
+To judge a change of the rendering, the sandbox captures the same reference views every time: a day, a sunset, a night,
+a closed room lit by lamps, and three views of Sponza when a Sponza model is in the `models` folder of the sandbox
+resources. Run `QuasarSandbox --reference-views <folder>`, or use "Capture" in the "Scene" panel. It saves one PNG per
+view into the folder, and the command line version closes the sandbox when it is done. A pull request that changes the
+rendering shows these views before and after the change.
+
 On Linux, if a program stops at startup with an error about memory mappings, run `sudo sysctl vm.mmap_rnd_bits=28`.
 
 ## Code style

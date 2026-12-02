@@ -6,6 +6,8 @@
 /// \author Kurogenshi
 /// \date 2026-11-18
 
+#include <quasar/renderer/Image.h>
+
 #include <glm/vec4.hpp>
 #include <imgui.h>
 
@@ -99,6 +101,14 @@ namespace Quasar
         /// @return The value, or nothing if the pixel is outside of the framebuffer or if the attachment is not an integer
         /// attachment. With several samples per pixel, the value comes from the last Unbind().
         virtual std::optional<int> ReadInteger(std::uint32_t attachment, std::uint32_t x, std::uint32_t y) = 0;
+
+        /// @brief Reads a whole color attachment back from the graphics card, for example to save a capture of the screen.
+        /// It waits for the graphics card, so it is meant for the tools, not for each frame.
+        /// @param attachment The number of the color attachment, of any format but RedInteger.
+        /// @return The image, from its top row, with the values of the float formats cut between 0 and 1, and the one
+        /// channel of a format in red, with 0 in green and blue. An integer attachment is refused with an engine error,
+        /// and gives nothing. With several samples per pixel, the image comes from the last Unbind().
+        virtual std::optional<Image> ReadImage(std::uint32_t attachment) const = 0;
 
         /// @brief Makes the shaders read a color attachment of format Rgba8 or Rgba16F from a texture slot, for example
         /// to process the image of a first pass in a second one. With several samples per pixel, the image comes from

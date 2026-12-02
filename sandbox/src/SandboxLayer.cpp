@@ -45,9 +45,12 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 namespace Quasar::Sandbox
 {
@@ -66,6 +69,7 @@ namespace Quasar::Sandbox
         constexpr float CameraStartPitch = -20.0f;
         constexpr std::string_view SkyFile = "skyboxes/Sky.hdr";
         constexpr std::string_view ModelsFolder = "models";
+        constexpr std::string_view ReferenceViewsOption = "--reference-views";
 
         std::string FormatVector(std::string_view name, glm::vec3 vector)
         {
@@ -91,6 +95,12 @@ namespace Quasar::Sandbox
             settings.Shadows.Distance = 60.0f;
             renderer->SetSettings(settings);
             renderer->GetPostProcessing().Add(Bloom::Create(*window.GetGraphicsContext()));
+            const std::vector<std::string>& arguments = Application::Get().GetSpecification().Arguments;
+            if (const auto option = std::ranges::find(arguments, ReferenceViewsOption); m_Ready && option != arguments.end())
+            {
+                const auto folder = std::next(option);
+                m_ReferenceViews.Start(*m_Assets, m_SkyMap, renderer->GetSettings(), PathFromUtf8(folder != arguments.end() ? *folder : "references"), true);
+            }
         }
         if (GraphicsContext* context = window.GetGraphicsContext(); context != nullptr)
         {
@@ -147,6 +157,7 @@ namespace Quasar::Sandbox
         {
             renderer->Render(m_Scene);
         }
+        m_ReferenceViews.Update();
     }
 
     void SandboxLayer::OnImGuiRender()
@@ -191,6 +202,10 @@ namespace Quasar::Sandbox
                 DrawSunOptions();
                 DrawFogOptions();
                 DrawProbeOptions();
+                if (const SceneRenderer* renderer = Application::Get().GetSceneRenderer(); renderer != nullptr)
+                {
+                    m_ReferenceViews.DrawOptions(*m_Assets, m_SkyMap, renderer->GetSettings());
+                }
             }
             ImGui::SeparatorText("Camera");
             if (m_Camera.IsValid())
