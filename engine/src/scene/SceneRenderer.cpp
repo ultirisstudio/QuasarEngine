@@ -423,7 +423,7 @@ namespace Quasar
         lights.Probes.Irradiance = &volume;
         const std::uint32_t bounces = std::max(setup.Settings.Bounces, 1U);
         const std::uint32_t limit = GetBakeLimit();
-        const double budget = m_Settings.LightProbes.FrameBudget;
+        const auto budget = static_cast<double>(m_Settings.LightProbes.FrameBudget);
         const auto start = std::chrono::steady_clock::now();
         const auto elapsed = [&start] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); };
         const bool measured = m_MeasuredProbes == 0 && m_BakeStart != nullptr && m_BakeEnd != nullptr;
@@ -475,7 +475,7 @@ namespace Quasar
 
     std::uint32_t SceneRenderer::GetBakeLimit()
     {
-        const double budget = m_Settings.LightProbes.FrameBudget;
+        const auto budget = static_cast<double>(m_Settings.LightProbes.FrameBudget);
         if (budget <= 0.0)
         {
             return std::numeric_limits<std::uint32_t>::max();
