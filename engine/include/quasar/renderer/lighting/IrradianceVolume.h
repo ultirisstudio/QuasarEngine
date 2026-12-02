@@ -31,8 +31,9 @@ namespace Quasar
     ///
     /// The Renderer reads the probes, see SceneLightProbes. Each surface inside the box blends the 8 probes around it,
     /// from a point moved a quarter of a cell along its normal, so that the probes behind the surface do not light it.
-    /// The probes light the whole box, and fade into the environment over half a cell outside of it, so a box a little
-    /// smaller than a room keeps its probes out of the walls and still lights them.
+    /// The probes light the box and half a cell around it, as far as their own cells reach, and fade into the environment
+    /// over the next half cell, so a box a little smaller than a room keeps its probes out of the walls and still lights
+    /// them.
     class IrradianceVolume
     {
     public:
