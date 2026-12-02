@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstdint>
 
 namespace Quasar
 {
@@ -49,7 +50,28 @@ namespace Quasar
             ImGui::Unindent();
         }
 
-        void DrawQualityOptions(SceneRendererSettings& settings)
+        void DrawLightProbeOptions(LightProbeSettings& settings, bool baking)
+        {
+            ImGui::Checkbox("Automatic light probes", &settings.AutomaticVolume);
+            if (settings.AutomaticVolume)
+            {
+                ImGui::Indent();
+                ImGui::SliderFloat("Probe spacing", &settings.Spacing, 0.5f, 8.0f, "%.1f m");
+                auto bounces = static_cast<int>(settings.Bounces);
+                if (ImGui::SliderInt("Light bounces", &bounces, 1, 4))
+                {
+                    settings.Bounces = static_cast<std::uint32_t>(bounces);
+                }
+                ImGui::Unindent();
+            }
+            ImGui::SliderFloat("Bake time per frame", &settings.FrameBudget, 0.0f, 16.0f, "%.1f ms");
+            if (baking)
+            {
+                ImGui::TextUnformatted("Baking the light probes");
+            }
+        }
+
+        void DrawQualityOptions(SceneRendererSettings& settings, bool baking)
         {
             ImGui::SeparatorText("Quality");
             constexpr std::array<const char*, 4> antialiasing{"Off", "2x", "4x", "8x"};
@@ -81,6 +103,7 @@ namespace Quasar
                 ImGui::SliderFloat("Fog volume distance", &settings.FogVolume.Distance, 8.0f, 200.0f, "%.0f");
                 ImGui::Unindent();
             }
+            DrawLightProbeOptions(settings.LightProbes, baking);
 
             ImGui::SeparatorText("Image");
             ImGui::SliderFloat("Exposure", &settings.Exposure, 0.1f, 4.0f, "%.2f");
@@ -143,7 +166,7 @@ namespace Quasar
         if (renderer != nullptr)
         {
             SceneRendererSettings settings = renderer->GetSettings();
-            DrawQualityOptions(settings);
+            DrawQualityOptions(settings, renderer->IsBakingLightProbes());
             DrawEffectOptions(renderer->GetPostProcessing());
             renderer->SetSettings(settings);
         }
