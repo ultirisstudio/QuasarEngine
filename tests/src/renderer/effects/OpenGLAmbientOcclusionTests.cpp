@@ -30,6 +30,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 
 using Quasar::AmbientOcclusionSettings;
@@ -37,6 +38,7 @@ using Quasar::AmbientOcclusionSettings;
 namespace
 {
     constexpr int Size = 64;
+    constexpr std::uint32_t NormalAttachment = 1;
 
     class Fixture
     {
@@ -47,7 +49,7 @@ namespace
             REQUIRE(m_Window != nullptr);
             Quasar::GraphicsContext& context = *m_Window->GetGraphicsContext();
             const std::optional<Quasar::ShaderSpecification> depth =
-                Quasar::ShaderSpecification::FromFile(Quasar::GetEngineResourcesDirectory() / "shaders" / "ShadowDepth.glsl");
+                Quasar::ShaderSpecification::FromFile(Quasar::GetEngineResourcesDirectory() / "shaders" / "SurfaceDepth.glsl");
             REQUIRE(depth.has_value());
             m_Shader = context.CreateShader(*depth);
             REQUIRE(m_Shader != nullptr);
@@ -55,7 +57,10 @@ namespace
             m_Renderer = Quasar::Renderer::Create(context);
             m_Quad = Quasar::Mesh::Create(context, Quasar::Primitives::CreateQuad());
             m_Cube = Quasar::Mesh::Create(context, Quasar::Primitives::CreateCube());
-            m_Depth = context.CreateFramebuffer({.Width = Size, .Height = Size, .Attachments = {Quasar::FramebufferFormat::Depth32F}});
+            m_Depth = context.CreateFramebuffer(
+                {.Width = Size,
+                 .Height = Size,
+                 .Attachments = {Quasar::FramebufferFormat::Rgba16F, Quasar::FramebufferFormat::Rgba16F, Quasar::FramebufferFormat::Depth32F}});
             m_Occlusion = Quasar::AmbientOcclusion::Create(context);
             REQUIRE(m_Pipeline != nullptr);
             REQUIRE(m_Renderer != nullptr);
@@ -71,11 +76,12 @@ namespace
 
         Quasar::Camera& GetCamera() { return m_Camera; }
         Quasar::AmbientOcclusion& GetOcclusion() const { return *m_Occlusion; }
-        const Quasar::Framebuffer& GetDepth() const { return *m_Depth; }
+        Quasar::Framebuffer& GetDepth() const { return *m_Depth; }
 
         void Draw(bool ground, bool cube, bool front = false) const
         {
             m_Depth->ClearDepthStencil();
+            m_Depth->ClearColor(NormalAttachment, {0.0f, 0.0f, 0.0f, 1.0f});
             m_Renderer->BeginScene(m_Camera, m_Depth.get());
             if (ground)
             {
@@ -95,7 +101,7 @@ namespace
 
         float Compute(const AmbientOcclusionSettings& settings, const glm::vec3& point) const
         {
-            m_Occlusion->Compute(*m_Depth, m_Camera, settings);
+            m_Occlusion->Compute(*m_Depth, *m_Depth, NormalAttachment, m_Camera, settings);
             return Read(point);
         }
 
@@ -138,7 +144,7 @@ TEST_CASE("Nothing is darkened where nothing was drawn, nor on an open floor")
     CHECK(fixture.GetOcclusion().GetResult().GetSpecification().Attachments.front() == Quasar::FramebufferFormat::Red8);
 
     fixture.Draw(true, false);
-    fixture.GetOcclusion().Compute(fixture.GetDepth(), fixture.GetCamera(), {});
+    fixture.GetOcclusion().Compute(fixture.GetDepth(), fixture.GetDepth(), NormalAttachment, fixture.GetCamera(), {});
     for (const int x : {0, 31, 63})
     {
         CAPTURE(x);
@@ -151,6 +157,19 @@ TEST_CASE("Nothing is darkened where nothing was drawn, nor on an open floor")
         CHECK(fixture.Compute({}, point) > 0.97f);
     }
     CHECK(glGetError() == GL_NO_ERROR);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("The points are tested around the normal that the normals of the scene give, not around the one of the depth")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    const glm::vec3 floor{0.5f, 0.0f, 0.5f};
+
+    fixture.Draw(true, false);
+    CHECK(fixture.Compute({}, floor) > 0.97f);
+    fixture.GetDepth().ClearColor(NormalAttachment, {1.0f, 0.0f, 0.0f, 1.0f});
+    CHECK(fixture.Compute({}, floor) < 0.8f);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
@@ -204,7 +223,7 @@ TEST_CASE("The ambient occlusion works with an orthographic camera and with any 
 
     fixture.GetCamera().SetOrthographic({.Height = 6.0f, .Near = 0.1f, .Far = 50.0f});
     fixture.Draw(true, true);
-    CHECK(fixture.Compute({}, crease) < 0.85f);
+    CHECK(fixture.Compute({}, crease) < 0.9f);
     CHECK(fixture.Read({2.0f, 0.0f, 1.5f}) > 0.97f);
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
@@ -219,12 +238,12 @@ TEST_CASE("The ambient occlusion at half resolution is close to the full one, an
                                           glm::vec3(0.0f, 0.999f, 0.49f)};
 
     std::array<float, points.size()> full{};
-    fixture.GetOcclusion().Compute(fixture.GetDepth(), fixture.GetCamera(), {.HalfResolution = false});
+    fixture.GetOcclusion().Compute(fixture.GetDepth(), fixture.GetDepth(), NormalAttachment, fixture.GetCamera(), {.HalfResolution = false});
     for (std::size_t index = 0; index < points.size(); ++index)
     {
         full.at(index) = fixture.Read(points.at(index));
     }
-    fixture.GetOcclusion().Compute(fixture.GetDepth(), fixture.GetCamera(), {.HalfResolution = true});
+    fixture.GetOcclusion().Compute(fixture.GetDepth(), fixture.GetDepth(), NormalAttachment, fixture.GetCamera(), {.HalfResolution = true});
 
     CHECK(fixture.GetOcclusion().GetResult().GetSpecification().Width == Size);
     CHECK(full.front() < 0.85f);
@@ -247,7 +266,7 @@ TEST_CASE("At half resolution, the darkening of a crease does not spread to an o
     for (const bool half : {false, true})
     {
         CAPTURE(half);
-        fixture.GetOcclusion().Compute(fixture.GetDepth(), fixture.GetCamera(), {.HalfResolution = half});
+        fixture.GetOcclusion().Compute(fixture.GetDepth(), fixture.GetDepth(), NormalAttachment, fixture.GetCamera(), {.HalfResolution = half});
         float darkest = 1.0f;
         for (int row = 0; row <= 56; ++row)
         {

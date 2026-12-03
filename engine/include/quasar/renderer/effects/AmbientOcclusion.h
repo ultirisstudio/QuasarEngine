@@ -39,7 +39,8 @@ namespace Quasar
     /// @brief Computes the screen space ambient occlusion (SSAO) of a scene from its depth: the share of the light of the
     /// surroundings that reaches each pixel, lower in corners, in creases and where objects touch.
     ///
-    /// For each pixel, the position and the normal of the surface are found from the depth. Points are then tested in
+    /// For each pixel, the position of the surface is found from the depth, and its normal is read from the normals of
+    /// the scene, such as the ones that the SceneRenderer draws in its depth prepass. Points are then tested in
     /// the half sphere of AmbientOcclusionSettings::Radius above the surface, turned by a different angle for each pixel;
     /// a point behind another surface counts as hidden. A blur across, then down, smooths the noise of the angles without
     /// mixing surfaces at different depths: over 5 pixels, or over 3 computed pixels, so 6 pixels, at half resolution.
@@ -70,9 +71,14 @@ namespace Quasar
         /// @brief Computes the ambient occlusion of a scene into GetResult(), which takes the size of the depth.
         /// @param depth The framebuffer where the depth of the scene was drawn, with a FramebufferFormat::Depth32F
         /// attachment. The pixels at the far plane, where nothing was drawn, are not darkened.
+        /// @param normals The framebuffer whose color attachment `attachment` holds the normal of each pixel of the depth,
+        /// in the space of the camera, in xyz, such as SceneRenderer::SurfaceAttachment of the framebuffer of the scene.
+        /// A normal of length 0 counts as facing the camera.
+        /// @param attachment The number of the color attachment of the normals.
         /// @param camera The camera that drew the depth.
         /// @param settings The radius, the intensity, the bias, the samples and the resolution. Enabled is not read here.
-        void Compute(const Framebuffer& depth, const Camera& camera, const AmbientOcclusionSettings& settings);
+        void Compute(const Framebuffer& depth, const Framebuffer& normals, std::uint32_t attachment, const Camera& camera,
+                     const AmbientOcclusionSettings& settings);
 
         /// @brief Returns the framebuffer of the result, of the size of the depth, whose first color attachment, of format
         /// Red8, holds the share of the ambient light that reaches each pixel: 1 for none hidden, 0 for all.

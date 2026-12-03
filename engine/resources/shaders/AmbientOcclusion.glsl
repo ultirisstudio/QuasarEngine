@@ -7,6 +7,7 @@
 #include "include/ViewPosition.glsl"
 
 layout(binding = 0) uniform sampler2D u_Depth;
+layout(binding = 1) uniform sampler2D u_Normals;
 uniform mat4 u_Projection;
 uniform float u_Radius;
 uniform float u_Bias;
@@ -54,28 +55,10 @@ ivec2 ChoosePixel(out float depth)
     return chosen;
 }
 
-// The difference toward the neighbor on the same surface: the one whose depth is the closest to the center
-vec3 GetSlope(ivec2 pixel, vec3 center, ivec2 step)
+vec3 ReadNormal(ivec2 pixel)
 {
-    float after = ReadDepth(pixel + step);
-    float before = ReadDepth(pixel - step);
-    vec3 forward = isinf(after) ? vec3(0.0) : GetPosition(pixel + step, after) - center;
-    vec3 backward = isinf(before) ? vec3(0.0) : center - GetPosition(pixel - step, before);
-    if (isinf(after))
-    {
-        return backward;
-    }
-    if (isinf(before))
-    {
-        return forward;
-    }
-    return abs(forward.z) < abs(backward.z) ? forward : backward;
-}
-
-vec3 GetNormal(ivec2 pixel, vec3 center)
-{
-    vec3 normal = cross(GetSlope(pixel, center, ivec2(1, 0)), GetSlope(pixel, center, ivec2(0, 1)));
-    return dot(normal, normal) > 0.0 ? normalize(normal) : vec3(0.0, 0.0, 1.0);
+    vec3 normal = texelFetch(u_Normals, pixel, 0).xyz;
+    return dot(normal, normal) > 1e-6 ? normalize(normal) : vec3(0.0, 0.0, 1.0);
 }
 
 mat3 GetBasis(vec3 normal)
@@ -100,7 +83,7 @@ void main()
     }
 
     vec3 center = GetPosition(pixel, depth);
-    mat3 basis = GetBasis(GetNormal(pixel, center));
+    mat3 basis = GetBasis(ReadNormal(pixel));
     vec2 turn = vec2(cos(GoldenAngle), sin(GoldenAngle));
     vec2 direction = vec2(1.0, 0.0);
     float occlusion = 0.0;

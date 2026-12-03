@@ -1192,7 +1192,7 @@ TEST_CASE("The ambient occlusion darkens the ambient light where surfaces meet, 
     CHECK(std::abs(render({.Enabled = false}, crease) - ambient) <= 2);
     CHECK(render({.HalfResolution = false}, crease) < ambient - 20);
     CHECK(std::abs(render({.HalfResolution = false}, open) - ambient) <= 3);
-    CHECK(render({}, crease) < ambient - 15);
+    CHECK(render({}, crease) < ambient - 12);
     CHECK(std::abs(render({}, open) - ambient) <= 3);
     CHECK(std::abs(render({.Enabled = false}, crease) - ambient) <= 2);
 

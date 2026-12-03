@@ -418,7 +418,7 @@ namespace Quasar
         if (m_Settings.AmbientOcclusion.Enabled)
         {
             const ProfilerSection section(profiler, "Ambient occlusion");
-            m_AmbientOcclusion->Compute(*m_DepthPrepass, camera, m_Settings.AmbientOcclusion);
+            m_AmbientOcclusion->Compute(*m_DepthPrepass, *m_SceneFramebuffer, SurfaceAttachment, camera, m_Settings.AmbientOcclusion);
             m_Lights.AmbientOcclusion = {.Map = &m_AmbientOcclusion->GetResult(), .DirectLightingStrength = m_Settings.AmbientOcclusion.DirectLightingStrength};
         }
 

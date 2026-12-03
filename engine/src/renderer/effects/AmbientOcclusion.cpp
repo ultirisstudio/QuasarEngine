@@ -49,7 +49,8 @@ namespace Quasar
         return Scope<AmbientOcclusion>(new AmbientOcclusion(context.GetProfiler(), std::move(resources)));
     }
 
-    void AmbientOcclusion::Compute(const Framebuffer& depth, const Camera& camera, const AmbientOcclusionSettings& settings)
+    void AmbientOcclusion::Compute(const Framebuffer& depth, const Framebuffer& normals, std::uint32_t attachment, const Camera& camera,
+                                   const AmbientOcclusionSettings& settings)
     {
         const FramebufferSpecification& size = depth.GetSpecification();
         const std::uint32_t scale = settings.HalfResolution ? 2 : 1;
@@ -71,6 +72,7 @@ namespace Quasar
             occlusion.SetInt("u_SampleCount", static_cast<int>(std::clamp(settings.Samples, 1U, MaxSamples)));
             occlusion.SetInt("u_Scale", static_cast<int>(scale));
             depth.BindDepthValues(0);
+            normals.BindColorTexture(attachment, 1);
             m_Pass->Draw(*m_Occlusion.Pipeline, m_Raw.get());
         }
         {
