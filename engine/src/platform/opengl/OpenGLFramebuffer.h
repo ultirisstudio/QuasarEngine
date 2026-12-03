@@ -5,7 +5,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace Quasar
@@ -31,6 +33,7 @@ namespace Quasar
         void Unbind() override;
         void Resize(std::uint32_t width, std::uint32_t height) override;
 
+        void SetDrawAttachments(std::span<const std::uint32_t> attachments) override;
         void ClearColor(std::uint32_t attachment, glm::vec4 color) override;
         void ClearInteger(std::uint32_t attachment, int value) override;
         void ClearDepthStencil(float depth, std::uint8_t stencil) override;
@@ -44,6 +47,9 @@ namespace Quasar
 
     private:
         OpenGLFramebuffer(const FramebufferSpecification& specification, OpenGLDevice& device);
+
+        void ApplyDrawBuffers(const std::vector<std::uint32_t>& drawBuffers) const;
+        void ClearAttachment(std::size_t index, const std::function<void()>& clear) const;
 
         bool CreateTargets();
         void DestroyTargets();
@@ -59,6 +65,7 @@ namespace Quasar
 
         std::uint32_t m_Framebuffer = 0;
         std::vector<std::uint32_t> m_ColorTextures;
+        std::vector<std::uint32_t> m_DrawBuffers;
         std::uint32_t m_DepthStencil = 0;
         std::uint32_t m_DepthTexture = 0;
         std::uint32_t m_DepthValues = 0;
