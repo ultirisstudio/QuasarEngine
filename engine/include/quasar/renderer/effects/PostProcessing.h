@@ -8,6 +8,7 @@
 #include <quasar/core/Base.h>
 #include <quasar/renderer/Camera.h>
 #include <quasar/renderer/FrameProfiler.h>
+#include <quasar/renderer/api/Buffer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/effects/ToneMapper.h>
@@ -42,6 +43,12 @@ namespace Quasar
         const Framebuffer* Scene = nullptr;  ///< The framebuffer that the scene was drawn into, with its depth.
         const Camera* View = nullptr;        ///< The camera that the scene was drawn from.
         glm::uvec2 Size{0};                  ///< The size of the image, in pixels.
+        /// The exposure that the tone mapping applies after the effects of PostProcessStage::BeforeToneMapping, for those
+        /// that compare the brightness of the screen, such as the threshold of a Bloom. It is 1 after the tone mapping.
+        float Exposure = 1.0f;
+        /// The buffer of an AutoExposure, whose exposure multiplies Exposure, or nullptr. It is nullptr after the tone
+        /// mapping. See AutoExposure::GetExposure().
+        StorageBuffer* AutoExposure = nullptr;
     };
 
     /// @brief An effect applied to the image of a scene, such as bloom. See PostProcessStack.

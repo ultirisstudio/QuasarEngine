@@ -27,11 +27,9 @@
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
 #include <quasar/scene/components/FogComponent.h>
-#include <quasar/scene/components/ReflectionProbeComponent.h>
 #include <quasar/scene/components/SkyboxComponent.h>
 #include <quasar/scene/components/TransformComponent.h>
 
-#include <glm/common.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vec2.hpp>
@@ -42,14 +40,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <filesystem>
-#include <iterator>
 #include <optional>
-#include <string>
 #include <string_view>
 #include <system_error>
-#include <vector>
 
 namespace Quasar::Sandbox
 {
@@ -59,8 +53,6 @@ namespace Quasar::Sandbox
         constexpr float SkyIntensity = 0.25f;
         constexpr float FogDensity = 0.05f;
         constexpr float FogFalloff = 0.15f;
-        constexpr glm::vec3 ProbesPosition{0.0f, 6.0f, 0.0f};
-        constexpr glm::vec3 ProbesSize{40.0f, 12.0f, 40.0f};
         constexpr float StickLookSpeed = 1500.0f;
         constexpr GamepadId Gamepad{0};
         constexpr glm::vec3 CameraStart{-24.0f, 24.0f, 32.0f};
@@ -68,7 +60,6 @@ namespace Quasar::Sandbox
         constexpr float CameraStartPitch = -20.0f;
         constexpr std::string_view SkyFile = "skyboxes/Sky.hdr";
         constexpr std::string_view ModelsFolder = "models";
-        constexpr std::string_view ReferenceViewsOption = "--reference-views";
 
         std::string FormatVector(std::string_view name, glm::vec3 vector)
         {
@@ -90,16 +81,10 @@ namespace Quasar::Sandbox
 
         if (SceneRenderer* renderer = Application::Get().GetSceneRenderer(); renderer != nullptr)
         {
-            SceneRendererSettings settings{.Background = SkyColor};
+            SceneRendererSettings settings{.Background = SkyColor, .Tonemap = Tonemapping::PbrNeutral, .AutoExposure = {.Enabled = true}};
             settings.Shadows.Distance = 60.0f;
             renderer->SetSettings(settings);
             renderer->GetPostProcessing().Add(Bloom::Create(*window.GetGraphicsContext()));
-            const std::vector<std::string>& arguments = Application::Get().GetSpecification().Arguments;
-            if (const auto option = std::ranges::find(arguments, ReferenceViewsOption); m_Ready && option != arguments.end())
-            {
-                const auto folder = std::next(option);
-                m_ReferenceViews.Start(*m_Assets, m_SkyMap, renderer->GetSettings(), PathFromUtf8(folder != arguments.end() ? *folder : "references"), true);
-            }
         }
         if (GraphicsContext* context = window.GetGraphicsContext(); context != nullptr)
         {
@@ -156,7 +141,6 @@ namespace Quasar::Sandbox
         {
             renderer->Render(m_Scene);
         }
-        m_ReferenceViews.Update();
     }
 
     void SandboxLayer::OnImGuiRender()
@@ -200,11 +184,6 @@ namespace Quasar::Sandbox
                 DrawSkyOptions();
                 DrawSunOptions();
                 DrawFogOptions();
-                DrawProbeOptions();
-                if (const SceneRenderer* renderer = Application::Get().GetSceneRenderer(); renderer != nullptr)
-                {
-                    m_ReferenceViews.DrawOptions(*m_Assets, m_SkyMap, renderer->GetSettings());
-                }
             }
             ImGui::SeparatorText("Camera");
             if (m_Camera.IsValid())
@@ -328,37 +307,6 @@ namespace Quasar::Sandbox
         ImGui::ColorEdit3("Fog color", &fog.Color.x);
     }
 
-    void SandboxLayer::DrawProbeOptions()
-    {
-        ImGui::SeparatorText("Light probes");
-        if (!m_Probes.IsValid())
-        {
-            ImGui::TextUnformatted("No light probes");
-            return;
-        }
-        if (bool shown = m_Probes.Has<ReflectionProbeComponent>(); ImGui::Checkbox("Reflection probe", &shown))
-        {
-            if (shown)
-            {
-                m_Probes.Add<ReflectionProbeComponent>();
-            }
-            else
-            {
-                m_Probes.Remove<ReflectionProbeComponent>();
-            }
-        }
-        if (m_Probes.Has<ReflectionProbeComponent>())
-        {
-            auto& box = m_Probes.Get<TransformComponent>();
-            ImGui::DragFloat3("Probe center", &box.Position.x, 0.1f);
-            ImGui::DragFloat3("Probe box", &box.Scale.x, 0.1f, 0.1f, 500.0f);
-        }
-        if (SceneRenderer* renderer = Application::Get().GetSceneRenderer(); renderer != nullptr && ImGui::Button("Bake again"))
-        {
-            renderer->BakeLightProbes();
-        }
-    }
-
     void SandboxLayer::OnEvent(Event& event)
     {
         EventDispatcher dispatcher(event);
@@ -414,9 +362,6 @@ namespace Quasar::Sandbox
         FollowSkySun();
 
         m_Fog = m_Scene.CreateEntity("Fog");
-        m_Probes = m_Scene.CreateEntity("Light probes");
-        m_Probes.Get<TransformComponent>().Position = ProbesPosition;
-        m_Probes.Get<TransformComponent>().Scale = ProbesSize;
 
         const bool created = m_TestScene.Create(m_Scene, *m_Assets);
         m_Assets->Save();

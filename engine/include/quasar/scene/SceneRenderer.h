@@ -7,7 +7,6 @@
 
 #include <quasar/asset/AssetManager.h>
 #include <quasar/core/Base.h>
-#include <quasar/renderer/BoundingBox.h>
 #include <quasar/renderer/Camera.h>
 #include <quasar/renderer/Frustum.h>
 #include <quasar/renderer/OcclusionCulling.h>
@@ -16,20 +15,16 @@
 #include <quasar/renderer/api/Pipeline.h>
 #include <quasar/renderer/api/Shader.h>
 #include <quasar/renderer/api/Texture.h>
-#include <quasar/renderer/api/TimestampQuery.h>
 #include <quasar/renderer/effects/AmbientOcclusion.h>
 #include <quasar/renderer/effects/AutoExposure.h>
 #include <quasar/renderer/effects/FullscreenPass.h>
 #include <quasar/renderer/effects/PostProcessing.h>
 #include <quasar/renderer/lighting/FogHistory.h>
-#include <quasar/renderer/lighting/IrradianceVolume.h>
 #include <quasar/renderer/lighting/Lights.h>
-#include <quasar/renderer/lighting/ReflectionProbes.h>
 #include <quasar/renderer/lighting/Shadows.h>
 #include <quasar/renderer/material/Material.h>
 #include <quasar/renderer/mesh/Mesh.h>
 #include <quasar/scene/Scene.h>
-#include <quasar/scene/components/IrradianceVolumeComponent.h>
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
@@ -43,25 +38,6 @@
 
 namespace Quasar
 {
-    /// @brief Settings of the light probes that a SceneRenderer bakes for a scene.
-    struct LightProbeSettings
-    {
-        /// Lights a scene without an IrradianceVolumeComponent with an irradiance volume over the boxes of all its meshes,
-        /// so that any scene, small or large, inside or outside, gets the light that surrounds its meshes without placing a
-        /// box. See IrradianceVolume::Cover().
-        bool AutomaticVolume = true;
-        /// The distance between two probes of the automatic volume, in meters, longer in a scene too large for
-        /// IrradianceVolume::MaxProbes.
-        float Spacing = 2.0f;
-        std::uint32_t Bounces = 2; ///< The bounces of the automatic volume, as IrradianceVolumeComponent::Bounces.
-        /// The time given to the bake at each Render(), in milliseconds, on the processor or on the graphics card,
-        /// whichever is longer. Each Render() bakes at least one probe, and 0 bakes all of them in one Render().
-        float FrameBudget = 4.0f;
-
-        /// @brief Compares all the settings.
-        bool operator==(const LightProbeSettings&) const = default;
-    };
-
     /// @brief Settings of the image of a SceneRenderer.
     struct SceneRendererSettings
     {
@@ -73,7 +49,6 @@ namespace Quasar
         ShadowSettings Shadows{};                    ///< The shadows of the directional light.
         AmbientOcclusionSettings AmbientOcclusion{}; ///< The darkening of the ambient light in corners and creases.
         FogVolumeSettings FogVolume{};               ///< The volume of the fog of the scene, if it has one.
-        LightProbeSettings LightProbes{};            ///< The light probes baked for the scene.
 
         /// Skips the instances hidden behind the depth of the scene, such as the meshes behind a wall, in the lit pass.
         /// See OcclusionCulling.
@@ -93,9 +68,6 @@ namespace Quasar
         std::uint32_t ShadowCasters = 0;  ///< The ones that cast shadows and can be in the view of the light, drawn into the shadow map.
         std::uint32_t Lights = 0;         ///< The point and spot lights.
         std::uint32_t VisibleLights = 0;  ///< The ones whose range can reach the view of the camera, sorted into its clusters.
-        /// The light probes baked by this Render(): the probes of the irradiance volume, once per bounce, and the
-        /// reflection probes, or 0 without a bake.
-        std::uint32_t BakedProbes = 0;
 
         /// @brief Compares all the counts.
         bool operator==(const SceneRendererStatistics&) const = default;
@@ -151,22 +123,11 @@ namespace Quasar
         /// The sky of the first SkyboxComponent that has a map is drawn behind the meshes, instead of the background
         /// color, and lights the scene: see SceneLights::Environment.
         ///
-        /// The first IrradianceVolumeComponent and the ReflectionProbes::MaxProbes ReflectionProbeComponent of smallest
-        /// boxes light the meshes with the light that surrounds them in the scene: see SceneLightProbes. Without an
-        /// IrradianceVolumeComponent, LightProbeSettings::AutomaticVolume places a volume over the meshes, which keeps
-        /// its grid while they stay inside its cells. The probes are baked from the first Render() that finds them, and
-        /// again when they, their boxes or the grid change, or after BakeLightProbes(). A bake draws the scene around
-        /// each probe, with all its meshes and lights and its sky, without the fog, so it is spread over several
-        /// Render(), within LightProbeSettings::FrameBudget, while the meshes keep the previous bake. The reflection
-        /// probes are baked at the end, in one Render(). The light probes do not follow the meshes and the lights that
-        /// move after the bake.
-        ///
         /// The fog of the first FogComponent hides the meshes and the sky, which it treats as endlessly far: see
         /// HeightFog. The background color, drawn without a sky, is not fogged. The volume of the fog blends each frame
         /// with the previous ones, in a FogHistory of the scene renderer: see SceneLights::FogHistory.
         ///
-        /// Each step is a section of the profiler of the graphics context: "Light probes" when they are baked,
-        /// "Gather and cull", "Sort and batch",
+        /// Each step is a section of the profiler of the graphics context: "Gather and cull", "Sort and batch",
         /// "Shadows", "Depth prepass", "Ambient occlusion", "Occlusion culling", "Scene", "Sky", "Auto exposure" when it
         /// is enabled and "Post-processing", which holds a section for each effect. See FrameProfiler.
         /// @param scene The scene.
@@ -179,24 +140,6 @@ namespace Quasar
         /// Without a primary camera, nothing is drawn and an engine error is logged, once until a primary camera is
         /// found again.
         void Render(Scene& scene, Framebuffer* target = nullptr);
-
-        /// @brief Bakes the light probes of the scene again from the next Render(), and places the automatic volume
-        /// again, for example after the meshes or the lights moved, or to draw another scene.
-        void BakeLightProbes()
-        {
-            m_BakeRequested = true;
-            m_AutomaticGrid.reset();
-        }
-
-        /// @brief Returns true while a bake of the light probes is spread over the next Render().
-        bool IsBakingLightProbes() const { return m_Bake.has_value(); }
-
-        /// @brief Returns the irradiance volume of the last bake that ended, or nullptr before it, or without an
-        /// IrradianceVolumeComponent and without LightProbeSettings::AutomaticVolume.
-        const IrradianceVolume* GetIrradianceVolume() const { return m_IrradianceVolume.get(); }
-
-        /// @brief Returns the reflection probes baked for the scene, which hold none without a ReflectionProbeComponent.
-        const ReflectionProbes& GetReflectionProbes() const { return *m_ReflectionProbes; }
 
         /// @brief Returns the auto exposure of the view, for example to reset it after a cut to another place. It follows
         /// the image only with SceneRendererSettings::AutoExposure, from the time between two Render(), and jumps to the
@@ -244,41 +187,7 @@ namespace Quasar
             Scope<FullscreenPass> SkyPass;
             Scope<Quasar::FogHistory> FogHistory;
             Scope<Quasar::OcclusionCulling> OcclusionCulling;
-            Scope<Quasar::ReflectionProbes> ReflectionProbes;
-            Scope<Shader> VisibilityShader;
-            Scope<Pipeline> VisibilityPipeline;
-            Scope<Framebuffer> ProbeRadiance;
-            Scope<Framebuffer> ProbeVisibility;
-            Scope<Framebuffer> ReflectionRadiance;
             Scope<Quasar::AutoExposure> AutoExposure;
-        };
-
-        struct IrradianceSetup
-        {
-            BoundingBox Bounds;
-            IrradianceVolumeComponent Settings;
-
-            bool operator==(const IrradianceSetup&) const = default;
-        };
-
-        struct ProbeSetup
-        {
-            std::optional<IrradianceSetup> Irradiance;
-            std::vector<ReflectionProbe> Reflections;
-
-            bool operator==(const ProbeSetup&) const = default;
-        };
-
-        struct AutomaticGrid
-        {
-            float Spacing = 0.0f;
-            IrradianceGrid Grid;
-        };
-
-        struct ProbeBake
-        {
-            std::uint32_t Bounce = 0;
-            std::uint32_t Probe = 0;
         };
 
         enum class DrawPasses : std::uint8_t
@@ -311,7 +220,7 @@ namespace Quasar
         bool GatherLights(Scene& scene);
         void GatherSky(Scene& scene);
         void GatherFog(Scene& scene);
-        void GatherDrawList(Scene& scene, const Frustum* view, const std::optional<Frustum>& light);
+        void GatherDrawList(Scene& scene, const Frustum& view, const std::optional<Frustum>& light);
         void CullLights(const Frustum& view);
         void BuildBatches();
         static void AddToBatches(std::vector<Batch>& batches, const Batch& object);
@@ -322,16 +231,7 @@ namespace Quasar
         Pipeline* GetPrepassDepth(const Material& material) const;
         Pipeline* GetShadingPipeline(const Pipeline& pipeline);
         void CullOccludedBatches(const Camera& camera);
-        ProbeSetup GatherProbes(Scene& scene);
-        std::optional<IrradianceSetup> PlaceAutomaticVolume(Scene& scene);
-        void UpdateProbes(Scene& scene);
-        void BakeProbes(Scene& scene, ProbeBake& bake);
-        bool BakeIrradiance(const IrradianceSetup& setup, SceneLights& lights, ProbeBake& bake);
-        void CaptureIrradiance(IrradianceVolume& volume, std::uint32_t probe, const SceneLights& lights);
-        std::uint32_t GetBakeLimit();
-        void RenderCapture(const Camera& camera, Framebuffer& target, const SceneLights& lights);
-        void RenderVisibility(const Camera& camera);
-        void RenderSky(const Camera& camera, const SceneEnvironment& sky, Framebuffer& target);
+        void RenderSky(const Camera& camera, const SceneEnvironment& sky);
 
         Renderer* m_Renderer;
         AssetManager* m_Assets;
@@ -346,26 +246,8 @@ namespace Quasar
         Scope<AmbientOcclusion> m_AmbientOcclusion;
         Scope<FogHistory> m_FogHistory;
         Scope<Quasar::OcclusionCulling> m_OcclusionCulling;
-        Scope<IrradianceVolume> m_IrradianceVolume;
-        Scope<IrradianceVolume> m_BakingVolume;
-        Scope<ReflectionProbes> m_ReflectionProbes;
-        Scope<Shader> m_VisibilityShader;
-        Scope<Pipeline> m_VisibilityPipeline;
-        Scope<Framebuffer> m_ProbeRadiance;
-        Scope<Framebuffer> m_ProbeVisibility;
-        Scope<Framebuffer> m_ReflectionRadiance;
         Scope<Quasar::AutoExposure> m_AutoExposure;
         std::optional<std::chrono::steady_clock::time_point> m_LastExposure;
-        ProbeSetup m_BakedProbes;
-        bool m_BakeRequested = false;
-        std::uint32_t m_BakedProbeCount = 0;
-        std::optional<ProbeBake> m_Bake;
-        std::optional<AutomaticGrid> m_AutomaticGrid;
-        Scope<TimestampQuery> m_BakeStart;
-        Scope<TimestampQuery> m_BakeEnd;
-        std::uint32_t m_MeasuredProbes = 0;
-        double m_MeasuredCpuMilliseconds = 0.0;
-        double m_BakeProbesPerFrame = 1.0;
         std::vector<Scope<Pipeline>> m_ShadingPipelines;
         Scope<Shader> m_SkyShader;
         Scope<Pipeline> m_SkyPipeline;

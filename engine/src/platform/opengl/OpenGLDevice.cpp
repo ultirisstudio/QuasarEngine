@@ -35,7 +35,6 @@ namespace Quasar
             return {.TextureSize = ReadLimit(GL_MAX_TEXTURE_SIZE),
                     .CubeTextureSize = ReadLimit(GL_MAX_CUBE_MAP_TEXTURE_SIZE),
                     .Texture3DSize = ReadLimit(GL_MAX_3D_TEXTURE_SIZE),
-                    .ArrayTextureLayers = ReadLimit(GL_MAX_ARRAY_TEXTURE_LAYERS),
                     .RenderbufferSize = ReadLimit(GL_MAX_RENDERBUFFER_SIZE),
                     .ColorAttachments = ReadLimit(GL_MAX_COLOR_ATTACHMENTS),
                     .Samples = ReadLimit(GL_MAX_SAMPLES),

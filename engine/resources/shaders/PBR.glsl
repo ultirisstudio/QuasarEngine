@@ -164,10 +164,8 @@ void main()
     float occlusion = screenOcclusion * mix(1.0, texture(u_OcclusionMap, texCoord).r, u_OcclusionStrength);
     vec3 reflected = reflect(-surface.ToCamera, surface.Normal);
     float horizon = min(1.0 + dot(reflected, geometric), 1.0);
-    vec3 ambient = GetAmbientDiffuse(v_Position, surface.Normal);
-    vec3 diffuse = surface.DiffuseColor * (1.0 - specularColor) * ambient * occlusion;
-    vec3 specular = GetAmbientReflection(v_Position, mix(reflected, surface.Normal, surface.Roughness * surface.Roughness), surface.PerceptualRoughness,
-                                         GetEnvironmentVisibility(ambient, surface.Normal)) *
+    vec3 diffuse = surface.DiffuseColor * (1.0 - specularColor) * GetEnvironmentDiffuse(surface.Normal) * occlusion;
+    vec3 specular = GetEnvironmentReflection(mix(reflected, surface.Normal, surface.Roughness * surface.Roughness), surface.PerceptualRoughness) *
                     specularColor * surface.EnergyCompensation * (GetSpecularOcclusion(surface.NormalDotView, occlusion, surface.Roughness) * horizon * horizon);
     vec3 emission = SrgbToLinear(u_Emissive) * u_EmissiveIntensity * texture(u_EmissiveMap, texCoord).rgb;
 

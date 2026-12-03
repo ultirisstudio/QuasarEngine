@@ -171,11 +171,6 @@ namespace Quasar
         std::uint32_t Size = 1;                        ///< The width and the height of each face, in pixels.
         TextureFormat Format = TextureFormat::Rgba16F; ///< The format of the pixels, Rgba16F for the light of a sky.
         bool Mipmaps = true;                           ///< Keeps smaller copies of the faces. See TextureCube::GenerateMipmaps().
-
-        /// The number of cubes. Above 1, the texture is an array of cubes, which the shaders read with a
-        /// `samplerCubeArray` at `vec4(direction, cube)`, and whose `imageCubeArray` holds the 6 faces of each cube in
-        /// turn. A cube is usually filled with TextureCube::CopyFrom().
-        std::uint32_t Layers = 1;
     };
 
     /// @brief An image on the 6 faces of a cube, which the shaders read in a direction with a `samplerCube`, for example
@@ -197,30 +192,19 @@ namespace Quasar
         TextureCube& operator=(TextureCube&&) = delete;
 
         /// @brief Returns true if a cube texture can be created from the specification, whatever the graphics API. Its
-        /// size and its number of layers must not be 0. The reason a specification is refused is logged as an engine
-        /// error.
+        /// size must not be 0. The reason a specification is refused is logged as an engine error.
         static bool IsValid(const TextureCubeSpecification& specification);
 
-        /// @brief Makes the next draws and dispatches read the texture from a `layout(binding = N) uniform samplerCube`,
-        /// or `samplerCubeArray` with several TextureCubeSpecification::Layers.
+        /// @brief Makes the next draws and dispatches read the texture from a `layout(binding = N) uniform samplerCube`.
         /// @param slot The N of the sampler. A slot that the graphics API does not have is refused with an engine error.
         virtual void Bind(std::uint32_t slot) = 0;
 
         /// @brief Makes the next dispatches write the 6 faces of one level of the texture into a
-        /// `layout(binding = N, rgba16f) writeonly uniform imageCube`, whose format matches the one of the texture, or
-        /// `imageCubeArray` with several TextureCubeSpecification::Layers.
+        /// `layout(binding = N, rgba16f) writeonly uniform imageCube`, whose format matches the one of the texture.
         /// @param unit The N of the image. A unit that the graphics API does not have is refused with an engine error.
         /// @param level The level, 0 for the full size. A level that the texture does not have is refused with an engine
         /// error, and so is a texture of format TextureFormat::Srgba8, which the shaders cannot write.
         virtual void BindImage(std::uint32_t unit, std::uint32_t level) = 0;
-
-        /// @brief Copies all the levels of a cube texture into one cube of this texture, for example to gather the
-        /// reflections of several places into one array.
-        /// @param source The cube texture, of one layer and of the same size, format and number of levels. Another one is
-        /// refused with an engine error, and nothing is copied.
-        /// @param layer The cube that receives the copy. A cube that the texture does not have is refused with an engine
-        /// error.
-        virtual void CopyFrom(const TextureCube& source, std::uint32_t layer) = 0;
 
         /// @brief Computes the smaller levels from the full size one, once its faces are written. It does nothing
         /// without mipmaps.
@@ -230,8 +214,7 @@ namespace Quasar
         /// It waits for the graphics card, so it is meant for loading, not for each frame.
         /// @param level The level, 0 for the full size.
         /// @return The red, green, blue and alpha of the pixels of the 6 faces one after the other, each face from its
-        /// first row, cube after cube, or nothing if the texture does not have the level. The reason is logged as an
-        /// engine error.
+        /// first row, or nothing if the texture does not have the level. The reason is logged as an engine error.
         virtual std::vector<glm::vec4> Read(std::uint32_t level) const = 0;
 
         /// @brief Returns the specification of the texture.

@@ -93,7 +93,12 @@ namespace Quasar
     void PostProcessStack::Apply(const Framebuffer& scene, Framebuffer* target, const Camera& camera, float exposure, Tonemapping tonemapping,
                                  StorageBuffer* autoExposure)
     {
-        PostProcessInput input{.Source = &scene, .Scene = &scene, .View = &camera, .Size = {scene.GetSpecification().Width, scene.GetSpecification().Height}};
+        PostProcessInput input{.Source = &scene,
+                               .Scene = &scene,
+                               .View = &camera,
+                               .Size = {scene.GetSpecification().Width, scene.GetSpecification().Height},
+                               .Exposure = exposure,
+                               .AutoExposure = autoExposure};
 
         GatherEnabled(PostProcessStage::BeforeToneMapping);
         const Framebuffer* linear = ApplyStage(input, m_LinearBuffers, 0, false, nullptr);
@@ -112,6 +117,8 @@ namespace Quasar
             m_ToneMapper->Apply(*linear, &display, exposure, tonemapping, autoExposure);
         }
         input.Source = &display;
+        input.Exposure = 1.0f;
+        input.AutoExposure = nullptr;
         ApplyStage(input, m_DisplayBuffers, 1, true, target);
     }
 }
