@@ -56,7 +56,6 @@ namespace Quasar
 
         void Bind(std::uint32_t slot) override;
         void BindImage(std::uint32_t unit, std::uint32_t level) override;
-        void CopyFrom(const TextureCube& source, std::uint32_t layer) override;
         void GenerateMipmaps() override;
         std::vector<glm::vec4> Read(std::uint32_t level) const override;
 
