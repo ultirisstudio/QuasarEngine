@@ -99,7 +99,7 @@ namespace Quasar
         }
 
         Entry entry{.Name = std::move(name), .Shader = std::move(shader), .Pipeline = std::move(pipeline)};
-        if (definition.CutoutDepthShader && !AddCutoutDepth(entry, *definition.CutoutDepthShader))
+        if (definition.DepthShader && !AddDepth(entry, *definition.DepthShader))
         {
             return nullptr;
         }
@@ -109,22 +109,22 @@ namespace Quasar
         return added;
     }
 
-    bool PipelineLibrary::AddCutoutDepth(Entry& entry, const ShaderSpecification& shader) const
+    bool PipelineLibrary::AddDepth(Entry& entry, const ShaderSpecification& shader) const
     {
-        entry.CutoutShader = m_Context->CreateShader(shader);
-        if (entry.CutoutShader == nullptr)
+        entry.DepthShader = m_Context->CreateShader(shader);
+        if (entry.DepthShader == nullptr)
         {
-            QUASAR_ENGINE_ERROR("Cannot add the pipeline '{}': the shader of its cut out depth cannot be created", entry.Name);
+            QUASAR_ENGINE_ERROR("Cannot add the pipeline '{}': the shader of its depth cannot be created", entry.Name);
             return false;
         }
         for (const CullMode culling : {CullMode::None, CullMode::Back, CullMode::Front})
         {
-            Scope<Quasar::Pipeline>& depth = entry.CutoutDepth.at(static_cast<std::size_t>(culling));
+            Scope<Quasar::Pipeline>& depth = entry.Depth.at(static_cast<std::size_t>(culling));
             depth = m_Context->CreatePipeline(
-                {.Shader = entry.CutoutShader.get(), .Culling = culling, .AlphaToCoverage = entry.Pipeline->GetSpecification().AlphaToCoverage});
+                {.Shader = entry.DepthShader.get(), .Culling = culling, .AlphaToCoverage = entry.Pipeline->GetSpecification().AlphaToCoverage});
             if (depth == nullptr)
             {
-                QUASAR_ENGINE_ERROR("Cannot add the pipeline '{}': the pipelines of its cut out depth cannot be created", entry.Name);
+                QUASAR_ENGINE_ERROR("Cannot add the pipeline '{}': the pipelines of its depth cannot be created", entry.Name);
                 return false;
             }
         }
@@ -139,13 +139,13 @@ namespace Quasar
             std::string_view Shader;
             PipelineDefinition (*GetDefinition)(ShaderSpecification);
             CullMode Culling;
-            const char* CutoutDepthShader = nullptr;
+            const char* DepthShader = nullptr;
         };
         const std::array<DefaultPipeline, 4> defaults{
             {{.Name = Unlit, .Shader = Unlit, .GetDefinition = &GetUnlitDefinition, .Culling = CullMode::Back},
              {.Name = BlinnPhong, .Shader = BlinnPhong, .GetDefinition = &GetBlinnPhongDefinition, .Culling = CullMode::Back},
-             {.Name = Pbr, .Shader = Pbr, .GetDefinition = &GetPbrDefinition, .Culling = CullMode::Back, .CutoutDepthShader = "PBRDepth"},
-             {.Name = PbrDoubleSided, .Shader = Pbr, .GetDefinition = &GetPbrDefinition, .Culling = CullMode::None, .CutoutDepthShader = "PBRDepth"}}};
+             {.Name = Pbr, .Shader = Pbr, .GetDefinition = &GetPbrDefinition, .Culling = CullMode::Back, .DepthShader = "PBRDepth"},
+             {.Name = PbrDoubleSided, .Shader = Pbr, .GetDefinition = &GetPbrDefinition, .Culling = CullMode::None, .DepthShader = "PBRDepth"}}};
 
         bool added = true;
         for (const DefaultPipeline& pipeline : defaults)
@@ -158,11 +158,11 @@ namespace Quasar
             }
             PipelineDefinition definition = pipeline.GetDefinition(std::move(*shader));
             definition.State.Culling = pipeline.Culling;
-            if (pipeline.CutoutDepthShader != nullptr)
+            if (pipeline.DepthShader != nullptr)
             {
                 definition.State.AlphaToCoverage = true;
-                definition.CutoutDepthShader = ReadEngineShader(pipeline.CutoutDepthShader);
-                if (!definition.CutoutDepthShader)
+                definition.DepthShader = ReadEngineShader(pipeline.DepthShader);
+                if (!definition.DepthShader)
                 {
                     added = false;
                     continue;
@@ -179,10 +179,10 @@ namespace Quasar
         return entry != nullptr ? entry->Pipeline.get() : nullptr;
     }
 
-    Pipeline* PipelineLibrary::GetCutoutDepth(const Pipeline& pipeline, CullMode culling) const
+    Pipeline* PipelineLibrary::GetDepth(const Pipeline& pipeline, CullMode culling) const
     {
         const auto entry = std::ranges::find_if(m_Entries, [&pipeline](const Entry& candidate) { return candidate.Pipeline.get() == &pipeline; });
-        return entry != m_Entries.end() ? entry->CutoutDepth.at(static_cast<std::size_t>(culling)).get() : nullptr;
+        return entry != m_Entries.end() ? entry->Depth.at(static_cast<std::size_t>(culling)).get() : nullptr;
     }
 
     Scope<Material> PipelineLibrary::CreateMaterial(std::string_view name) const

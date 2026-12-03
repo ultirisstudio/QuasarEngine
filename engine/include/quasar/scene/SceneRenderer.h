@@ -104,6 +104,15 @@ namespace Quasar
     class SceneRenderer
     {
     public:
+        /// The color attachment of the framebuffer of the scene, see GetSceneFramebuffer(), where the depth prepass
+        /// writes the surface of each pixel: the normal of the surface in the space of the camera in xyz, facing the
+        /// camera, and its perceptual roughness in w. The pixels without a surface, such as the sky and the blended meshes,
+        /// hold a normal of length 0 and a roughness of 1. The materials whose pipeline has a
+        /// PipelineDefinition::DepthShader write their own surface, and the others the normal of their vertices with a
+        /// roughness of 1. With several samples per pixel, the samples of each pixel are blended when it is read, so a
+        /// reader normalizes the normal again. The effects in screen space, such as the AmbientOcclusion, read it.
+        static constexpr std::uint32_t SurfaceAttachment = 1;
+
         /// @brief Creates a scene renderer that draws with a renderer and gives the materials and the skies of the
         /// components from an asset manager, which must both outlive it.
         /// @return The scene renderer, or nullptr if the shaders of its shadows or of its tone mapping cannot be read from
@@ -163,8 +172,9 @@ namespace Quasar
         /// disable them.
         PostProcessStack& GetPostProcessing() const { return *m_PostProcessing; }
 
-        /// @brief Returns the framebuffer where the scene is drawn in linear colors, before the post-processing. A Render()
-        /// with other SceneRendererSettings::Samples replaces it, so it should not be kept.
+        /// @brief Returns the framebuffer where the scene is drawn in linear colors, before the post-processing, in its
+        /// first color attachment. Its attachment SurfaceAttachment holds the surface drawn by the depth prepass. A
+        /// Render() with other SceneRendererSettings::Samples replaces it, so it should not be kept.
         const Framebuffer& GetSceneFramebuffer() const { return *m_SceneFramebuffer; }
 
         /// @brief Returns the framebuffer where the depth of the scene is drawn from the directional light.
@@ -189,6 +199,7 @@ namespace Quasar
             Scope<Framebuffer> SceneFramebuffer;
             Scope<Shader> ShadowShader;
             Scope<Pipeline> ShadowPipeline;
+            Scope<Shader> SurfaceShader;
             std::array<Scope<Pipeline>, 3> DepthPipelines;
             Scope<Framebuffer> ShadowMap;
             Scope<Framebuffer> DepthPrepass;
@@ -252,6 +263,7 @@ namespace Quasar
         Scope<Framebuffer> m_SceneFramebuffer;
         Scope<Shader> m_ShadowShader;
         Scope<Pipeline> m_ShadowPipeline;
+        Scope<Shader> m_SurfaceShader;
         std::array<Scope<Pipeline>, 3> m_DepthPipelines;
         Scope<Framebuffer> m_ShadowMap;
         Scope<Framebuffer> m_DepthPrepass;

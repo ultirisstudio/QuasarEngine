@@ -45,6 +45,9 @@ namespace Quasar
     {
         constexpr std::uint32_t NoGroup = std::numeric_limits<std::uint32_t>::max();
         constexpr float MaxExposureStep = 0.25f;
+        constexpr std::array<std::uint32_t, 2> PrepassAttachments{0, SceneRenderer::SurfaceAttachment};
+        constexpr std::array<std::uint32_t, 1> ShadingAttachments{0};
+        constexpr glm::vec4 NoSurface{0.0f, 0.0f, 0.0f, 1.0f};
 
         bool IsPrepassed(const PipelineSpecification& pipeline)
         {
@@ -82,8 +85,8 @@ namespace Quasar
     SceneRenderer::SceneRenderer(Renderer& renderer, AssetManager& assets, Resources resources, const SceneRendererSettings& settings)
         : m_Renderer(&renderer), m_Assets(&assets), m_Settings(settings), m_PostProcessing(std::move(resources.PostProcessing)),
           m_SceneFramebuffer(std::move(resources.SceneFramebuffer)), m_ShadowShader(std::move(resources.ShadowShader)),
-          m_ShadowPipeline(std::move(resources.ShadowPipeline)), m_DepthPipelines(std::move(resources.DepthPipelines)),
-          m_ShadowMap(std::move(resources.ShadowMap)), m_DepthPrepass(std::move(resources.DepthPrepass)),
+          m_ShadowPipeline(std::move(resources.ShadowPipeline)), m_SurfaceShader(std::move(resources.SurfaceShader)),
+          m_DepthPipelines(std::move(resources.DepthPipelines)), m_ShadowMap(std::move(resources.ShadowMap)), m_DepthPrepass(std::move(resources.DepthPrepass)),
           m_AmbientOcclusion(std::move(resources.AmbientOcclusion)), m_FogHistory(std::move(resources.FogHistory)),
           m_OcclusionCulling(std::move(resources.OcclusionCulling)), m_AutoExposure(std::move(resources.AutoExposure)),
           m_SkyVisibility(std::move(resources.SkyVisibility)), m_SkyShader(std::move(resources.SkyShader)), m_SkyPipeline(std::move(resources.SkyPipeline)),
@@ -100,10 +103,14 @@ namespace Quasar
         if (resources.ShadowShader != nullptr)
         {
             resources.ShadowPipeline = context.CreatePipeline({.Shader = resources.ShadowShader.get(), .Culling = CullMode::None});
+        }
+        resources.SurfaceShader = LoadEngineShader(context, "SurfaceDepth");
+        if (resources.SurfaceShader != nullptr)
+        {
             for (const CullMode culling : {CullMode::None, CullMode::Back, CullMode::Front})
             {
                 resources.DepthPipelines.at(static_cast<std::size_t>(culling)) =
-                    context.CreatePipeline({.Shader = resources.ShadowShader.get(), .Culling = culling});
+                    context.CreatePipeline({.Shader = resources.SurfaceShader.get(), .Culling = culling});
             }
         }
         resources.SkyShader = LoadEngineShader(context, "Skybox");
@@ -113,8 +120,8 @@ namespace Quasar
                 {.Shader = resources.SkyShader.get(), .DepthWrite = false, .Compare = DepthCompare::LessOrEqual, .Culling = CullMode::None});
         }
         resources.SkyPass = FullscreenPass::Create(context);
-        resources.SceneFramebuffer =
-            context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Rgba16F, FramebufferFormat::Depth32F}});
+        resources.SceneFramebuffer = context.CreateFramebuffer(
+            {.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Rgba16F, FramebufferFormat::Rgba16F, FramebufferFormat::Depth32F}});
         resources.ShadowMap = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Depth32F}});
         resources.DepthPrepass = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Depth32F}});
         resources.AmbientOcclusion = AmbientOcclusion::Create(context);
@@ -299,6 +306,7 @@ namespace Quasar
         const Material* lastMaterial = nullptr;
         bool cutout = false;
         Pipeline* depth = nullptr;
+        bool depthOfMaterial = false;
         for (const DrawKey& key : m_DrawOrder)
         {
             if (key.Material != lastMaterial)
@@ -306,6 +314,8 @@ namespace Quasar
                 lastMaterial = key.Material;
                 cutout = GetCutoutDepth(*key.Material, CullMode::None) != nullptr;
                 depth = GetPrepassDepth(*key.Material);
+                depthOfMaterial =
+                    depth != nullptr && std::ranges::none_of(m_DepthPipelines, [depth](const Scope<Pipeline>& generic) { return generic.get() == depth; });
             }
             const std::optional<PlacedObject> object = m_Renderer->PlaceObject(m_DrawList[key.Item]);
             if (!object)
@@ -318,7 +328,7 @@ namespace Quasar
                 if (depth != nullptr)
                 {
                     AddToBatches(m_PrepassBatches,
-                                 {.Mesh = key.Mesh, .Material = cutout ? key.Material : nullptr, .Depth = depth, .First = *object, .Count = 1});
+                                 {.Mesh = key.Mesh, .Material = depthOfMaterial ? key.Material : nullptr, .Depth = depth, .First = *object, .Count = 1});
                 }
                 ++m_Statistics.VisibleObjects;
             }
@@ -347,7 +357,7 @@ namespace Quasar
         {
             return nullptr;
         }
-        return m_Assets->GetPipelines().GetCutoutDepth(*material.GetSpecification().Pipeline, culling);
+        return m_Assets->GetPipelines().GetDepth(*material.GetSpecification().Pipeline, culling);
     }
 
     void SceneRenderer::AddToBatches(std::vector<Batch>& batches, const Batch& object)
@@ -490,6 +500,8 @@ namespace Quasar
     void SceneRenderer::RenderDepthPrepass(const Camera& camera)
     {
         const ProfilerSection section(&m_Renderer->GetContext().GetProfiler(), "Depth prepass");
+        m_SceneFramebuffer->SetDrawAttachments(PrepassAttachments);
+        m_SceneFramebuffer->ClearColor(SurfaceAttachment, NoSurface);
         m_SceneFramebuffer->ClearDepthStencil();
         m_Renderer->BeginScene(camera, m_SceneFramebuffer.get(), SceneLights{.Directional = std::nullopt});
         for (const Batch& batch : m_PrepassBatches)
@@ -504,6 +516,7 @@ namespace Quasar
             }
         }
         m_Renderer->EndScene();
+        m_SceneFramebuffer->SetDrawAttachments(ShadingAttachments);
         m_SceneFramebuffer->CopyDepth(*m_DepthPrepass);
     }
 
@@ -514,9 +527,9 @@ namespace Quasar
         {
             return nullptr;
         }
-        if (Pipeline* cutout = GetCutoutDepth(material, pipeline.Culling); cutout != nullptr)
+        if (Pipeline* depth = m_Assets->GetPipelines().GetDepth(*material.GetSpecification().Pipeline, pipeline.Culling); depth != nullptr)
         {
-            return cutout;
+            return depth;
         }
         return m_DepthPipelines.at(static_cast<std::size_t>(pipeline.Culling)).get();
     }

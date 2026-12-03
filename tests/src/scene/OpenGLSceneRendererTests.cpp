@@ -1,4 +1,5 @@
 #include "helpers/LogHelpers.h"
+#include "helpers/MathHelpers.h"
 #include "helpers/NullWindow.h"
 #include "helpers/RenderHelpers.h"
 
@@ -775,6 +776,96 @@ namespace
 
     constexpr Color Shadowed{89, 89, 89, 255};
     constexpr Color White{255, 255, 255, 255};
+}
+
+namespace
+{
+    constexpr std::string_view TwoOutputsShader = R"(
+#type vertex
+#version 450 core
+#extension GL_ARB_shader_draw_parameters : require
+layout(location = 0) in vec3 a_Position;
+
+layout(std140, binding = 0) uniform Camera
+{
+    mat4 u_ViewProjection;
+    mat4 u_View;
+    mat4 u_Projection;
+    vec4 u_CameraPosition;
+};
+
+struct ObjectData
+{
+    mat4 Model;
+    mat3 NormalMatrix;
+};
+
+layout(std430, binding = 2) readonly buffer Objects
+{
+    ObjectData u_Objects[];
+};
+
+invariant gl_Position;
+
+void main()
+{
+    gl_Position = u_ViewProjection * (u_Objects[gl_BaseInstanceARB + gl_InstanceID].Model * vec4(a_Position, 1.0));
+}
+
+#type fragment
+#version 450 core
+layout(location = 0) out vec4 o_Color;
+layout(location = 1) out vec4 o_Other;
+
+void main()
+{
+    o_Color = vec4(0.0, 1.0, 0.0, 1.0);
+    o_Other = vec4(5.0);
+}
+)";
+}
+
+TEST_CASE("The depth prepass writes the normal and the roughness of each surface, which the shading leaves as they are")
+{
+    const TestHelpers::ScopedLog log;
+    Fixture fixture;
+    REQUIRE(fixture.GetPipelines().AddDefaults());
+    const auto pbr = [&fixture](std::string_view pipeline, float roughness)
+    {
+        const MaterialHandle material = fixture.Own(fixture.GetPipelines().CreateMaterial(pipeline));
+        fixture.GetMaterial(material).SetFloat("Roughness", roughness);
+        return material;
+    };
+    fixture.AddQuad(pbr(Quasar::PipelineLibrary::Pbr, 0.7f), {.Position = {-0.5f, 0.0f, 0.0f}, .Scale = {1.0f, 2.0f, 1.0f}});
+    fixture.AddQuad(pbr(Quasar::PipelineLibrary::PbrDoubleSided, 0.3f),
+                    {.Position = {0.5f, 0.5f, 0.0f}, .Rotation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f))});
+    fixture.AddQuad(fixture.GetRed(), {.Position = {0.75f, -0.75f, 0.0f}, .Scale = glm::vec3(0.5f)});
+    const std::optional<Quasar::ShaderSpecification> twoOutputs = Quasar::ShaderSpecification::Parse("Two outputs", TwoOutputsShader);
+    REQUIRE(twoOutputs.has_value());
+    REQUIRE(fixture.GetPipelines().Add("Two outputs", {.Shader = *twoOutputs}) != nullptr);
+    fixture.AddQuad(fixture.Own(fixture.GetPipelines().CreateMaterial("Two outputs")), {.Position = {0.75f, 0.75f, 0.1f}, .Scale = glm::vec3(0.5f)});
+    Quasar::Camera camera = Fixture::CreateCamera();
+    camera.SetPosition({0.0f, 0.0f, 1.0f});
+    fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
+
+    const Quasar::Framebuffer& scene = fixture.GetSceneRenderer().GetSceneFramebuffer();
+    REQUIRE(scene.GetSpecification().Attachments.size() == 3);
+    CHECK(scene.GetSpecification().Attachments.at(Quasar::SceneRenderer::SurfaceAttachment) == Quasar::FramebufferFormat::Rgba16F);
+    const auto read = [&scene](int x, int y)
+    {
+        glm::vec4 surface(0.0f);
+        const auto texture = static_cast<GLuint>(scene.GetImGuiTexture(Quasar::SceneRenderer::SurfaceAttachment));
+        glGetTextureSubImage(texture, 0, x, y, 0, 1, 1, 1, GL_RGBA, GL_FLOAT, sizeof(surface), &surface);
+        return surface;
+    };
+    CHECK(TestHelpers::IsNear(read(1, 4), {0.0f, 0.0f, 1.0f, 0.7f}, 1e-2f));
+    CHECK(TestHelpers::IsNear(read(5, 5), {0.0f, 0.0f, 1.0f, 0.3f}, 1e-2f));
+    CHECK(TestHelpers::IsNear(read(7, 0), {0.0f, 0.0f, 1.0f, 1.0f}, 2e-3f));
+    CHECK(read(5, 2) == glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    CHECK(IsNear(fixture.ReadColor(7, 7), Red));
+    CHECK(TestHelpers::IsNear(read(7, 7), {0.0f, 0.0f, 1.0f, 1.0f}, 2e-3f));
+    CHECK(IsNear(fixture.ReadColor(7, 0), {0, 255, 0, 255}));
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
 TEST_CASE("A roof hides the sky from the places below it: its light, its reflections and the light of the fog")
