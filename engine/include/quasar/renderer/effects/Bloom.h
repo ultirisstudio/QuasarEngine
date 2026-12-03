@@ -23,7 +23,9 @@ namespace Quasar
     /// @brief Settings of a Bloom.
     struct BloomSettings
     {
-        float Threshold = 1.0f; ///< The linear brightness from which a pixel glows. 0 makes every pixel glow.
+        /// The brightness from which a pixel glows, once multiplied by the exposure of the tone mapping, so 1 is the
+        /// white of the screen before the tonemapping. 0 makes every pixel glow.
+        float Threshold = 1.0f;
         float SoftKnee = 0.5f;  ///< From 0, which cuts sharply at the threshold, to 1, which fades the glow in below it.
         float Intensity = 0.1f; ///< The share of the glow added to the image. 0 adds nothing.
         float Radius = 1.0f;    ///< The spread of the glow. Above 2, the glow shows blocks.
@@ -31,10 +33,11 @@ namespace Quasar
 
     /// @brief Makes the bright parts of an image glow over their surroundings, like a camera lens or the eye.
     ///
-    /// The effect runs before the tone mapping, on linear colors. The parts brighter than BloomSettings::Threshold are
-    /// blurred at 6 sizes, from half the image down, and the blur is added to the image. This is the method of Call of
-    /// Duty: Advanced Warfare (Jimenez, 2014): a 13 samples filter halves the image at each step, then a 3 x 3 tent
-    /// filter brings each step back up. The first step weights each sample by its brightness, so that one very bright
+    /// The effect runs before the tone mapping, on linear colors. The parts brighter than BloomSettings::Threshold, once
+    /// multiplied by PostProcessInput::Exposure and PostProcessInput::AutoExposure, are blurred at 6 sizes, from half the
+    /// image down, and the blur is added to the image. The same parts glow in a dark scene and in a bright one, whatever
+    /// the exposure. This is the method of Call of Duty: Advanced Warfare (Jimenez, 2014): a 13 samples filter halves the
+    /// image at each step, then a 3 x 3 tent filter brings each step back up. The first step weights each sample by its brightness, so that one very bright
     /// pixel does not flicker.
     class Bloom final : public PostProcessEffect
     {

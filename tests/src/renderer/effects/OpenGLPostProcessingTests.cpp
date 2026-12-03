@@ -6,6 +6,7 @@
 #include <quasar/core/Window.h>
 #include <quasar/log/MemoryLogSink.h>
 #include <quasar/renderer/Camera.h>
+#include <quasar/renderer/api/Buffer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/api/Pipeline.h>
@@ -226,6 +227,25 @@ TEST_CASE("The effects after the tone mapping run on the sRGB colors of the scre
     GLint framebuffer = -1;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer);
     CHECK(framebuffer == 0);
+    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
+}
+
+TEST_CASE("The effects before the tone mapping get its exposure, and the effects after it get none")
+{
+    const TestHelpers::ScopedLog log;
+    const Fixture fixture;
+    LinearEffect* linear = fixture.Add("Linear", PostProcessStage::BeforeToneMapping, 1.0f, 0.0f);
+    LinearEffect* display = fixture.Add("Display", PostProcessStage::AfterToneMapping, 1.0f, 0.0f);
+    REQUIRE(linear != nullptr);
+    REQUIRE(display != nullptr);
+    const Quasar::Scope<Quasar::StorageBuffer> exposure = fixture.GetContext().CreateStorageBuffer(sizeof(float), 0);
+    REQUIRE(exposure != nullptr);
+
+    fixture.GetStack().Apply(fixture.GetScene(), &fixture.GetTarget(), fixture.GetCamera(), 3.0f, Quasar::Tonemapping::None, exposure.get());
+    CHECK(linear->GetLastInput().Exposure == 3.0f);
+    CHECK(linear->GetLastInput().AutoExposure == exposure.get());
+    CHECK(display->GetLastInput().Exposure == 1.0f);
+    CHECK(display->GetLastInput().AutoExposure == nullptr);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
