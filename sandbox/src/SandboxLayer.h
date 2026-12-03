@@ -1,7 +1,6 @@
 #pragma once
 
 #include "EntitiesPanel.h"
-#include "ReferenceViews.h"
 #include "TestScene.h"
 
 #include <quasar/asset/AssetHandle.h>
@@ -60,7 +59,6 @@ namespace Quasar::Sandbox
         FlyCameraController m_CameraController;
         PerformanceMonitor m_Performance;
         EntitiesPanel m_EntitiesPanel;
-        ReferenceViews m_ReferenceViews;
         AssetManager* m_Assets = nullptr;
         AssetHandle<Environment> m_SkyMap;
         std::string m_ModelFile = "models/";

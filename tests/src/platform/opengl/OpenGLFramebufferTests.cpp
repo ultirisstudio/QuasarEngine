@@ -8,7 +8,6 @@
 #include <quasar/core/Layer.h>
 #include <quasar/core/Window.h>
 #include <quasar/log/MemoryLogSink.h>
-#include <quasar/renderer/Image.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/api/Shader.h>
@@ -22,8 +21,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -32,7 +29,6 @@
 
 using Quasar::FramebufferFormat;
 using Quasar::FramebufferSpecification;
-using TestHelpers::Color;
 
 namespace
 {
@@ -451,54 +447,4 @@ TEST_CASE("A framebuffer has attachments of one channel, of 8 bits from 0 to 1 o
     CHECK(framebuffer->GetSpecification().Attachments == std::vector{FramebufferFormat::Red8, FramebufferFormat::Red32F});
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
-}
-
-TEST_CASE("A color attachment is read as an image from its top row, after the resolve of its samples")
-{
-    const TestHelpers::ScopedLog log;
-    const Quasar::Scope<Quasar::Window> window = TestHelpers::CreateWindowWithContext();
-    REQUIRE(window != nullptr);
-    Quasar::GraphicsContext& context = *window->GetGraphicsContext();
-    const Quasar::Scope<Quasar::Framebuffer> framebuffer =
-        context.CreateFramebuffer({.Width = 3,
-                                   .Height = 2,
-                                   .Attachments = {Quasar::FramebufferFormat::Rgba8, Quasar::FramebufferFormat::Rgba16F, Quasar::FramebufferFormat::RedInteger},
-                                   .Samples = 4});
-    REQUIRE(framebuffer != nullptr);
-    framebuffer->ClearColor(0, {0.0f, 0.0f, 1.0f, 1.0f});
-    framebuffer->ClearColor(1, {2.0f, 0.5f, -1.0f, 1.0f});
-    framebuffer->Bind();
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(0, 1, 3, 1);
-    constexpr std::array<GLfloat, 4> red{1.0f, 0.0f, 0.0f, 1.0f};
-    glClearBufferfv(GL_COLOR, 0, red.data());
-    glDisable(GL_SCISSOR_TEST);
-    framebuffer->Unbind();
-
-    const std::optional<Quasar::Image> image = framebuffer->ReadImage(0);
-    REQUIRE(image.has_value());
-    CHECK(image->Width == 3);
-    CHECK(image->Height == 2);
-    REQUIRE(image->Pixels.size() == std::size_t{3} * 2 * 4);
-    const auto pixel = [&image](std::size_t x, std::size_t y)
-    {
-        const std::size_t first = ((y * image->Width) + x) * 4;
-        return Color{std::to_integer<int>(image->Pixels[first]), std::to_integer<int>(image->Pixels[first + 1]), std::to_integer<int>(image->Pixels[first + 2]),
-                     std::to_integer<int>(image->Pixels[first + 3])};
-    };
-    CHECK(pixel(0, 0) == Color{255, 0, 0, 255});
-    CHECK(pixel(2, 0) == Color{255, 0, 0, 255});
-    CHECK(pixel(1, 1) == Color{0, 0, 255, 255});
-    const std::optional<Quasar::Image> bright = framebuffer->ReadImage(1);
-    REQUIRE(bright.has_value());
-    CHECK(std::to_integer<int>(bright->Pixels[0]) == 255);
-    CHECK(std::abs(std::to_integer<int>(bright->Pixels[1]) - 128) <= 1);
-    CHECK(std::to_integer<int>(bright->Pixels[2]) == 0);
-    CHECK(glGetError() == GL_NO_ERROR);
-    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
-
-    const TestHelpers::ScopedLog refused;
-    CHECK_FALSE(framebuffer->ReadImage(2).has_value());
-    CHECK_FALSE(framebuffer->ReadImage(3).has_value());
-    CHECK(TestHelpers::CountErrors() == 2);
 }

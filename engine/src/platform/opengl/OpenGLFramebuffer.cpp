@@ -246,26 +246,6 @@ namespace Quasar
         return value;
     }
 
-    std::optional<Image> OpenGLFramebuffer::ReadImage(std::uint32_t attachment) const
-    {
-        const std::optional<std::size_t> index = FindColor(attachment, false, "read an image from");
-        if (!index)
-        {
-            return std::nullopt;
-        }
-        const FramebufferSpecification& specification = GetSpecification();
-        const std::size_t row = std::size_t{specification.Width} * 4;
-        std::vector<std::byte> bottomUp(row * specification.Height);
-        glGetTextureImage(GetReadableTexture(*index), 0, GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(bottomUp.size()), bottomUp.data());
-        Image image{.Width = specification.Width, .Height = specification.Height, .Pixels = std::vector<std::byte>(bottomUp.size())};
-        for (std::size_t y = 0; y < specification.Height; ++y)
-        {
-            std::copy_n(bottomUp.begin() + static_cast<std::ptrdiff_t>((specification.Height - 1 - y) * row), row,
-                        image.Pixels.begin() + static_cast<std::ptrdiff_t>(y * row));
-        }
-        return image;
-    }
-
     void OpenGLFramebuffer::BindColorTexture(std::uint32_t attachment, std::uint32_t slot) const
     {
         if (const std::optional<std::size_t> index = FindColor(attachment, false, "bind"); index)
