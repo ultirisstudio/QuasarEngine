@@ -11,6 +11,8 @@ layout(std140, binding = 3) uniform Lights
     vec4 u_Fog;
     vec4 u_FogColor;
     vec4 u_FogSun;
+    mat4 u_SkyViewProjection;
+    vec4 u_SkyVisibility;
 };
 
 #include "LightGrid.glsl"
@@ -20,6 +22,7 @@ layout(std430, binding = 4) readonly buffer LightClusters
     uint u_ClusterLights[];
 };
 
+layout(binding = 9) uniform sampler2D u_SkyHeightMap;
 layout(binding = 12) uniform samplerCube u_ReflectionMap;
 layout(binding = 13) uniform sampler2D u_ReflectionLookup;
 layout(binding = 14) uniform sampler2D u_AmbientOcclusionMap;
@@ -53,6 +56,103 @@ vec3 GetEnvironmentReflection(vec3 direction, float perceptualRoughness)
     }
     float level = u_Environment.y * perceptualRoughness * (2.0 - perceptualRoughness);
     return textureLod(u_ReflectionMap, mat3(u_WorldToEnvironment) * direction, level).rgb * u_Environment.z;
+}
+
+const int SkyDirections = 6;
+const int SkySteps = 8;
+const int SkyFogDirections = 4;
+const int SkyFogSteps = 6;
+const float SkyFadeStart = 0.9;
+
+vec2 GetSkyMapPosition(vec3 position)
+{
+    return (u_SkyViewProjection * vec4(position, 1.0)).xy * 0.5 + 0.5;
+}
+
+float GetSkyMapFade(vec3 position)
+{
+    vec2 centered = abs(GetSkyMapPosition(position) * 2.0 - 1.0);
+    return clamp((1.0 - max(centered.x, centered.y)) / (1.0 - SkyFadeStart), 0.0, 1.0);
+}
+
+float ReadSkyHeight(vec3 position, float level)
+{
+    return textureLod(u_SkyHeightMap, GetSkyMapPosition(position), clamp(level, 0.0, u_SkyVisibility.z - 1.0)).r;
+}
+
+float FindSkyHorizon(vec3 position, vec2 direction, int steps)
+{
+    float horizon = 0.0;
+    float distance = u_SkyVisibility.y;
+    for (int step = 0; step < steps; ++step)
+    {
+        distance *= 2.0;
+        float height = ReadSkyHeight(position + vec3(direction.x, 0.0, direction.y) * distance, float(step));
+        horizon = max(horizon, (height - position.y) / distance);
+    }
+    return horizon;
+}
+
+float GetSkyVisibilityFrom(vec3 position, int directions, int steps)
+{
+    if (u_SkyVisibility.x == 0.0)
+    {
+        return 1.0;
+    }
+    float fade = GetSkyMapFade(position);
+    if (fade <= 0.0)
+    {
+        return 1.0;
+    }
+    float visibility = 0.0;
+    for (int index = 0; index < directions; ++index)
+    {
+        float angle = (float(index) + 0.5) * 6.28318531 / float(directions);
+        float horizon = FindSkyHorizon(position, vec2(cos(angle), sin(angle)), steps);
+        visibility += 1.0 / (1.0 + horizon * horizon);
+    }
+    return mix(1.0, visibility / float(directions), fade);
+}
+
+vec3 GetSkyStart(vec3 position, vec3 normal)
+{
+    return position + normal * (1.5 * u_SkyVisibility.y) + vec3(0.0, u_SkyVisibility.y, 0.0);
+}
+
+float GetSkyVisibility(vec3 position, vec3 normal)
+{
+    return GetSkyVisibilityFrom(GetSkyStart(position, normal), SkyDirections, SkySteps);
+}
+
+float GetFogSkyVisibility(vec3 position)
+{
+    return GetSkyVisibilityFrom(position + vec3(0.0, u_SkyVisibility.y, 0.0), SkyFogDirections, SkyFogSteps);
+}
+
+float GetSkyReflectionVisibility(vec3 position, vec3 normal, vec3 direction, float perceptualRoughness, float visibility)
+{
+    if (u_SkyVisibility.x == 0.0)
+    {
+        return 1.0;
+    }
+    vec3 start = GetSkyStart(position, normal);
+    float fade = GetSkyMapFade(start);
+    if (fade <= 0.0)
+    {
+        return 1.0;
+    }
+    float hidden = 0.0;
+    float travel = u_SkyVisibility.y;
+    float across = length(direction.xz);
+    for (int step = 0; step < SkySteps; ++step)
+    {
+        travel *= 2.0;
+        vec3 point = start + direction * travel;
+        float footprint = across * travel;
+        float height = ReadSkyHeight(point, log2(max(footprint / u_SkyVisibility.y, 1.0)) - 1.0);
+        hidden = max(hidden, clamp((height - point.y) / (0.5 * footprint + u_SkyVisibility.y), 0.0, 1.0));
+    }
+    return mix(mix(1.0, 1.0 - hidden, fade), visibility, perceptualRoughness);
 }
 
 float Attenuate(vec3 toLight, float range)

@@ -1,5 +1,6 @@
 #include "helpers/MathHelpers.h"
 
+#include <quasar/renderer/ShaderBindings.h>
 #include <quasar/renderer/lighting/SkyVisibility.h>
 
 #include <doctest/doctest.h>
@@ -53,4 +54,12 @@ TEST_CASE("The square of the sky moves by whole pixels, so that a small move of 
     const glm::vec3 shift = Project(next, {0.0f, 0.0f, 0.0f}) - Project(first, {0.0f, 0.0f, 0.0f});
     CHECK(IsNear(shift.x * 0.5f * 64.0f, -1.0f, 1e-3f));
     CHECK(IsNear(shift.y, 0.0f, 1e-5f));
+}
+
+TEST_CASE("The heights of the sky have a texture slot of the renderer, which the materials cannot use")
+{
+    CHECK(Quasar::ShaderBindings::IsBoundByRenderer(Quasar::ShaderBindings::SkyHeightMap));
+    CHECK_FALSE(Quasar::ShaderBindings::IsBoundByRenderer(Quasar::ShaderBindings::SkyHeightMap - 1));
+    CHECK_FALSE(Quasar::ShaderBindings::IsBoundByRenderer(Quasar::ShaderBindings::SkyHeightMap + 1));
+    CHECK(Quasar::ShaderBindings::IsBoundByRenderer(Quasar::ShaderBindings::FogVolumeMap));
 }

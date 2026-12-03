@@ -81,6 +81,13 @@ namespace Quasar
                 ImGui::SliderFloat("Fog volume distance", &settings.FogVolume.Distance, 8.0f, 200.0f, "%.0f");
                 ImGui::Unindent();
             }
+            ImGui::Checkbox("Sky visibility", &settings.SkyVisibility.Enabled);
+            if (settings.SkyVisibility.Enabled)
+            {
+                ImGui::Indent();
+                ImGui::SliderFloat("Sky visibility distance", &settings.SkyVisibility.Distance, 16.0f, 256.0f, "%.0f");
+                ImGui::Unindent();
+            }
 
             ImGui::SeparatorText("Image");
             ImGui::SliderFloat("Exposure", &settings.Exposure, 0.1f, 4.0f, "%.2f");

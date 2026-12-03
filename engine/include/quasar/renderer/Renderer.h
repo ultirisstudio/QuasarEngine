@@ -86,6 +86,8 @@ namespace Quasar
     ///     vec4 u_FogColor;             // The linear color of the fog, in rgb.
     ///     vec4 u_FogSun;               // The linear color of the fog by u_DirectionalColor and SunScattering, in rgb,
     ///                                  // and HeightFog::Anisotropy in w.
+    ///     mat4 u_SkyViewProjection;    // SceneSkyVisibility::ViewProjection.
+    ///     vec4 u_SkyVisibility;        // 1 with a visibility of the sky, its texel size and the levels of its heights.
     /// };
     /// struct LocalLight
     /// {
@@ -138,6 +140,11 @@ namespace Quasar
     /// as it needs. A point light is a LocalLight whose cone covers every direction. The engine shaders find the cluster
     /// of a pixel and loop over its lights with the functions of `include/Lights.glsl`. A cluster keeps at most
     /// MaxLightsPerCluster lights.
+    ///
+    /// With a SceneLights::SkyVisibility, the heights of the scene seen from above are read from the slot
+    /// ShaderBindings::SkyHeightMap, with `layout(binding = 9) uniform sampler2D u_SkyHeightMap;`. The functions of
+    /// `include/Lights.glsl` then multiply the light and the reflections of the environment, and the fog the light of the
+    /// sky, by the share of the sky that each point sees. See SkyVisibility.
     ///
     /// The fog hides each pixel by the fog between the camera and its position in the world, with the functions
     /// `ApplyFog()` and `ApplySkyFog()` of `include/Fog.glsl`, which the engine shaders include after

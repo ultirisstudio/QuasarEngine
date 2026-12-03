@@ -4,6 +4,7 @@
 
 #include <quasar/renderer/Color.h>
 #include <quasar/renderer/ShaderBindings.h>
+#include <quasar/renderer/api/Texture.h>
 #include <quasar/renderer/lighting/Environment.h>
 
 #include <glm/common.hpp>
@@ -37,9 +38,11 @@ namespace Quasar
             glm::vec4 Fog{0.0f};
             glm::vec4 FogColor{0.0f};
             glm::vec4 FogSun{0.0f};
+            glm::mat4 SkyViewProjection{1.0f};
+            glm::vec4 Sky{0.0f};
         };
 
-        static_assert(sizeof(LightsData) == 400, "The Lights block follows std140");
+        static_assert(sizeof(LightsData) == 480, "The Lights block follows std140");
 
         void SetDirectional(LightsData& data, const std::optional<DirectionalLight>& light)
         {
@@ -98,6 +101,11 @@ namespace Quasar
             if (lights.AmbientOcclusion.Map != nullptr)
             {
                 data.AmbientOcclusion = {1.0f, std::clamp(lights.AmbientOcclusion.DirectLightingStrength, 0.0f, 1.0f), 0.0f, 0.0f};
+            }
+            if (lights.SkyVisibility.Heights != nullptr)
+            {
+                data.SkyViewProjection = lights.SkyVisibility.ViewProjection;
+                data.Sky = {1.0f, lights.SkyVisibility.TexelSize, static_cast<float>(lights.SkyVisibility.Heights->GetLevelCount()), 0.0f};
             }
             return data;
         }

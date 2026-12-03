@@ -83,7 +83,7 @@ void main()
     vec3 direction = normalize(position - GetFogStart(position));
     vec3 sun = u_FogSun.rgb * GetFogPhase(dot(direction, -u_DirectionalDirection)) * ReadVolumeShadow(position);
     vec2 pixel = uv * u_ClusterSlices.zw * vec2(u_ClusterCount.xy);
-    vec3 light = GetFogAmbient(direction) + sun + u_FogAlbedo.rgb * GetLocalLight(pixel, depth, position, direction);
+    vec3 light = GetFogAmbient(direction, GetFogSkyVisibility(position)) + sun + u_FogAlbedo.rgb * GetLocalLight(pixel, depth, position, direction);
     vec4 scattering = vec4(light, min(GetFogDensity(position.y), FogDensityLimit));
     if (u_FogHistory.x != 0.0)
     {

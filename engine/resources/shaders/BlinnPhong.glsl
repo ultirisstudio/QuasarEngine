@@ -78,7 +78,7 @@ void main()
     }
 
     float occlusion = ReadAmbientOcclusion(gl_FragCoord.xy);
-    color = color * GetDirectOcclusion(occlusion) + GetEnvironmentDiffuse(normal) * base.rgb * occlusion;
+    color = color * GetDirectOcclusion(occlusion) + GetEnvironmentDiffuse(normal) * base.rgb * (occlusion * GetSkyVisibility(v_Position, normal));
 
     o_Color = vec4(ApplyFog(color, v_Position), base.a);
 }
