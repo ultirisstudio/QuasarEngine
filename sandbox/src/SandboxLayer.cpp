@@ -27,7 +27,6 @@
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
 #include <quasar/scene/components/FogComponent.h>
-#include <quasar/scene/components/IrradianceVolumeComponent.h>
 #include <quasar/scene/components/ReflectionProbeComponent.h>
 #include <quasar/scene/components/SkyboxComponent.h>
 #include <quasar/scene/components/TransformComponent.h>
@@ -337,18 +336,6 @@ namespace Quasar::Sandbox
             ImGui::TextUnformatted("No light probes");
             return;
         }
-        if (bool shown = m_Probes.Has<IrradianceVolumeComponent>(); ImGui::Checkbox("Irradiance volume", &shown))
-        {
-            if (shown)
-            {
-                m_Probes.Add<IrradianceVolumeComponent>();
-            }
-            else
-            {
-                m_Probes.Remove<IrradianceVolumeComponent>();
-            }
-        }
-        ImGui::SameLine();
         if (bool shown = m_Probes.Has<ReflectionProbeComponent>(); ImGui::Checkbox("Reflection probe", &shown))
         {
             if (shown)
@@ -360,22 +347,11 @@ namespace Quasar::Sandbox
                 m_Probes.Remove<ReflectionProbeComponent>();
             }
         }
-        auto& box = m_Probes.Get<TransformComponent>();
-        ImGui::DragFloat3("Probes center", &box.Position.x, 0.1f);
-        ImGui::DragFloat3("Probes box", &box.Scale.x, 0.1f, 0.1f, 500.0f);
-        if (m_Probes.Has<IrradianceVolumeComponent>())
+        if (m_Probes.Has<ReflectionProbeComponent>())
         {
-            auto& volume = m_Probes.Get<IrradianceVolumeComponent>();
-            glm::ivec3 resolution(volume.Resolution);
-            if (ImGui::SliderInt3("Probes per axis", &resolution.x, 1, 16))
-            {
-                volume.Resolution = glm::uvec3(glm::max(resolution, glm::ivec3(1)));
-            }
-            auto bounces = static_cast<int>(volume.Bounces);
-            if (ImGui::SliderInt("Bounces", &bounces, 1, 4))
-            {
-                volume.Bounces = static_cast<std::uint32_t>(bounces);
-            }
+            auto& box = m_Probes.Get<TransformComponent>();
+            ImGui::DragFloat3("Probe center", &box.Position.x, 0.1f);
+            ImGui::DragFloat3("Probe box", &box.Scale.x, 0.1f, 0.1f, 500.0f);
         }
         if (SceneRenderer* renderer = Application::Get().GetSceneRenderer(); renderer != nullptr && ImGui::Button("Bake again"))
         {

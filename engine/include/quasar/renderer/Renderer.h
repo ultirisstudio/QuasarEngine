@@ -114,7 +114,7 @@ namespace Quasar
     /// layout(std140, binding = 7) uniform LightProbes
     /// {
     ///     vec4 u_IrradianceMin;        // The minimum of the box of the IrradianceVolume, and 1 with a baked volume in w.
-    ///     vec4 u_IrradianceMax;        // The maximum of the box, and the distance over which the probes fade in w.
+    ///     vec4 u_IrradianceMax;        // The maximum of the box, and half a cell in w, lit outside the box, then faded.
     ///     vec4 u_IrradianceResolution; // The number of probes along each axis.
     ///     vec4 u_ReflectionProbeCount; // The number of reflection probes, and ReflectionProbes::GetRoughLevel() in y.
     ///     ReflectionProbeData u_ReflectionProbes[8]; // The reflection probes by index.

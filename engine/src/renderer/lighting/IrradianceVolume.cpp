@@ -7,6 +7,7 @@
 #include <glm/matrix.hpp>
 #include <glm/vec4.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 
@@ -22,6 +23,8 @@ namespace Quasar
         constexpr std::uint32_t RadianceSlot = 0;
         constexpr std::uint32_t VisibilitySlot = 1;
         constexpr std::uint32_t ProbesUnit = 0;
+        constexpr float SpacingGrowth = 1.25f;
+        constexpr float SnapTolerance = 1e-3f;
     }
 
     IrradianceVolume::IrradianceVolume(GraphicsContext& context, const BoundingBox& bounds, const glm::uvec3& resolution, Scope<Shader> projection,
@@ -56,6 +59,23 @@ namespace Quasar
         }
         return Scope<IrradianceVolume>(
             new IrradianceVolume(context, bounds, resolution, std::move(projection), std::move(store), std::move(captures), std::move(map)));
+    }
+
+    IrradianceGrid IrradianceVolume::Cover(const BoundingBox& box, float spacing)
+    {
+        float step = std::max(spacing, MinSpacing);
+        while (true)
+        {
+            const glm::vec3 low = glm::floor((box.Min / step) + SnapTolerance) * step;
+            const glm::vec3 high = glm::max(glm::ceil((box.Max / step) - SnapTolerance) * step, low + step);
+            const glm::uvec3 cells(glm::max(glm::round((high - low) / step), glm::vec3(1.0f)));
+            if (std::uint64_t{cells.x} * cells.y * cells.z <= MaxProbes)
+            {
+                const glm::vec3 inset = glm::vec3(glm::greaterThan(cells, glm::uvec3(1))) * (0.5f * step);
+                return {.Bounds = {.Min = low + inset, .Max = high - inset}, .Resolution = cells, .Cells = {.Min = low, .Max = high}};
+            }
+            step *= SpacingGrowth;
+        }
     }
 
     glm::vec3 IrradianceVolume::GetProbePosition(std::uint32_t probe) const

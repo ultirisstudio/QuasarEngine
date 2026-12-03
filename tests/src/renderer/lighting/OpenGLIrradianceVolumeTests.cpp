@@ -160,7 +160,7 @@ TEST_CASE("Each probe keeps the diffuse light of the 6 faces around it, unless i
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
-TEST_CASE("Inside a baked irradiance volume, the surfaces are lit by its probes, and outside of it by the environment")
+TEST_CASE("A baked irradiance volume lights the surfaces up to half a cell outside its box, then fades into the environment")
 {
     const TestHelpers::ScopedLog log;
     const Fixture fixture;
@@ -180,9 +180,9 @@ TEST_CASE("Inside a baked irradiance volume, the surfaces are lit by its probes,
     REQUIRE(target != nullptr);
     REQUIRE(volume != nullptr);
     Quasar::Camera camera;
-    camera.SetPosition({0.0f, 0.0f, 3.0f});
     const auto render = [&](const glm::vec3& place)
     {
+        camera.SetPosition(place + glm::vec3(0.0f, 0.0f, 3.0f));
         target->ClearColor(0, glm::vec4(0.0f));
         target->ClearDepthStencil();
         renderer->BeginScene(camera, target.get(),
@@ -208,8 +208,12 @@ TEST_CASE("Inside a baked irradiance volume, the surfaces are lit by its probes,
     volume->EndCapture();
 
     CHECK(TestHelpers::IsNear(render(glm::vec3(0.0f)), {0.5f, 0.25f, 0.0f}, 3e-3f));
-    camera.SetPosition({20.0f, 0.0f, 3.0f});
-    CHECK(render({20.0f, 0.0f, 0.0f}) == glm::vec3(0.0f));
+    CHECK(TestHelpers::IsNear(render({5.5f, 0.0f, 0.0f}), {0.5f, 0.25f, 0.0f}, 3e-3f));
+    const glm::vec3 fading = render({7.0f, 0.0f, 0.0f});
+    CHECK(fading.x > 0.1f);
+    CHECK(fading.x < 0.4f);
+    CHECK(TestHelpers::IsNear(fading.y, fading.x * 0.5f, 3e-3f));
+    CHECK(render({9.0f, 0.0f, 0.0f}) == glm::vec3(0.0f));
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }

@@ -81,7 +81,7 @@ vec3 GetAmbientDiffuse(vec3 position, vec3 normal)
     vec3 cell = size / max(resolution - 1.0, vec3(1.0));
     vec3 point = position + normal * (0.25 * min(cell.x, min(cell.y, cell.z)));
     vec3 inside = min(point - u_IrradianceMin.xyz, u_IrradianceMax.xyz - point);
-    float fade = clamp(1.0 + min(inside.x, min(inside.y, inside.z)) / u_IrradianceMax.w, 0.0, 1.0);
+    float fade = clamp(2.0 + min(inside.x, min(inside.y, inside.z)) / u_IrradianceMax.w, 0.0, 1.0);
     if (fade <= 0.0)
     {
         return environment;

@@ -49,6 +49,7 @@ namespace Quasar::Sandbox
         constexpr std::uint32_t CaptureWidth = 1280;
         constexpr std::uint32_t CaptureHeight = 720;
         constexpr int SettleFrames = 60;
+        constexpr float BakeBudget = 50.0f;
         constexpr float FogDensity = 0.05f;
         constexpr float FogFalloff = 0.15f;
         constexpr glm::vec3 RoomSize{8.0f, 4.0f, 8.0f};
@@ -129,7 +130,9 @@ namespace Quasar::Sandbox
             Finish();
             return;
         }
-        m_Renderer->SetSettings(settings);
+        SceneRendererSettings captured = settings;
+        captured.LightProbes.FrameBudget = BakeBudget;
+        m_Renderer->SetSettings(captured);
 
         m_Sponza = FindSponza();
         m_Views.clear();
@@ -156,16 +159,26 @@ namespace Quasar::Sandbox
             return;
         }
         const View& view = m_Views[m_Next];
-        if (m_Frame == 0 && !BuildScene(view))
+        if (m_Frame == 0)
         {
-            QUASAR_ERROR("Cannot build the reference view '{}'", view.Name);
-            m_Scene.reset();
-            ++m_Next;
-            return;
+            if (!BuildScene(view))
+            {
+                QUASAR_ERROR("Cannot build the reference view '{}'", view.Name);
+                m_Scene.reset();
+                ++m_Next;
+                return;
+            }
+            m_Renderer->BakeLightProbes();
+            m_Frame = 1;
         }
         m_Renderer->Render(*m_Scene, m_Target.get());
+        if (m_Renderer->IsBakingLightProbes())
+        {
+            m_Status = fmt::format("Baking the light probes of {} of {}: {}", m_Next + 1, m_Views.size(), view.Name);
+            return;
+        }
         m_Status = fmt::format("Capturing {} of {}: {}", m_Next + 1, m_Views.size(), view.Name);
-        if (++m_Frame < SettleFrames)
+        if (m_Frame++ < SettleFrames)
         {
             return;
         }

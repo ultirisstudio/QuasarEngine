@@ -59,6 +59,26 @@ namespace Quasar
             return {.Min = world.Position - half, .Max = world.Position + half};
         }
 
+        BoundingBox Merge(const BoundingBox& first, const BoundingBox& second)
+        {
+            return {.Min = glm::min(first.Min, second.Min), .Max = glm::max(first.Max, second.Max)};
+        }
+
+        bool Contains(const BoundingBox& outer, const BoundingBox& inner)
+        {
+            return glm::all(glm::lessThanEqual(outer.Min, inner.Min)) && glm::all(glm::lessThanEqual(inner.Max, outer.Max));
+        }
+
+        BoundingBox Grow(const BoundingBox& box, const glm::vec3& margin)
+        {
+            return {.Min = box.Min - margin, .Max = box.Max + margin};
+        }
+
+        glm::vec3 GetCellSize(const IrradianceGrid& grid)
+        {
+            return (grid.Cells.Max - grid.Cells.Min) / glm::vec3(grid.Resolution);
+        }
+
         float GetVolume(const BoundingBox& box)
         {
             const glm::vec3 size = box.Max - box.Min;
@@ -250,6 +270,10 @@ namespace Quasar
                     setup.Irradiance = IrradianceSetup{.Bounds = GetEntityBox(entity), .Settings = volume};
                 }
             });
+        if (!setup.Irradiance && m_Settings.LightProbes.AutomaticVolume)
+        {
+            setup.Irradiance = PlaceAutomaticVolume(scene);
+        }
         scene.ForEach<ReflectionProbeComponent>(
             [&setup](Entity entity, const ReflectionProbeComponent& probe)
             {
@@ -266,20 +290,75 @@ namespace Quasar
         return setup;
     }
 
-    void SceneRenderer::BakeProbes(Scene& scene, const ProbeSetup& setup)
+    std::optional<SceneRenderer::IrradianceSetup> SceneRenderer::PlaceAutomaticVolume(Scene& scene)
     {
-        m_ReflectionProbes->Clear();
+        std::optional<BoundingBox> meshes;
+        RecentAssets<Mesh> found(*m_Assets);
+        scene.ForEach<MeshRendererComponent>(
+            [&meshes, &found](Entity entity, const MeshRendererComponent& renderer)
+            {
+                const Mesh* mesh = found.Get(renderer.Mesh);
+                if (mesh == nullptr || !mesh->GetBounds())
+                {
+                    return;
+                }
+                const BoundingBox box = mesh->GetBounds()->Transformed(entity.GetWorldMatrix());
+                meshes = meshes ? Merge(*meshes, box) : box;
+            });
+        if (!meshes)
+        {
+            m_AutomaticGrid.reset();
+            return std::nullopt;
+        }
+        const float spacing = m_Settings.LightProbes.Spacing;
+        const IrradianceGrid fitted = IrradianceVolume::Cover(*meshes, spacing);
+        if (!m_AutomaticGrid || m_AutomaticGrid->Spacing != spacing || !Contains(m_AutomaticGrid->Grid.Cells, *meshes) ||
+            !Contains(Grow(fitted.Cells, GetCellSize(m_AutomaticGrid->Grid)), m_AutomaticGrid->Grid.Cells))
+        {
+            m_AutomaticGrid = AutomaticGrid{.Spacing = spacing, .Grid = fitted};
+        }
+        return IrradianceSetup{.Bounds = m_AutomaticGrid->Grid.Bounds,
+                               .Settings = {.Resolution = m_AutomaticGrid->Grid.Resolution, .Bounces = m_Settings.LightProbes.Bounces}};
+    }
+
+    void SceneRenderer::UpdateProbes(Scene& scene)
+    {
+        if (ProbeSetup setup = GatherProbes(scene); m_BakeRequested || setup != m_BakedProbes)
+        {
+            m_BakedProbes = std::move(setup);
+            m_BakeRequested = false;
+            m_Bake = ProbeBake{};
+            m_BakeProbesPerFrame = 1.0;
+            if (m_BakeStart == nullptr)
+            {
+                m_BakeStart = m_Renderer->GetContext().CreateTimestampQuery();
+                m_BakeEnd = m_Renderer->GetContext().CreateTimestampQuery();
+            }
+        }
+        if (m_Bake)
+        {
+            const ProfilerSection section(&m_Renderer->GetContext().GetProfiler(), "Light probes");
+            BakeProbes(scene, *m_Bake);
+        }
+    }
+
+    void SceneRenderer::BakeProbes(Scene& scene, ProbeBake& bake)
+    {
+        const ProbeSetup& setup = m_BakedProbes;
         if (!setup.Irradiance)
         {
             m_IrradianceVolume.reset();
+            m_BakingVolume.reset();
         }
         std::optional<BoundingBox> bounds = setup.Irradiance ? std::optional(setup.Irradiance->Bounds) : std::nullopt;
         for (const ReflectionProbe& probe : setup.Reflections)
         {
-            bounds = bounds ? BoundingBox{.Min = glm::min(bounds->Min, probe.Box.Min), .Max = glm::max(bounds->Max, probe.Box.Max)} : probe.Box;
+            bounds = bounds ? Merge(*bounds, probe.Box) : probe.Box;
         }
         if (!bounds)
         {
+            m_ReflectionProbes->Clear();
+            m_Bake.reset();
             return;
         }
 
@@ -302,10 +381,12 @@ namespace Quasar
         lights.FogHistory = nullptr;
         lights.AmbientOcclusion = {};
         lights.Probes = {};
-        if (setup.Irradiance)
+        if (setup.Irradiance && !BakeIrradiance(*setup.Irradiance, lights, bake))
         {
-            BakeIrradiance(*setup.Irradiance, lights, ProbeFar);
+            return;
         }
+        lights.Probes.Irradiance = m_IrradianceVolume.get();
+        m_ReflectionProbes->Clear();
         for (std::size_t index = 0; index < setup.Reflections.size(); ++index)
         {
             const ReflectionProbe& probe = setup.Reflections[index];
@@ -319,39 +400,100 @@ namespace Quasar
             m_ReflectionProbes->EndCapture(static_cast<std::uint32_t>(index), probe);
             ++m_BakedProbeCount;
         }
+        m_Bake.reset();
     }
 
-    void SceneRenderer::BakeIrradiance(const IrradianceSetup& setup, SceneLights& lights, float far)
+    bool SceneRenderer::BakeIrradiance(const IrradianceSetup& setup, SceneLights& lights, ProbeBake& bake)
     {
-        if (m_IrradianceVolume == nullptr || m_IrradianceVolume->GetBounds() != setup.Bounds ||
-            m_IrradianceVolume->GetResolution() != setup.Settings.Resolution)
+        if (bake.Bounce == 0 && bake.Probe == 0)
         {
-            m_IrradianceVolume = IrradianceVolume::Create(m_Renderer->GetContext(), setup.Bounds, setup.Settings.Resolution);
-            if (m_IrradianceVolume == nullptr)
+            if (m_BakingVolume == nullptr || m_BakingVolume->GetBounds() != setup.Bounds || m_BakingVolume->GetResolution() != setup.Settings.Resolution)
             {
-                return;
-            }
-        }
-        IrradianceVolume& volume = *m_IrradianceVolume;
-        volume.BeginCapture();
-        volume.EndCapture();
-        lights.Probes.Irradiance = &volume;
-        for (std::uint32_t bounce = 0; bounce < std::max(setup.Settings.Bounces, 1U); ++bounce)
-        {
-            volume.BeginCapture();
-            for (std::uint32_t probe = 0; probe < volume.GetProbeCount(); ++probe)
-            {
-                for (std::uint32_t face = 0; face < 6; ++face)
+                m_BakingVolume = IrradianceVolume::Create(m_Renderer->GetContext(), setup.Bounds, setup.Settings.Resolution);
+                if (m_BakingVolume == nullptr)
                 {
-                    const Camera camera = Camera::ForCubeFace(face, volume.GetProbePosition(probe), ProbeNear, far);
-                    RenderCapture(camera, *m_ProbeRadiance, lights);
-                    RenderVisibility(camera);
-                    volume.AddFace(probe, face, *m_ProbeRadiance, *m_ProbeVisibility, camera.GetViewProjection());
+                    m_IrradianceVolume.reset();
+                    return true;
                 }
             }
-            volume.EndCapture();
-            m_BakedProbeCount += volume.GetProbeCount();
+            m_BakingVolume->BeginCapture();
+            m_BakingVolume->EndCapture();
         }
+        IrradianceVolume& volume = *m_BakingVolume;
+        lights.Probes.Irradiance = &volume;
+        const std::uint32_t bounces = std::max(setup.Settings.Bounces, 1U);
+        const std::uint32_t limit = GetBakeLimit();
+        const auto budget = static_cast<double>(m_Settings.LightProbes.FrameBudget);
+        const auto start = std::chrono::steady_clock::now();
+        const auto elapsed = [&start] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); };
+        const bool measured = m_MeasuredProbes == 0 && m_BakeStart != nullptr && m_BakeEnd != nullptr;
+        if (measured)
+        {
+            m_BakeStart->Record();
+        }
+        std::uint32_t baked = 0;
+        bool finished = false;
+        while (!finished && baked < limit && (baked == 0 || budget <= 0.0 || elapsed() < budget))
+        {
+            if (bake.Probe == 0)
+            {
+                volume.BeginCapture();
+            }
+            CaptureIrradiance(volume, bake.Probe, lights);
+            ++baked;
+            if (++bake.Probe == volume.GetProbeCount())
+            {
+                volume.EndCapture();
+                bake.Probe = 0;
+                finished = ++bake.Bounce == bounces;
+            }
+        }
+        if (measured)
+        {
+            m_BakeEnd->Record();
+            m_MeasuredProbes = baked;
+            m_MeasuredCpuMilliseconds = elapsed();
+        }
+        m_BakedProbeCount += baked;
+        if (finished)
+        {
+            std::swap(m_IrradianceVolume, m_BakingVolume);
+        }
+        return finished;
+    }
+
+    void SceneRenderer::CaptureIrradiance(IrradianceVolume& volume, std::uint32_t probe, const SceneLights& lights)
+    {
+        for (std::uint32_t face = 0; face < 6; ++face)
+        {
+            const Camera camera = Camera::ForCubeFace(face, volume.GetProbePosition(probe), ProbeNear, ProbeFar);
+            RenderCapture(camera, *m_ProbeRadiance, lights);
+            RenderVisibility(camera);
+            volume.AddFace(probe, face, *m_ProbeRadiance, *m_ProbeVisibility, camera.GetViewProjection());
+        }
+    }
+
+    std::uint32_t SceneRenderer::GetBakeLimit()
+    {
+        const auto budget = static_cast<double>(m_Settings.LightProbes.FrameBudget);
+        if (budget <= 0.0)
+        {
+            return std::numeric_limits<std::uint32_t>::max();
+        }
+        if (m_MeasuredProbes > 0)
+        {
+            const std::optional<std::uint64_t> begin = m_BakeStart->GetNanoseconds();
+            const std::optional<std::uint64_t> end = m_BakeEnd->GetNanoseconds();
+            if (begin && end)
+            {
+                const double gpuMilliseconds = static_cast<double>(*end - std::min(*begin, *end)) * 1e-6;
+                const double perProbe = std::max(gpuMilliseconds, m_MeasuredCpuMilliseconds) / m_MeasuredProbes;
+                m_BakeProbesPerFrame =
+                    perProbe > 0.0 ? std::clamp(budget / perProbe, 1.0, double{IrradianceVolume::MaxProbes}) : double{IrradianceVolume::MaxProbes};
+                m_MeasuredProbes = 0;
+            }
+        }
+        return static_cast<std::uint32_t>(m_BakeProbesPerFrame);
     }
 
     void SceneRenderer::RenderCapture(const Camera& camera, Framebuffer& target, const SceneLights& lights)
@@ -534,13 +676,7 @@ namespace Quasar
     void SceneRenderer::Render(Scene& scene, const Camera& camera, Framebuffer* target)
     {
         FrameProfiler* profiler = &m_Renderer->GetContext().GetProfiler();
-        if (ProbeSetup setup = GatherProbes(scene); m_BakeRequested || setup != m_BakedProbes)
-        {
-            const ProfilerSection section(profiler, "Light probes");
-            BakeProbes(scene, setup);
-            m_BakedProbes = std::move(setup);
-            m_BakeRequested = false;
-        }
+        UpdateProbes(scene);
         std::optional<ShadowCamera> shadow;
         {
             const ProfilerSection section(profiler, "Gather and cull");
