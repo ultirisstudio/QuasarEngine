@@ -81,7 +81,7 @@ namespace Quasar::Sandbox
 
         if (SceneRenderer* renderer = Application::Get().GetSceneRenderer(); renderer != nullptr)
         {
-            SceneRendererSettings settings{.Background = SkyColor};
+            SceneRendererSettings settings{.Background = SkyColor, .Tonemap = Tonemapping::PbrNeutral, .AutoExposure = {.Enabled = true}};
             settings.Shadows.Distance = 60.0f;
             renderer->SetSettings(settings);
             renderer->GetPostProcessing().Add(Bloom::Create(*window.GetGraphicsContext()));
