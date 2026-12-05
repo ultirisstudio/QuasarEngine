@@ -176,23 +176,6 @@ namespace Quasar
         m_ObjectBuffer->Bind();
     }
 
-    void Renderer::Submit(const Mesh& mesh, Pipeline& pipeline, Material& material, const IndirectInstances& instances)
-    {
-        if (instances.Objects == nullptr || instances.Commands == nullptr)
-        {
-            QUASAR_ENGINE_ERROR("Cannot draw instances without their objects and their commands");
-            return;
-        }
-        if (!CanDraw(instances.First, instances.Count))
-        {
-            return;
-        }
-        BindPipeline(pipeline);
-        BindMaterial(material);
-        instances.Objects->BindTo(ShaderBindings::Objects);
-        m_Context->DrawInstancesIndirect(mesh.GetVertexArray(), *instances.Commands, instances.Command, instances.Count);
-    }
-
     void Renderer::Submit(const Mesh& mesh, Material& material, const glm::mat4& transform)
     {
         if (const std::optional<PlacedObject> object = PlaceObject(transform))

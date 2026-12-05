@@ -102,7 +102,6 @@ target_sources(QuasarEngine
         src/renderer/material/PipelineLibrary.cpp
         src/renderer/mesh/Mesh.cpp
         src/renderer/mesh/Primitives.cpp
-        src/renderer/OcclusionCulling.cpp
         src/renderer/Renderer.cpp
         src/scene/Entity.cpp
         src/scene/FlyCameraController.cpp
@@ -192,7 +191,6 @@ target_sources(QuasarEngine
             include/quasar/renderer/material/PipelineLibrary.h
             include/quasar/renderer/mesh/Mesh.h
             include/quasar/renderer/mesh/Primitives.h
-            include/quasar/renderer/OcclusionCulling.h
             include/quasar/renderer/Renderer.h
             include/quasar/renderer/ShaderBindings.h
             include/quasar/scene/Entity.h

@@ -58,7 +58,6 @@ namespace Quasar
             {
                 settings.Samples = 1U << static_cast<unsigned>(level);
             }
-            ImGui::Checkbox("Occlusion culling", &settings.OcclusionCulling);
             ImGui::Checkbox("Shadows", &settings.Shadows.Enabled);
             constexpr std::array<const char*, 4> resolutions{"512", "1024", "2048", "4096"};
             int resolution = std::clamp(std::countr_zero(settings.Shadows.Resolution) - 9, 0, 3);

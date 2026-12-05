@@ -9,7 +9,6 @@
 #include <quasar/core/Base.h>
 #include <quasar/renderer/Camera.h>
 #include <quasar/renderer/Frustum.h>
-#include <quasar/renderer/OcclusionCulling.h>
 #include <quasar/renderer/Renderer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/Pipeline.h>
@@ -44,10 +43,6 @@ namespace Quasar
         ShadowSettings Shadows{};                    ///< The shadows of the directional light.
         AmbientOcclusionSettings AmbientOcclusion{}; ///< The darkening of the ambient light in corners and creases.
 
-        /// Skips the instances hidden behind the depth of the scene, such as the meshes behind a wall, in the lit pass.
-        /// See OcclusionCulling.
-        bool OcclusionCulling = true;
-
         /// Samples per pixel of the scene, which smooth the edges of the meshes (MSAA). 1 turns it off, and a value above
         /// GraphicsContext::GetMaxSamples() is lowered to it. If the framebuffer cannot be created with them, the
         /// previous samples are kept and set back here.
@@ -79,9 +74,7 @@ namespace Quasar
     /// of their pipeline that keeps only the pixels at that depth, so each pixel is lit once, by the mesh in front. Their
     /// vertex shaders must declare `invariant gl_Position;`, so both passes find the same depth. With
     /// SceneRendererSettings::AmbientOcclusion, an AmbientOcclusion computes from that depth how much ambient light
-    /// reaches each pixel, which the shaders read from the Renderer. With SceneRendererSettings::OcclusionCulling, an
-    /// OcclusionCulling then keeps, for the lit pass, only the instances that this depth does not hide, among the ones
-    /// whose pipeline tests the depth with DepthCompare::Less or DepthCompare::LessOrEqual.
+    /// reaches each pixel, which the shaders read from the Renderer.
     ///
     /// The materials whose `AlphaCutoff` (float) is above 0, and whose pipeline is in the PipelineLibrary of the
     /// AssetManager with a PipelineDefinition::CutoutDepthShader, leave the pixels that they do not draw out of the
@@ -127,7 +120,7 @@ namespace Quasar
         /// color, and lights the scene: see SceneLights::Environment.
         ///
         /// Each step is a section of the profiler of the graphics context: "Gather and cull", "Sort and batch",
-        /// "Shadows", "Depth prepass", "Ambient occlusion", "Occlusion culling", "Scene", "Sky" and "Post-processing",
+        /// "Shadows", "Depth prepass", "Ambient occlusion", "Scene", "Sky" and "Post-processing",
         /// which holds a section for each effect. See FrameProfiler.
         /// @param scene The scene.
         /// @param camera The camera, whose viewport size should be the size of the target.
@@ -181,7 +174,6 @@ namespace Quasar
             Scope<Shader> SkyShader;
             Scope<Pipeline> SkyPipeline;
             Scope<FullscreenPass> SkyPass;
-            Scope<Quasar::OcclusionCulling> OcclusionCulling;
         };
 
         static constexpr std::uint8_t ScenePass = 1;
@@ -221,7 +213,6 @@ namespace Quasar
         void RenderDepthPrepass(const Camera& camera);
         Pipeline* GetPrepassDepth(const Material& material) const;
         Pipeline* GetShadingPipeline(const Pipeline& pipeline);
-        void CullOccludedBatches(const Camera& camera);
         void RenderSky(const Camera& camera, const SceneEnvironment& sky);
 
         Renderer* m_Renderer;
@@ -236,7 +227,6 @@ namespace Quasar
         Scope<Framebuffer> m_ShadowMap;
         Scope<Framebuffer> m_DepthPrepass;
         Scope<AmbientOcclusion> m_AmbientOcclusion;
-        Scope<Quasar::OcclusionCulling> m_OcclusionCulling;
         std::vector<Scope<Pipeline>> m_ShadingPipelines;
         Scope<Shader> m_SkyShader;
         Scope<Pipeline> m_SkyPipeline;
@@ -247,8 +237,6 @@ namespace Quasar
         std::vector<Batch> m_SceneBatches;
         std::vector<Batch> m_PrepassBatches;
         std::vector<Batch> m_ShadowBatches;
-        std::vector<OcclusionGroup> m_OcclusionGroups;
-        std::vector<std::uint32_t> m_BatchGroups;
         glm::mat4 m_ShadowViewProjection{1.0f};
         SceneRendererStatistics m_Statistics;
         bool m_ReportedNoCamera = false;
