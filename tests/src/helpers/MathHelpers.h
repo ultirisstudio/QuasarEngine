@@ -3,6 +3,7 @@
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 #include <cmath>
 
@@ -16,6 +17,11 @@ namespace TestHelpers
     }
 
     inline bool IsNear(const glm::vec3& value, const glm::vec3& expected, float tolerance = DefaultTolerance)
+    {
+        return glm::distance(value, expected) < tolerance;
+    }
+
+    inline bool IsNear(const glm::vec4& value, const glm::vec4& expected, float tolerance = DefaultTolerance)
     {
         return glm::distance(value, expected) < tolerance;
     }

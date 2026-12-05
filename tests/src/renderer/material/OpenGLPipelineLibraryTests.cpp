@@ -269,12 +269,12 @@ TEST_CASE("A library refuses a pipeline without a name, with a name already used
     CHECK(CountErrors("its shader cannot be created") == 1);
     CHECK(library.Get("Broken") == nullptr);
 
-    CHECK(library.Add("Broken depth", {.Shader = ReadShader("PBR"), .CutoutDepthShader = broken}) == nullptr);
-    CHECK(CountErrors("its cut out depth cannot be created") == 1);
+    CHECK(library.Add("Broken depth", {.Shader = ReadShader("PBR"), .DepthShader = broken}) == nullptr);
+    CHECK(CountErrors("its depth cannot be created") == 1);
     CHECK(library.Get("Broken depth") == nullptr);
 }
 
-TEST_CASE("The PBR pipelines draw the depth of their cut out materials without the pixels below the alpha cutoff")
+TEST_CASE("The PBR pipelines draw the depth of their materials without the pixels below the alpha cutoff")
 {
     const TestHelpers::ScopedLog log;
     const Fixture fixture;
@@ -283,14 +283,14 @@ TEST_CASE("The PBR pipelines draw the depth of their cut out materials without t
     for (const std::string_view name : {PipelineLibrary::Unlit, PipelineLibrary::BlinnPhong})
     {
         CAPTURE(name);
-        CHECK(library.GetCutoutDepth(*library.Get(name), Quasar::CullMode::None) == nullptr);
+        CHECK(library.GetDepth(*library.Get(name), Quasar::CullMode::None) == nullptr);
     }
     for (const std::string_view name : {PipelineLibrary::Pbr, PipelineLibrary::PbrDoubleSided})
     {
         CAPTURE(name);
         for (const Quasar::CullMode culling : {Quasar::CullMode::None, Quasar::CullMode::Back, Quasar::CullMode::Front})
         {
-            const Quasar::Pipeline* depth = library.GetCutoutDepth(*library.Get(name), culling);
+            const Quasar::Pipeline* depth = library.GetDepth(*library.Get(name), culling);
             REQUIRE(depth != nullptr);
             CHECK(depth->GetSpecification().Culling == culling);
         }
@@ -298,9 +298,9 @@ TEST_CASE("The PBR pipelines draw the depth of their cut out materials without t
     const Quasar::Scope<Quasar::Pipeline> outside =
         fixture.GetContext().CreatePipeline({.Shader = library.Get(PipelineLibrary::Pbr)->GetSpecification().Shader});
     REQUIRE(outside != nullptr);
-    CHECK(library.GetCutoutDepth(*outside, Quasar::CullMode::None) == nullptr);
+    CHECK(library.GetDepth(*outside, Quasar::CullMode::None) == nullptr);
 
-    Quasar::Pipeline& depth = *library.GetCutoutDepth(*library.Get(PipelineLibrary::Pbr), Quasar::CullMode::Back);
+    Quasar::Pipeline& depth = *library.GetDepth(*library.Get(PipelineLibrary::Pbr), Quasar::CullMode::Back);
     const Quasar::Scope<Quasar::Material> material = CreatePbr(library);
     constexpr std::array<std::uint8_t, 8> pixels{255, 255, 255, 0, 255, 255, 255, 255};
     const Quasar::Scope<Quasar::Texture2D> texture = fixture.GetContext().CreateTexture2D(

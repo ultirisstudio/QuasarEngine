@@ -35,11 +35,14 @@ namespace Quasar
         /// values start at zero.
         std::function<void(Material&)> SetDefaults{};
 
-        /// The shader that draws only the depth of the materials whose `AlphaCutoff` (float) is above 0, into the
-        /// shadows and the depth prepass, so that they leave out the pixels that the material does not draw. It reads
-        /// the block and the textures of the material. Without it, the depth of each mesh is drawn whole. See
-        /// PipelineLibrary::GetCutoutDepth(). Its pipelines take the PipelineSpecification::AlphaToCoverage of State.
-        std::optional<ShaderSpecification> CutoutDepthShader{};
+        /// The shader that draws the depth of the materials, with the block and the textures of the material. The
+        /// SceneRenderer draws with it the depth prepass of all the materials of the pipeline, and the shadows of the ones
+        /// whose `AlphaCutoff` (float) is above 0, so that they leave out the pixels that the material does not draw. In
+        /// the depth prepass, it writes the normal of the surface in the space of the camera in xyz, and its perceptual
+        /// roughness in w, at `layout(location = 1)`, with its coverage in the alpha of `layout(location = 0)`. Without
+        /// it, the depth of each mesh is drawn whole, with the normal of its vertices and a roughness of 1. See
+        /// PipelineLibrary::GetDepth(). Its pipelines take the PipelineSpecification::AlphaToCoverage of State.
+        std::optional<ShaderSpecification> DepthShader{};
     };
 
     /// @brief The pipelines that an application shares, each with a name and the description of its materials.
@@ -74,7 +77,7 @@ namespace Quasar
     ///   multiplied by `Tiling`, then moved by `TilingOffset`, for example to repeat a texture on a large ground.
     /// - `AlphaCutoff` (float, 0 to 1): the pixels whose alpha, from `Color` and `Texture`, is below it are not drawn,
     ///   for example to cut leaves out of their squares. Their depth is drawn by `PBRDepth`, so that the SceneRenderer
-    ///   leaves these pixels out of the shadows and of the ambient occlusion too. See GetCutoutDepth(). With several
+    ///   leaves these pixels out of the shadows and of the ambient occlusion too. See GetDepth(). With several
     ///   samples per pixel, the pixels on the edge of the cut are partly covered, with PipelineSpecification::
     ///   AlphaToCoverage, so the edges stay smooth instead of jagged.
     ///
@@ -112,10 +115,9 @@ namespace Quasar
         /// @brief Returns the pipeline of a name, or nullptr if the library has none.
         Pipeline* Get(std::string_view name) const;
 
-        /// @brief Returns the pipeline that draws only the depth of the cut out materials of a pipeline of the library,
-        /// with a culling, or nullptr if the library does not have the pipeline or if its definition has no
-        /// PipelineDefinition::CutoutDepthShader.
-        Pipeline* GetCutoutDepth(const Pipeline& pipeline, CullMode culling) const;
+        /// @brief Returns the pipeline that draws the depth of the materials of a pipeline of the library, with a culling,
+        /// or nullptr if the library does not have the pipeline or if its definition has no PipelineDefinition::DepthShader.
+        Pipeline* GetDepth(const Pipeline& pipeline, CullMode culling) const;
 
         /// @brief Creates a material of a pipeline, with the first values of its definition.
         /// @return The material, or nullptr if the library has no pipeline of this name or if the material cannot be
@@ -129,12 +131,12 @@ namespace Quasar
             PipelineDefinition Definition{};
             Scope<Quasar::Shader> Shader;
             Scope<Quasar::Pipeline> Pipeline;
-            Scope<Quasar::Shader> CutoutShader{};
-            std::array<Scope<Quasar::Pipeline>, 3> CutoutDepth{};
+            Scope<Quasar::Shader> DepthShader{};
+            std::array<Scope<Quasar::Pipeline>, 3> Depth{};
         };
 
         const Entry* Find(std::string_view name) const;
-        bool AddCutoutDepth(Entry& entry, const ShaderSpecification& shader) const;
+        bool AddDepth(Entry& entry, const ShaderSpecification& shader) const;
 
         GraphicsContext* m_Context;
         std::vector<Entry> m_Entries;

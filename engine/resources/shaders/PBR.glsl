@@ -36,23 +36,18 @@ layout(location = 3) in vec4 v_Tangent;
 
 #include "include/Common.glsl"
 #include "include/PbrMaterial.glsl"
+#include "include/PbrSurface.glsl"
 #include "include/Lights.glsl"
 #include "include/Fog.glsl"
 #include "include/BRDF.glsl"
 
 layout(binding = 0) uniform sampler2D u_Texture;
-layout(binding = 1) uniform sampler2D u_NormalMap;
-layout(binding = 2) uniform sampler2D u_MetallicRoughnessMap;
 layout(binding = 3) uniform sampler2D u_OcclusionMap;
 layout(binding = 4) uniform sampler2D u_EmissiveMap;
 
 layout(location = 0) out vec4 o_Color;
 
-const float MinPerceptualRoughness = 0.045;
 const float DielectricReflectance = 0.04;
-const float SpecularAntiAliasingVariance = 0.15;
-const float SpecularAntiAliasingThreshold = 0.2;
-const float NormalLengthTolerance = 0.01;
 
 struct Surface
 {
@@ -65,39 +60,6 @@ struct Surface
     float Roughness;
     vec3 EnergyCompensation;
 };
-
-vec3 ReadNormalMap(vec2 texCoord)
-{
-    return texture(u_NormalMap, texCoord).xyz * 2.0 - 1.0;
-}
-
-vec3 GetNormal(vec3 mapped, vec3 geometric, vec4 tangent)
-{
-    mapped.xy *= u_NormalScale;
-    vec3 bitangent = cross(geometric, tangent.xyz) * tangent.w;
-    return normalize(tangent.xyz * mapped.x + bitangent * mapped.y + geometric * mapped.z);
-}
-
-float GetNormalMapKernel(vec3 mapped)
-{
-    float blended = min(length(mapped) + NormalLengthTolerance, 1.0);
-    if (blended >= 1.0)
-    {
-        return 0.0;
-    }
-    float sharpness = (3.0 * blended - blended * blended * blended) / (1.0 - blended * blended);
-    return u_NormalScale * u_NormalScale / sharpness;
-}
-
-float FilterRoughness(vec3 normal, float perceptualRoughness, float normalMapKernel)
-{
-    vec3 alongX = dFdx(normal);
-    vec3 alongY = dFdy(normal);
-    float variance = SpecularAntiAliasingVariance * (dot(alongX, alongX) + dot(alongY, alongY));
-    float roughness = perceptualRoughness * perceptualRoughness;
-    float kernel = min(2.0 * variance, SpecularAntiAliasingThreshold) + normalMapKernel;
-    return sqrt(sqrt(clamp(roughness * roughness + kernel, 0.0, 1.0)));
-}
 
 vec3 Shade(Surface surface, vec3 toLight, vec3 radiance)
 {
@@ -134,7 +96,7 @@ void main()
     surface.NormalDotView = max(dot(surface.Normal, surface.ToCamera), 1e-4);
     surface.DiffuseColor = base.rgb * (1.0 - metallic);
     surface.Reflectance = mix(vec3(DielectricReflectance), base.rgb, metallic);
-    surface.PerceptualRoughness = FilterRoughness(geometric, clamp(u_Roughness * metallicRoughness.y, MinPerceptualRoughness, 1.0), GetNormalMapKernel(mapped));
+    surface.PerceptualRoughness = GetPerceptualRoughness(geometric, mapped, metallicRoughness.y);
     surface.Roughness = surface.PerceptualRoughness * surface.PerceptualRoughness;
     vec2 lookup = texture(u_ReflectionLookup, vec2(surface.NormalDotView, surface.PerceptualRoughness)).rg;
     vec3 specularColor = surface.Reflectance * lookup.x + lookup.y;

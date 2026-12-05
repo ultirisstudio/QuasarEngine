@@ -11,7 +11,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace Quasar
@@ -204,11 +207,52 @@ namespace Quasar
         CreateTargets();
     }
 
+    void OpenGLFramebuffer::SetDrawAttachments(std::span<const std::uint32_t> attachments)
+    {
+        std::vector<std::uint32_t> drawBuffers(m_ColorFormats.size(), GL_NONE);
+        for (const std::uint32_t attachment : attachments)
+        {
+            if (attachment >= m_ColorFormats.size())
+            {
+                QUASAR_ENGINE_ERROR("Cannot draw into the color attachment {} of a framebuffer of {} color attachments", attachment, m_ColorFormats.size());
+                return;
+            }
+            drawBuffers.at(attachment) = GetColorAttachment(attachment);
+        }
+        m_DrawBuffers = std::move(drawBuffers);
+        ApplyDrawBuffers(m_DrawBuffers);
+    }
+
+    void OpenGLFramebuffer::ApplyDrawBuffers(const std::vector<std::uint32_t>& drawBuffers) const
+    {
+        if (!drawBuffers.empty())
+        {
+            glNamedFramebufferDrawBuffers(m_Framebuffer, static_cast<GLsizei>(drawBuffers.size()), drawBuffers.data());
+        }
+    }
+
+    void OpenGLFramebuffer::ClearAttachment(std::size_t index, const std::function<void()>& clear) const
+    {
+        const bool drawn = m_DrawBuffers.at(index) != GL_NONE;
+        if (!drawn)
+        {
+            std::vector<std::uint32_t> withAttachment = m_DrawBuffers;
+            withAttachment.at(index) = GetColorAttachment(index);
+            ApplyDrawBuffers(withAttachment);
+        }
+        clear();
+        if (!drawn)
+        {
+            ApplyDrawBuffers(m_DrawBuffers);
+        }
+    }
+
     void OpenGLFramebuffer::ClearColor(std::uint32_t attachment, glm::vec4 color)
     {
         if (const std::optional<std::size_t> index = FindColor(attachment, false, "fill with a color"))
         {
-            glClearNamedFramebufferfv(m_Framebuffer, GL_COLOR, static_cast<GLint>(*index), glm::value_ptr(color));
+            ClearAttachment(*index,
+                            [this, index, &color] { glClearNamedFramebufferfv(m_Framebuffer, GL_COLOR, static_cast<GLint>(*index), glm::value_ptr(color)); });
         }
     }
 
@@ -216,7 +260,7 @@ namespace Quasar
     {
         if (const std::optional<std::size_t> index = FindColor(attachment, true, "fill with an integer"))
         {
-            glClearNamedFramebufferiv(m_Framebuffer, GL_COLOR, static_cast<GLint>(*index), &value);
+            ClearAttachment(*index, [this, index, &value] { glClearNamedFramebufferiv(m_Framebuffer, GL_COLOR, static_cast<GLint>(*index), &value); });
         }
     }
 
@@ -328,22 +372,22 @@ namespace Quasar
         const auto samples = static_cast<GLsizei>(specification.Samples);
 
         glCreateFramebuffers(1, &m_Framebuffer);
-        std::vector<GLenum> drawBuffers;
+        m_DrawBuffers.clear();
         for (std::size_t index = 0; index < m_ColorFormats.size(); ++index)
         {
             m_ColorTextures.push_back(CreateColorTexture(m_ColorFormats[index], width, height, samples));
             glNamedFramebufferTexture(m_Framebuffer, GetColorAttachment(index), m_ColorTextures.back(), 0);
-            drawBuffers.push_back(GetColorAttachment(index));
+            m_DrawBuffers.push_back(GetColorAttachment(index));
         }
 
-        if (drawBuffers.empty())
+        if (m_DrawBuffers.empty())
         {
             glNamedFramebufferDrawBuffer(m_Framebuffer, GL_NONE);
             glNamedFramebufferReadBuffer(m_Framebuffer, GL_NONE);
         }
         else
         {
-            glNamedFramebufferDrawBuffers(m_Framebuffer, static_cast<GLsizei>(drawBuffers.size()), drawBuffers.data());
+            ApplyDrawBuffers(m_DrawBuffers);
         }
 
         if (m_DepthFormat == FramebufferFormat::Depth24Stencil8)

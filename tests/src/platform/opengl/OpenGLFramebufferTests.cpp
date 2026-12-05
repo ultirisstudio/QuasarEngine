@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -44,6 +45,34 @@ namespace
         framebuffer.ClearInteger(attachment, value);
         glDisable(GL_SCISSOR_TEST);
     }
+
+    std::array<std::uint8_t, 4> ReadAttachment(const Quasar::Framebuffer& framebuffer, std::uint32_t attachment)
+    {
+        std::array<std::uint8_t, 4> pixel{};
+        const auto texture = static_cast<GLuint>(framebuffer.GetImGuiTexture(attachment));
+        glGetTextureSubImage(texture, 0, 0, 0, 0, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, sizeof(pixel), pixel.data());
+        return pixel;
+    }
+
+    constexpr std::string_view TwoOutputsShader = R"(
+#type vertex
+#version 450 core
+void main()
+{
+    const vec2 positions[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+    gl_Position = vec4(positions[gl_VertexID], 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+layout(location = 0) out vec4 o_First;
+layout(location = 1) out vec4 o_Second;
+void main()
+{
+    o_First = vec4(1.0, 0.0, 0.0, 1.0);
+    o_Second = vec4(0.0, 1.0, 0.0, 1.0);
+}
+)";
 
     class ImageLayer : public Quasar::Layer
     {
@@ -91,6 +120,52 @@ TEST_CASE("A framebuffer takes the draws on its whole area between Bind and Unbi
     CHECK(framebuffer->ReadInteger(1, 63, 31) == 5);
     CHECK(glGetError() == GL_NO_ERROR);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+}
+
+TEST_CASE("The draws write only the color attachments that the framebuffer chooses, which can still be cleared")
+{
+    const TestHelpers::ScopedLog log;
+    const Quasar::Scope<Quasar::Window> window = TestHelpers::CreateWindowWithContext();
+    REQUIRE(window != nullptr);
+    Quasar::GraphicsContext& context = *window->GetGraphicsContext();
+    const Quasar::Scope<Quasar::Framebuffer> framebuffer =
+        CreateFramebuffer(*window, {.Width = 4, .Height = 4, .Attachments = {FramebufferFormat::Rgba8, FramebufferFormat::Rgba8}});
+    REQUIRE(framebuffer != nullptr);
+    const Quasar::Scope<Quasar::Shader> shader = TestHelpers::CreateShader(context, TwoOutputsShader);
+    GLuint vertices = 0;
+    glCreateVertexArrays(1, &vertices);
+    const auto draw = [&]
+    {
+        framebuffer->ClearColor(0, {0.0f, 0.0f, 1.0f, 1.0f});
+        framebuffer->ClearColor(1, {0.0f, 0.0f, 1.0f, 1.0f});
+        framebuffer->Bind();
+        shader->Bind();
+        glBindVertexArray(vertices);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        context.InvalidateState();
+        framebuffer->Unbind();
+        return std::pair(ReadAttachment(*framebuffer, 0), ReadAttachment(*framebuffer, 1));
+    };
+    constexpr std::array<std::uint8_t, 4> red{255, 0, 0, 255};
+    constexpr std::array<std::uint8_t, 4> green{0, 255, 0, 255};
+    constexpr std::array<std::uint8_t, 4> blue{0, 0, 255, 255};
+
+    CHECK(draw() == std::pair(red, green));
+    constexpr std::array<std::uint32_t, 1> second{1};
+    framebuffer->SetDrawAttachments(second);
+    CHECK(draw() == std::pair(blue, green));
+    constexpr std::array<std::uint32_t, 1> first{0};
+    framebuffer->SetDrawAttachments(first);
+    CHECK(draw() == std::pair(red, blue));
+
+    constexpr std::array<std::uint32_t, 2> missing{0, 2};
+    framebuffer->SetDrawAttachments(missing);
+    CHECK(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Error));
+    CHECK(draw() == std::pair(red, blue));
+    framebuffer->Resize(8, 8);
+    CHECK(draw() == std::pair(red, green));
+    glDeleteVertexArrays(1, &vertices);
+    CHECK(glGetError() == GL_NO_ERROR);
 }
 
 TEST_CASE("An integer attachment is read with its rows counted from the top")

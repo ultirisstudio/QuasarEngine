@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace Quasar
@@ -81,6 +82,13 @@ namespace Quasar
         /// @brief Changes the size of the attachments, which loses their content. A size of 0, for example while a
         /// panel is collapsed, is ignored, and a size larger than the graphics API allows is refused with an engine error.
         virtual void Resize(std::uint32_t width, std::uint32_t height) = 0;
+
+        /// @brief Chooses the color attachments that the next draws into the framebuffer write, so that a pass can leave
+        /// the others as they are. The output at `layout(location = N)` of a fragment shader always goes to the
+        /// attachment N. A new or resized framebuffer writes all of them.
+        /// @param attachments The numbers of the color attachments to write. A number that the framebuffer does not have
+        /// is refused with an engine error, and the attachments written do not change.
+        virtual void SetDrawAttachments(std::span<const std::uint32_t> attachments) = 0;
 
         /// @brief Fills a color attachment of format Rgba8 or Rgba16F with a color.
         virtual void ClearColor(std::uint32_t attachment, glm::vec4 color) = 0;
