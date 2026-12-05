@@ -38,7 +38,6 @@ layout(location = 3) in vec4 v_Tangent;
 #include "include/PbrMaterial.glsl"
 #include "include/PbrSurface.glsl"
 #include "include/Lights.glsl"
-#include "include/Fog.glsl"
 #include "include/BRDF.glsl"
 
 layout(binding = 0) uniform sampler2D u_Texture;
@@ -127,12 +126,10 @@ void main()
     vec3 reflected = reflect(-surface.ToCamera, surface.Normal);
     float horizon = min(1.0 + dot(reflected, geometric), 1.0);
     vec3 toward = mix(reflected, surface.Normal, surface.Roughness * surface.Roughness);
-    float sky = GetSkyVisibility(v_Position, geometric);
-    float skyReflection = GetSkyReflectionVisibility(v_Position, geometric, toward, surface.PerceptualRoughness, sky);
-    vec3 diffuse = surface.DiffuseColor * (1.0 - specularColor) * GetEnvironmentDiffuse(surface.Normal) * (occlusion * sky);
+    vec3 diffuse = surface.DiffuseColor * (1.0 - specularColor) * GetEnvironmentDiffuse(surface.Normal) * occlusion;
     vec3 specular = GetEnvironmentReflection(toward, surface.PerceptualRoughness) * specularColor * surface.EnergyCompensation *
-                    (GetSpecularOcclusion(surface.NormalDotView, occlusion, surface.Roughness) * horizon * horizon * skyReflection);
+                    (GetSpecularOcclusion(surface.NormalDotView, occlusion, surface.Roughness) * horizon * horizon);
     vec3 emission = SrgbToLinear(u_Emissive) * u_EmissiveIntensity * texture(u_EmissiveMap, texCoord).rgb;
 
-    o_Color = vec4(ApplyFog(color * GetDirectOcclusion(screenOcclusion) + diffuse + specular + emission, v_Position), coverage);
+    o_Color = vec4(color * GetDirectOcclusion(screenOcclusion) + diffuse + specular + emission, coverage);
 }

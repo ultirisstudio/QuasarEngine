@@ -10,7 +10,6 @@
 #include <quasar/io/EngineResources.h>
 #include <quasar/log/MemoryLogSink.h>
 #include <quasar/renderer/Camera.h>
-#include <quasar/renderer/Color.h>
 #include <quasar/renderer/FrameProfiler.h>
 #include <quasar/renderer/Renderer.h>
 #include <quasar/renderer/ShaderBindings.h>
@@ -32,7 +31,6 @@
 #include <quasar/scene/SceneRenderer.h>
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
-#include <quasar/scene/components/FogComponent.h>
 #include <quasar/scene/components/MeshRendererComponent.h>
 #include <quasar/scene/components/PointLightComponent.h>
 #include <quasar/scene/components/SkyboxComponent.h>
@@ -66,7 +64,6 @@
 using Quasar::CameraComponent;
 using Quasar::DirectionalLightComponent;
 using Quasar::Entity;
-using Quasar::FogComponent;
 using Quasar::MeshRendererComponent;
 using Quasar::PointLightComponent;
 using Quasar::SpotLightComponent;
@@ -273,37 +270,30 @@ TEST_CASE("The meshes out of the view of the camera are not drawn, and the ones 
     const std::vector<Entity> hidden{fixture.AddQuad(fixture.GetBlue(), {.Position = {0.0f, 0.0f, 3.0f}}),
                                      fixture.AddQuad(fixture.GetBlue(), {.Position = {20.0f, 0.0f, 0.0f}}),
                                      fixture.AddQuad(fixture.GetBlue(), {.Position = {0.0f, 0.0f, -20.0f}})};
-    fixture.AddQuad(fixture.GetBlue(), {.Position = {200.0f, 0.0f, 0.0f}});
     Quasar::Camera camera = Fixture::CreateCamera();
     camera.SetPosition({0.0f, 0.0f, 1.0f});
 
     fixture.Clear();
     fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
-    CHECK(fixture.GetSceneRenderer().GetStatistics() ==
-          Quasar::SceneRendererStatistics{.Objects = 5, .VisibleObjects = 1, .ShadowCasters = 0, .SkyOccluders = 3});
+    CHECK(fixture.GetSceneRenderer().GetStatistics() == Quasar::SceneRendererStatistics{.Objects = 4, .VisibleObjects = 1, .ShadowCasters = 0});
     CHECK(IsNear(fixture.ReadColor(3, 3), Red));
 
     Entity sun = fixture.GetScene().CreateEntity("Sun");
     sun.Add<DirectionalLightComponent>();
     sun.Get<TransformComponent>().Rotation = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
     fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
-    CHECK(fixture.GetSceneRenderer().GetStatistics() ==
-          Quasar::SceneRendererStatistics{.Objects = 5, .VisibleObjects = 1, .ShadowCasters = 1, .SkyOccluders = 3});
+    CHECK(fixture.GetSceneRenderer().GetStatistics() == Quasar::SceneRendererStatistics{.Objects = 4, .VisibleObjects = 1, .ShadowCasters = 1});
 
     fixture.GetSceneRenderer().SetSettings({.Shadows = {.Enabled = false}});
     fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
-    CHECK(fixture.GetSceneRenderer().GetStatistics() ==
-          Quasar::SceneRendererStatistics{.Objects = 5, .VisibleObjects = 1, .ShadowCasters = 0, .SkyOccluders = 3});
-    fixture.GetSceneRenderer().SetSettings({.Shadows = {.Enabled = false}, .SkyVisibility = {.Enabled = false}});
-    fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
-    CHECK(fixture.GetSceneRenderer().GetStatistics() == Quasar::SceneRendererStatistics{.Objects = 5, .VisibleObjects = 1, .ShadowCasters = 0});
+    CHECK(fixture.GetSceneRenderer().GetStatistics() == Quasar::SceneRendererStatistics{.Objects = 4, .VisibleObjects = 1, .ShadowCasters = 0});
 
     Quasar::GraphicsContext& context = fixture.GetContext();
     context.EndFrame();
     fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
     context.EndFrame();
     const std::uint64_t trianglesWithoutShadows = context.GetFrameStatistics().Triangles;
-    fixture.GetSceneRenderer().SetSettings({.SkyVisibility = {.Enabled = false}});
+    fixture.GetSceneRenderer().SetSettings({});
     fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
     context.EndFrame();
     const std::uint64_t culledTriangles = context.GetFrameStatistics().Triangles;
@@ -336,8 +326,7 @@ TEST_CASE("The scene renderer draws the meshes that share a mesh and a material 
     }
     Quasar::Camera camera = Fixture::CreateCamera();
     camera.SetPosition({0.0f, 0.0f, 1.0f});
-    fixture.GetSceneRenderer().SetSettings(
-        {.Tonemap = Quasar::Tonemapping::None, .Shadows = {.Enabled = false}, .AmbientOcclusion = {.Enabled = false}, .SkyVisibility = {.Enabled = false}});
+    fixture.GetSceneRenderer().SetSettings({.Tonemap = Quasar::Tonemapping::None, .Shadows = {.Enabled = false}, .AmbientOcclusion = {.Enabled = false}});
     Quasar::GraphicsContext& context = fixture.GetContext();
     const auto render = [&]
     {
@@ -349,14 +338,11 @@ TEST_CASE("The scene renderer draws the meshes that share a mesh and a material 
 
     render();
     const Quasar::RenderStatistics twoMaterials = render();
-    const std::uint32_t sceneBlocks = 4;
+    const std::uint32_t sceneBlocks = 3;
     const std::uint32_t passes = 2;
     const std::uint32_t materials = 2;
     CHECK(twoMaterials.UniformBufferBinds == (passes * sceneBlocks) + materials);
-    const std::uint32_t objects = 1;
-    const std::uint32_t cullingGroups = 1;
-    const std::uint32_t visibleObjects = 1;
-    CHECK(twoMaterials.StorageBufferBinds == objects + cullingGroups + visibleObjects);
+    CHECK(twoMaterials.StorageBufferBinds == 1);
     for (int pixel = 0; pixel < 8; ++pixel)
     {
         CAPTURE(pixel);
@@ -422,59 +408,6 @@ TEST_CASE("The scene renderer draws the depth first, so the lit pass shades each
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
-TEST_CASE("With occlusion culling, the lit pass skips the meshes hidden behind the depth, and keeps the ones that show")
-{
-    const TestHelpers::ScopedLog log;
-    Fixture fixture;
-    Quasar::GraphicsContext& context = fixture.GetContext();
-    const Quasar::Scope<Quasar::Shader> shader =
-        CreateUnlitWith(context, Quasar::ShaderStage::Vertex, "layout(std430, binding = 7) buffer Drawn\n{\n    uint u_Drawn[16];\n};\n",
-                        "u_Drawn[min(uint(round(object.Model[0][0] * 4.0)), 15u)] = 1u;");
-    const Quasar::Scope<Quasar::Pipeline> pipeline = context.CreatePipeline({.Shader = shader.get()});
-    REQUIRE(pipeline != nullptr);
-    const MaterialHandle red = fixture.CreateColor({1.0f, 0.0f, 0.0f, 1.0f}, *pipeline);
-    const MaterialHandle blue = fixture.CreateColor({0.0f, 0.0f, 1.0f, 1.0f}, *pipeline);
-    constexpr std::uint32_t wall = 4;
-    constexpr std::uint32_t hidden = 2;
-    constexpr std::uint32_t showing = 5;
-    fixture.AddQuad(red, {.Scale = glm::vec3(1.0f)});
-    fixture.AddQuad(blue, {.Position = {0.0f, 0.0f, -1.0f}, .Scale = glm::vec3(0.5f)});
-    fixture.AddQuad(blue, {.Position = {1.0f, 0.0f, -1.0f}, .Scale = glm::vec3(1.25f)});
-    Quasar::Camera camera = Fixture::CreateCamera();
-    camera.SetPosition({0.0f, 0.0f, 1.0f});
-    const auto render = [&](bool culling)
-    {
-        const Quasar::Scope<Quasar::StorageBuffer> drawn = context.CreateStorageBuffer(16 * sizeof(std::uint32_t), 7);
-        REQUIRE(drawn != nullptr);
-        drawn->Bind();
-        fixture.GetSceneRenderer().SetSettings(
-            {.Tonemap = Quasar::Tonemapping::None, .Shadows = {.Enabled = false}, .AmbientOcclusion = {.Enabled = false}, .OcclusionCulling = culling});
-        fixture.Clear();
-        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
-        context.EndFrame();
-        std::array<std::uint32_t, 16> values{};
-        const std::vector<std::byte> bytes = drawn->Read();
-        REQUIRE(bytes.size() == sizeof(values));
-        std::memcpy(values.data(), bytes.data(), sizeof(values));
-        return values;
-    };
-
-    const std::array<std::uint32_t, 16> culled = render(true);
-    CHECK(culled.at(wall) == 1);
-    CHECK(culled.at(showing) == 1);
-    CHECK(culled.at(hidden) == 0);
-    CHECK(fixture.ReadColor(4, 4)[0] > 200);
-    const Color right = fixture.ReadColor(6, 4);
-    CHECK(right[2] > right[0] + 100);
-
-    const std::array<std::uint32_t, 16> all = render(false);
-    CHECK(all.at(wall) == 1);
-    CHECK(all.at(showing) == 1);
-    CHECK(all.at(hidden) == 1);
-    CHECK(glGetError() == GL_NO_ERROR);
-    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
-}
-
 TEST_CASE("The scene renderer places each mesh once for the image and the shadow map, and draws its casters in one draw")
 {
     const TestHelpers::ScopedLog log;
@@ -498,7 +431,7 @@ TEST_CASE("The scene renderer places each mesh once for the image and the shadow
     Quasar::GraphicsContext& context = fixture.GetContext();
     const auto render = [&](bool shadows)
     {
-        fixture.GetSceneRenderer().SetSettings({.Shadows = {.Enabled = shadows}, .AmbientOcclusion = {.Enabled = false}, .SkyVisibility = {.Enabled = false}});
+        fixture.GetSceneRenderer().SetSettings({.Shadows = {.Enabled = shadows}, .AmbientOcclusion = {.Enabled = false}});
         fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
         context.EndFrame();
         return context.GetFrameStatistics();
@@ -754,21 +687,17 @@ namespace
             Lit = fixture.Own(Library.CreateMaterial(Quasar::PipelineLibrary::BlinnPhong));
             fixture.GetMaterial(Lit).SetFloat("Specular", 0.0f);
             const glm::quat facingUp = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-            Ground = fixture.AddQuad(Lit, {.Rotation = facingUp, .Scale = glm::vec3(20.0f)});
+            fixture.AddQuad(Lit, {.Rotation = facingUp, .Scale = glm::vec3(20.0f)});
             Occluder = fixture.AddQuad(Lit, {.Position = {0.0f, 3.0f, 0.0f}, .Rotation = facingUp, .Scale = glm::vec3(4.0f)});
             Camera = fixture.AddCamera({0.0f, 1.0f, 0.0f});
             Camera.Get<TransformComponent>().Rotation = facingUp;
             Sun = fixture.GetScene().CreateEntity("Sun");
             Sun.Get<TransformComponent>().Rotation = facingUp;
             Sun.Add<DirectionalLightComponent>(DirectionalLightComponent{.Ambient = 0.1f});
-            Quasar::SceneRendererSettings settings = fixture.GetSceneRenderer().GetSettings();
-            settings.SkyVisibility.Enabled = false;
-            fixture.GetSceneRenderer().SetSettings(settings);
         }
 
         Quasar::PipelineLibrary Library;
         MaterialHandle Lit;
-        Entity Ground;
         Entity Occluder;
         Entity Camera;
         Entity Sun;
@@ -865,62 +794,6 @@ TEST_CASE("The depth prepass writes the normal and the roughness of each surface
     CHECK(IsNear(fixture.ReadColor(7, 7), Red));
     CHECK(TestHelpers::IsNear(read(7, 7), {0.0f, 0.0f, 1.0f, 1.0f}, 2e-3f));
     CHECK(IsNear(fixture.ReadColor(7, 0), {0, 255, 0, 255}));
-    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
-}
-
-TEST_CASE("A roof hides the sky from the places below it: its light, its reflections and the light of the fog")
-{
-    const TestHelpers::ScopedLog log;
-    Fixture fixture;
-    const ShadowScene scene(fixture);
-    const auto render = [&fixture](bool sky)
-    {
-        Quasar::SceneRendererSettings settings = fixture.GetSceneRenderer().GetSettings();
-        settings.SkyVisibility = {.Enabled = sky, .Resolution = 128, .Distance = 16.0f};
-        fixture.GetSceneRenderer().SetSettings(settings);
-        fixture.GetSceneRenderer().Render(fixture.GetScene(), &fixture.GetFramebuffer());
-        return fixture.ReadColor(4, 4)[0];
-    };
-    const auto linear = [](int value) { return Quasar::SrgbToLinear(glm::vec3(static_cast<float>(value) / 255.0f)).x; };
-
-    const int lit = render(false);
-    CHECK(std::abs(lit - Shadowed[0]) <= 3);
-    CHECK(linear(render(true)) < 0.1f * linear(lit));
-    CHECK(fixture.GetSceneRenderer().GetStatistics().SkyOccluders == 2);
-    scene.Occluder.Get<TransformComponent>().Position.x = 30.0f;
-    CHECK(render(true) > 250);
-    scene.Occluder.Get<TransformComponent>().Position.x = 0.0f;
-    scene.Occluder.Get<MeshRendererComponent>().CastShadows = false;
-    CHECK(render(true) > 250);
-    scene.Occluder.Get<MeshRendererComponent>().CastShadows = true;
-
-    const MaterialHandle mirror = fixture.Own(scene.Library.CreateMaterial(Quasar::PipelineLibrary::Pbr));
-    fixture.GetMaterial(mirror).SetFloat("Metallic", 1.0f);
-    fixture.GetMaterial(mirror).SetFloat("Roughness", 0.0f);
-    scene.Sun.Get<DirectionalLightComponent>().Ambient = 1.0f;
-    scene.Ground.Get<MeshRendererComponent>().Material = mirror;
-    const int reflected = render(false);
-    CHECK(reflected > 100);
-    CHECK(linear(render(true)) < 0.1f * linear(reflected));
-
-    scene.Ground.Get<MeshRendererComponent>().Material = scene.Lit;
-    fixture.GetMaterial(scene.Lit).SetVec4("Color", {0.0f, 0.0f, 0.0f, 1.0f});
-    fixture.GetScene().CreateEntity("Fog").Add<FogComponent>(FogComponent{.Density = 2.0f, .Falloff = 0.0f, .SunScattering = 0.0f});
-    for (const bool volume : {true, false})
-    {
-        CAPTURE(volume);
-        Quasar::SceneRendererSettings settings = fixture.GetSceneRenderer().GetSettings();
-        settings.FogVolume.Enabled = volume;
-        fixture.GetSceneRenderer().SetSettings(settings);
-        const int foggy = render(false);
-        CHECK(foggy > 100);
-        int covered = render(true);
-        for (int frame = 0; volume && frame < 70; ++frame)
-        {
-            covered = render(true);
-        }
-        CHECK(linear(covered) < 0.1f * linear(foggy));
-    }
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
@@ -1401,114 +1274,15 @@ TEST_CASE("The cut out materials leave the pixels that they do not draw out of t
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 
-TEST_CASE("The fog volume is dark in the shadows of the directional light, unless the settings turn the volume off")
+TEST_CASE("The scene renderer measures each of its steps, from the culling to the post-processing, with the lights")
 {
     const TestHelpers::ScopedLog log;
     Fixture fixture;
     const ShadowScene scene(fixture);
-    fixture.GetMaterial(scene.Lit).SetVec4("Color", {0.0f, 0.0f, 0.0f, 1.0f});
-    scene.Occluder.Get<TransformComponent>().Position.x = -2.0f;
-    fixture.GetScene().CreateEntity("Fog").Add<FogComponent>(FogComponent{.Density = 2.0f, .Falloff = 0.0f, .SunScattering = 1.0f, .Anisotropy = 0.0f});
-    const auto render = [&fixture](bool volume)
-    {
-        Quasar::SceneRendererSettings settings = fixture.GetSceneRenderer().GetSettings();
-        settings.FogVolume.Enabled = volume;
-        fixture.GetSceneRenderer().SetSettings(settings);
-        fixture.GetSceneRenderer().Render(fixture.GetScene(), &fixture.GetFramebuffer());
-        return std::pair(fixture.ReadColor(1, 4)[0], fixture.ReadColor(6, 4)[0]);
-    };
-
-    const auto [shadowed, lit] = render(true);
-    CHECK(lit > 230);
-    CHECK(shadowed < 110);
-    const auto [left, right] = render(false);
-    CHECK(left > 230);
-    CHECK(std::abs(left - right) <= 3);
-    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
-}
-
-TEST_CASE("The scene renderer blends the frames of its fog volume, which smooths the edges of the shadows in the fog")
-{
-    const TestHelpers::ScopedLog log;
-    Fixture fixture;
-    const ShadowScene scene(fixture);
-    fixture.GetMaterial(scene.Lit).SetVec4("Color", {0.0f, 0.0f, 0.0f, 1.0f});
-    const float angle = glm::radians(30.0f);
-    auto& occluder = scene.Occluder.Get<TransformComponent>();
-    occluder.Position = {-20.0f * std::cos(angle), 9.0f, 20.0f * std::sin(angle)};
-    occluder.Rotation = glm::angleAxis(angle, glm::vec3(0.0f, 1.0f, 0.0f)) * occluder.Rotation;
-    occluder.Scale = glm::vec3(40.0f);
-    scene.Camera.Get<TransformComponent>().Position.y = 7.0f;
-    scene.Camera.Get<CameraComponent>().Camera.SetViewportSize(320, 180);
-    fixture.GetScene().CreateEntity("Fog").Add<FogComponent>(FogComponent{.Density = 0.15f, .Falloff = 0.0f, .SunScattering = 1.0f, .Anisotropy = 0.0f});
-    const Quasar::Scope<Quasar::Framebuffer> target = fixture.GetContext().CreateFramebuffer({.Width = 320, .Height = 180});
-    REQUIRE(target != nullptr);
-    const auto render = [&]
-    {
-        fixture.GetSceneRenderer().Render(fixture.GetScene(), target.get());
-        fixture.GetContext().EndFrame();
-    };
-    const auto getStairs = [&target]
-    {
-        std::vector<glm::vec2> crossings;
-        for (int y = 40; y < 140; ++y)
-        {
-            for (int x = 60; x < 259; ++x)
-            {
-                const float left = static_cast<float>(TestHelpers::ReadColor(*target, x, y)[0]);
-                const float right = static_cast<float>(TestHelpers::ReadColor(*target, x + 1, y)[0]);
-                if ((left - 128.0f) * (right - 128.0f) <= 0.0f && left != right)
-                {
-                    crossings.emplace_back(static_cast<float>(x) + ((128.0f - left) / (right - left)), static_cast<float>(y));
-                    break;
-                }
-            }
-        }
-        REQUIRE(crossings.size() > 50);
-        glm::vec2 mean(0.0f);
-        for (const glm::vec2& crossing : crossings)
-        {
-            mean += crossing / static_cast<float>(crossings.size());
-        }
-        float covariance = 0.0f;
-        float variance = 0.0f;
-        for (const glm::vec2& crossing : crossings)
-        {
-            covariance += (crossing.x - mean.x) * (crossing.y - mean.y);
-            variance += (crossing.y - mean.y) * (crossing.y - mean.y);
-        }
-        const float slope = covariance / variance;
-        float stairs = 0.0f;
-        for (const glm::vec2& crossing : crossings)
-        {
-            stairs = std::max(stairs, std::abs(crossing.x - (mean.x + (slope * (crossing.y - mean.y)))));
-        }
-        return stairs;
-    };
-
-    render();
-    const float alone = getStairs();
-    for (int frame = 0; frame < 48; ++frame)
-    {
-        render();
-    }
-    const float blended = getStairs();
-    CHECK(alone > 0.3f);
-    CHECK(blended < 0.6f * alone);
-    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
-}
-
-TEST_CASE("The scene renderer measures each of its steps, from the culling to the post-processing, with the lights and the fog volume")
-{
-    const TestHelpers::ScopedLog log;
-    Fixture fixture;
-    const ShadowScene scene(fixture);
-    fixture.GetSceneRenderer().SetSettings({});
     Quasar::FrameProfiler& profiler = fixture.GetContext().GetProfiler();
     profiler.SetEnabled(true);
     REQUIRE(fixture.GetSceneRenderer().GetPostProcessing().Add(Quasar::Bloom::Create(fixture.GetContext())) != nullptr);
     fixture.GetScene().CreateEntity("Lamp").Add<PointLightComponent>(PointLightComponent{.Range = 2.0f});
-    fixture.GetScene().CreateEntity("Fog").Add<FogComponent>();
 
     for (std::size_t frame = 0; frame <= Quasar::FrameProfiler::FramesInFlight && profiler.GetTimings().empty(); ++frame)
     {
@@ -1524,10 +1298,10 @@ TEST_CASE("The scene renderer measures each of its steps, from the culling to th
         sections.emplace_back(timing.Name, timing.Depth);
         CHECK(timing.GpuMilliseconds >= 0.0);
     }
-    const std::vector<std::pair<std::string, std::uint32_t>> expected{{"Gather and cull", 0}, {"Sort and batch", 0},    {"Shadows", 0},   {"Sky visibility", 0},
-                                                                      {"Depth prepass", 0},   {"Ambient occlusion", 0}, {"Occlusion", 1}, {"Blur", 1},
-                                                                      {"Upsample", 1},        {"Occlusion culling", 0}, {"Scene", 0},     {"Light culling", 1},
-                                                                      {"Fog volume", 1},      {"Post-processing", 0},   {"Bloom", 1},     {"Tone mapping", 1}};
+    const std::vector<std::pair<std::string, std::uint32_t>> expected{
+        {"Gather and cull", 0}, {"Sort and batch", 0}, {"Shadows", 0},     {"Depth prepass", 0}, {"Ambient occlusion", 0},
+        {"Occlusion", 1},       {"Blur", 1},           {"Upsample", 1},    {"Scene", 0},         {"Light culling", 1},
+        {"Post-processing", 0}, {"Bloom", 1},          {"Tone mapping", 1}};
     CHECK(sections == expected);
     CHECK(profiler.GetFrameGpuMilliseconds() > 0.0);
     profiler.SetEnabled(false);
@@ -1587,75 +1361,5 @@ TEST_CASE("The sky is drawn behind the meshes instead of the background, by its 
     render();
     CHECK(IsNear(fixture.ReadColor(0, 0), Black));
     CHECK(glGetError() == GL_NO_ERROR);
-    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
-}
-
-TEST_CASE("The fog of a FogComponent hides the meshes and the sky, from the height of its entity")
-{
-    const TestHelpers::ScopedLog log;
-    Fixture fixture;
-    Quasar::GraphicsContext& context = fixture.GetContext();
-    const Quasar::Scope<Quasar::Texture2D> panorama = TestHelpers::CreatePanorama(context, {8, 4}, [](glm::uvec2 /*pixel*/) { return glm::vec4(1.0f); });
-    const Quasar::AssetHandle<Quasar::Environment> environment = fixture.GetAssets().Add(Quasar::Environment::FromPanorama(context, *panorama, 16));
-    REQUIRE(environment.IsValid());
-    fixture.GetScene().CreateEntity("Sky").Add<Quasar::SkyboxComponent>(Quasar::SkyboxComponent{.Map = environment});
-    const MaterialHandle green = fixture.CreateColor({0.0f, 1.0f, 0.0f, 1.0f});
-    fixture.AddQuad(green, {.Position = {2.0f, 0.0f, 0.0f}, .Rotation = glm::angleAxis(glm::radians(-90.0f), glm::vec3(0.0f, 1.0f, 0.0f))});
-    Entity fog = fixture.GetScene().CreateEntity("Fog");
-    fog.Get<TransformComponent>().Position.y = -50.0f;
-    fog.Add<FogComponent>(FogComponent{.Color = {1.0f, 0.0f, 0.0f}, .Density = 100.0f, .Falloff = 1.0f, .SunScattering = 0.0f});
-    Quasar::Camera camera = Fixture::CreateCamera();
-    camera.LookAt({1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
-    const auto render = [&]
-    {
-        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
-        context.EndFrame();
-    };
-
-    render();
-    CHECK(IsNear(fixture.ReadColor(4, 4), {0, 255, 0, 255}));
-    CHECK(IsNear(fixture.ReadColor(0, 0), {255, 255, 255, 255}));
-
-    fog.Get<TransformComponent>().Position.y = 0.0f;
-    render();
-    CHECK(IsNear(fixture.ReadColor(4, 4), Red));
-    CHECK(IsNear(fixture.ReadColor(0, 0), Red));
-
-    fog.Get<FogComponent>().Density = 1.0f;
-    camera.LookAt({0.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 0.0f});
-    render();
-    const Color straightUp = fixture.ReadColor(4, 4);
-    CHECK(IsNear(straightUp, {255, 165, 165, 255}, 4));
-    CHECK(fixture.ReadColor(0, 0)[1] < straightUp[1]);
-
-    fog.Remove<FogComponent>();
-    render();
-    CHECK(IsNear(fixture.ReadColor(4, 4), {255, 255, 255, 255}));
-    CHECK(glGetError() == GL_NO_ERROR);
-    CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
-}
-
-TEST_CASE("With auto exposure, the scene renderer brings a dark scene to mid gray, and without it keeps its exposure")
-{
-    const TestHelpers::ScopedLog log;
-    Fixture fixture;
-    fixture.AddQuad(fixture.CreateColor({0.3f, 0.3f, 0.3f, 1.0f}), {.Scale = glm::vec3(4.0f)});
-    Quasar::Camera camera = Fixture::CreateCamera();
-    camera.SetPosition({0.0f, 0.0f, 1.0f});
-    const auto render = [&](bool automatic)
-    {
-        fixture.GetSceneRenderer().SetSettings({.Tonemap = Quasar::Tonemapping::None,
-                                                .AutoExposure = {.Enabled = automatic},
-                                                .Shadows = {.Enabled = false},
-                                                .AmbientOcclusion = {.Enabled = false}});
-        fixture.GetSceneRenderer().Render(fixture.GetScene(), camera, &fixture.GetFramebuffer());
-        fixture.GetContext().EndFrame();
-        return fixture.ReadColor(4, 4)[0];
-    };
-
-    CHECK(std::abs(render(false) - 77) <= 1);
-    CHECK(std::abs(render(true) - 118) <= 3);
-    CHECK(std::abs(render(true) - 118) <= 3);
-    CHECK(std::abs(render(false) - 77) <= 1);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }

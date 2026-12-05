@@ -14,11 +14,6 @@ namespace
         int Value;
         std::string Name;
     };
-
-    QUASAR_FORCE_INLINE int Twice(int value)
-    {
-        return value * 2;
-    }
 }
 
 TEST_CASE("CreateScope builds the object from the given arguments")
@@ -46,11 +41,6 @@ TEST_CASE("Bit sets only the requested bit")
 
     const std::uint32_t index = 4;
     CHECK(Quasar::Bit(index) == 16u);
-}
-
-TEST_CASE("A QUASAR_FORCE_INLINE function can be called")
-{
-    CHECK(Twice(21) == 42);
 }
 
 TEST_CASE("QUASAR_CONCAT joins two tokens into one name")

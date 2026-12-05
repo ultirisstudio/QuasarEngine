@@ -58,7 +58,6 @@ namespace Quasar
             {
                 settings.Samples = 1U << static_cast<unsigned>(level);
             }
-            ImGui::Checkbox("Occlusion culling", &settings.OcclusionCulling);
             ImGui::Checkbox("Shadows", &settings.Shadows.Enabled);
             constexpr std::array<const char*, 4> resolutions{"512", "1024", "2048", "4096"};
             int resolution = std::clamp(std::countr_zero(settings.Shadows.Resolution) - 9, 0, 3);
@@ -74,34 +73,9 @@ namespace Quasar
                 ImGui::TreePop();
             }
             DrawAmbientOcclusionOptions(settings.AmbientOcclusion);
-            ImGui::Checkbox("Volumetric fog", &settings.FogVolume.Enabled);
-            if (settings.FogVolume.Enabled)
-            {
-                ImGui::Indent();
-                ImGui::SliderFloat("Fog volume distance", &settings.FogVolume.Distance, 8.0f, 200.0f, "%.0f");
-                ImGui::Unindent();
-            }
-            ImGui::Checkbox("Sky visibility", &settings.SkyVisibility.Enabled);
-            if (settings.SkyVisibility.Enabled)
-            {
-                ImGui::Indent();
-                ImGui::SliderFloat("Sky visibility distance", &settings.SkyVisibility.Distance, 16.0f, 256.0f, "%.0f");
-                ImGui::Unindent();
-            }
 
             ImGui::SeparatorText("Image");
             ImGui::SliderFloat("Exposure", &settings.Exposure, 0.1f, 4.0f, "%.2f");
-            ImGui::Checkbox("Auto exposure", &settings.AutoExposure.Enabled);
-            if (settings.AutoExposure.Enabled)
-            {
-                ImGui::Indent();
-                ImGui::SliderFloat("Compensation", &settings.AutoExposure.Compensation, -4.0f, 4.0f, "%.1f EV");
-                ImGui::SliderFloat("Darkest scene", &settings.AutoExposure.MinLuminance, 0.001f, 1.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
-                ImGui::SliderFloat("Brightest scene", &settings.AutoExposure.MaxLuminance, 1.0f, 1000.0f, "%.0f", ImGuiSliderFlags_Logarithmic);
-                ImGui::SliderFloat("Brighten speed", &settings.AutoExposure.BrightenSpeed, 0.0f, 10.0f, "%.1f");
-                ImGui::SliderFloat("Darken speed", &settings.AutoExposure.DarkenSpeed, 0.0f, 10.0f, "%.1f");
-                ImGui::Unindent();
-            }
             constexpr std::array<const char*, 5> tonemaps{"None", "Reinhard", "ACES", "AgX", "PBR Neutral"};
             int tonemap = static_cast<int>(settings.Tonemap);
             ImGui::Combo("Tonemapping", &tonemap, tonemaps.data(), static_cast<int>(tonemaps.size()));

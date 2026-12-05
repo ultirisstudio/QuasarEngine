@@ -8,7 +8,6 @@
 #include <quasar/renderer/api/Buffer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
-#include <quasar/renderer/effects/AutoExposure.h>
 #include <quasar/renderer/effects/Bloom.h>
 #include <quasar/renderer/effects/PostProcessing.h>
 
@@ -60,7 +59,7 @@ namespace
             glDisable(GL_SCISSOR_TEST);
         }
 
-        void Apply(const BloomSettings& settings, float exposure = 1.0f, Quasar::StorageBuffer* autoExposure = nullptr) const
+        void Apply(const BloomSettings& settings, float exposure = 1.0f) const
         {
             m_Bloom->SetSettings(settings);
             const Quasar::FramebufferSpecification& specification = m_Source->GetSpecification();
@@ -68,12 +67,9 @@ namespace
                                                  .Scene = m_Source.get(),
                                                  .View = &m_Camera,
                                                  .Size = {specification.Width, specification.Height},
-                                                 .Exposure = exposure,
-                                                 .AutoExposure = autoExposure};
+                                                 .Exposure = exposure};
             m_Bloom->Apply(input, m_Target.get());
         }
-
-        Quasar::Framebuffer& GetSource() const { return *m_Source; }
 
         float Read(int x, int y, std::size_t channel = 0) const
         {
@@ -167,7 +163,7 @@ TEST_CASE("Only the parts above the threshold glow, faded in below it by the sof
     CHECK(fixture.Read(8, 8) == doctest::Approx(8.0).epsilon(0.002));
 }
 
-TEST_CASE("The threshold applies to the brightness after the exposure of the tone mapping, also an automatic one")
+TEST_CASE("The threshold applies to the brightness after the exposure of the tone mapping")
 {
     const TestHelpers::ScopedLog log;
     Fixture fixture;
@@ -182,17 +178,6 @@ TEST_CASE("The threshold applies to the brightness after the exposure of the ton
     fixture.Fill(4.0f);
     fixture.Apply(sharp, 0.5f);
     CHECK(fixture.Read(8, 8) == doctest::Approx(6.0).epsilon(0.002));
-
-    const Quasar::Scope<Quasar::AutoExposure> automatic = Quasar::AutoExposure::Create(fixture.GetContext());
-    REQUIRE(automatic != nullptr);
-    fixture.Fill(0.045f);
-    automatic->Update(fixture.GetSource(), {.Enabled = true}, 0.0f);
-    const float measured = automatic->ReadExposure();
-    REQUIRE(measured > 3.0f);
-    fixture.Fill(0.2f);
-    fixture.Apply(sharp, 2.0f, &automatic->GetExposure());
-    const float exposed = 2.0f * measured;
-    CHECK(fixture.Read(8, 8) == doctest::Approx(static_cast<double>(0.2f + (((0.2f * exposed) - 1.0f) / exposed))).epsilon(0.002));
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 

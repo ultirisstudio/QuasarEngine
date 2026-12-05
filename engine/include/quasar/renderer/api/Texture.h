@@ -240,7 +240,7 @@ namespace Quasar
     };
 
     /// @brief A block of pixels in 3 dimensions, which a compute shader writes and the shaders read with a `sampler3D`,
-    /// for example the fog of a scene seen from a camera.
+    /// for example the light in a volume of a scene.
     ///
     /// A 3D texture is created black with GraphicsContext::CreateTexture3D(), without mipmaps. It is read with linear
     /// filtering between its pixels, and its pixels of the edges continue outside of the coordinates 0 to 1. The

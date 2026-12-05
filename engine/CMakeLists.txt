@@ -80,7 +80,6 @@ target_sources(QuasarEngine
         src/renderer/Camera.cpp
         src/renderer/Color.cpp
         src/renderer/effects/AmbientOcclusion.cpp
-        src/renderer/effects/AutoExposure.cpp
         src/renderer/effects/Bloom.cpp
         src/renderer/effects/FullscreenPass.cpp
         src/renderer/effects/PostProcessing.cpp
@@ -90,9 +89,6 @@ target_sources(QuasarEngine
         src/renderer/Frustum.cpp
         src/renderer/Image.cpp
         src/renderer/lighting/Environment.cpp
-        src/renderer/lighting/FogHistory.cpp
-        src/renderer/lighting/FogVolume.cpp
-        src/renderer/lighting/FogVolume.h
         src/renderer/lighting/LightClusters.cpp
         src/renderer/lighting/LightClusters.h
         src/renderer/lighting/LightValues.h
@@ -100,14 +96,12 @@ target_sources(QuasarEngine
         src/renderer/lighting/LightsBuffer.h
         src/renderer/lighting/Panorama.cpp
         src/renderer/lighting/Shadows.cpp
-        src/renderer/lighting/SkyVisibility.cpp
         src/renderer/lighting/SphericalHarmonics.cpp
         src/renderer/material/Material.cpp
         src/renderer/material/PbrTextureFiles.cpp
         src/renderer/material/PipelineLibrary.cpp
         src/renderer/mesh/Mesh.cpp
         src/renderer/mesh/Primitives.cpp
-        src/renderer/OcclusionCulling.cpp
         src/renderer/Renderer.cpp
         src/scene/Entity.cpp
         src/scene/FlyCameraController.cpp
@@ -179,7 +173,6 @@ target_sources(QuasarEngine
             include/quasar/renderer/Camera.h
             include/quasar/renderer/Color.h
             include/quasar/renderer/effects/AmbientOcclusion.h
-            include/quasar/renderer/effects/AutoExposure.h
             include/quasar/renderer/effects/Bloom.h
             include/quasar/renderer/effects/FullscreenPass.h
             include/quasar/renderer/effects/PostProcessing.h
@@ -189,19 +182,15 @@ target_sources(QuasarEngine
             include/quasar/renderer/Frustum.h
             include/quasar/renderer/Image.h
             include/quasar/renderer/lighting/Environment.h
-            include/quasar/renderer/lighting/Fog.h
-            include/quasar/renderer/lighting/FogHistory.h
             include/quasar/renderer/lighting/Lights.h
             include/quasar/renderer/lighting/Panorama.h
             include/quasar/renderer/lighting/Shadows.h
-            include/quasar/renderer/lighting/SkyVisibility.h
             include/quasar/renderer/lighting/SphericalHarmonics.h
             include/quasar/renderer/material/Material.h
             include/quasar/renderer/material/PbrTextureFiles.h
             include/quasar/renderer/material/PipelineLibrary.h
             include/quasar/renderer/mesh/Mesh.h
             include/quasar/renderer/mesh/Primitives.h
-            include/quasar/renderer/OcclusionCulling.h
             include/quasar/renderer/Renderer.h
             include/quasar/renderer/ShaderBindings.h
             include/quasar/scene/Entity.h
@@ -211,7 +200,6 @@ target_sources(QuasarEngine
             include/quasar/scene/SceneRenderer.h
             include/quasar/scene/components/CameraComponent.h
             include/quasar/scene/components/DirectionalLightComponent.h
-            include/quasar/scene/components/FogComponent.h
             include/quasar/scene/components/IdComponent.h
             include/quasar/scene/components/MeshRendererComponent.h
             include/quasar/scene/components/NameComponent.h

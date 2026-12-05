@@ -9,12 +9,6 @@ uniform vec2 u_TargetTexel;
 uniform int u_Prefilter;
 uniform vec4 u_Threshold;
 uniform float u_Exposure;
-uniform int u_UseAutoExposure;
-
-layout(std430, binding = 0) readonly buffer AutoExposure
-{
-    float u_AutoExposure;
-};
 
 layout(location = 0) out vec4 o_Color;
 
@@ -61,7 +55,7 @@ void main()
     {
         color = KarisAverage(j, k, l, m) * 0.5;
         color += (KarisAverage(a, b, d, e) + KarisAverage(b, c, e, f) + KarisAverage(d, e, g, h) + KarisAverage(e, f, h, i)) * 0.125;
-        float exposure = max(u_UseAutoExposure != 0 ? u_Exposure * u_AutoExposure : u_Exposure, 1e-6);
+        float exposure = max(u_Exposure, 1e-6);
         color = KeepBright(color * exposure) / exposure;
     }
     else
