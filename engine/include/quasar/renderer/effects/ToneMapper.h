@@ -6,7 +6,6 @@
 /// \date 2026-11-20
 
 #include <quasar/core/Base.h>
-#include <quasar/renderer/api/Buffer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/api/Pipeline.h>
@@ -58,8 +57,7 @@ namespace Quasar
         /// is bound again afterwards.
         /// @param exposure The factor of the linear colors, applied before the tonemapping.
         /// @param tonemapping How the colors above 1 are brought to the screen.
-        /// @param autoExposure The buffer of an AutoExposure, whose exposure multiplies the colors too, or nullptr.
-        void Apply(const Framebuffer& source, Framebuffer* target, float exposure, Tonemapping tonemapping, StorageBuffer* autoExposure = nullptr);
+        void Apply(const Framebuffer& source, Framebuffer* target, float exposure, Tonemapping tonemapping);
 
     private:
         ToneMapper(Scope<FullscreenPass> pass, FullscreenProgram program);

@@ -6,11 +6,6 @@
 
 namespace Quasar
 {
-    namespace
-    {
-        constexpr std::uint32_t AutoExposureBinding = 0;
-    }
-
     ToneMapper::ToneMapper(Scope<FullscreenPass> pass, FullscreenProgram program) : m_Pass(std::move(pass)), m_Program(std::move(program)) {}
 
     Scope<ToneMapper> ToneMapper::Create(GraphicsContext& context)
@@ -25,13 +20,8 @@ namespace Quasar
         return Scope<ToneMapper>(new ToneMapper(std::move(pass), std::move(program)));
     }
 
-    void ToneMapper::Apply(const Framebuffer& source, Framebuffer* target, float exposure, Tonemapping tonemapping, StorageBuffer* autoExposure)
+    void ToneMapper::Apply(const Framebuffer& source, Framebuffer* target, float exposure, Tonemapping tonemapping)
     {
-        if (autoExposure != nullptr)
-        {
-            autoExposure->BindTo(AutoExposureBinding);
-        }
-        m_Program.Shader->SetInt("u_UseAutoExposure", autoExposure != nullptr ? 1 : 0);
         m_Program.Shader->SetFloat("u_Exposure", exposure);
         m_Program.Shader->SetInt("u_Tonemapping", static_cast<int>(tonemapping));
         source.BindColorTexture(0, 0);

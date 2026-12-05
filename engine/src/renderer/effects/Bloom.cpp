@@ -15,7 +15,6 @@ namespace Quasar
 {
     namespace
     {
-        constexpr std::uint32_t AutoExposureBinding = 0;
         glm::vec2 GetTexel(const Framebuffer& framebuffer)
         {
             const FramebufferSpecification& specification = framebuffer.GetSpecification();
@@ -71,11 +70,6 @@ namespace Quasar
         Shader& downsample = *m_Resources.Downsample.Shader;
         downsample.SetVec4("u_Threshold", {threshold, threshold - knee, 2.0f * knee, 0.25f / (knee + 1e-5f)});
         downsample.SetFloat("u_Exposure", input.Exposure);
-        downsample.SetInt("u_UseAutoExposure", input.AutoExposure != nullptr ? 1 : 0);
-        if (input.AutoExposure != nullptr)
-        {
-            input.AutoExposure->BindTo(AutoExposureBinding);
-        }
         const Framebuffer* source = input.Source;
         for (std::size_t index = 0; index < m_LevelCount; ++index)
         {

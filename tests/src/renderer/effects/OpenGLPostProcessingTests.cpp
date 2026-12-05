@@ -238,14 +238,10 @@ TEST_CASE("The effects before the tone mapping get its exposure, and the effects
     LinearEffect* display = fixture.Add("Display", PostProcessStage::AfterToneMapping, 1.0f, 0.0f);
     REQUIRE(linear != nullptr);
     REQUIRE(display != nullptr);
-    const Quasar::Scope<Quasar::StorageBuffer> exposure = fixture.GetContext().CreateStorageBuffer(sizeof(float), 0);
-    REQUIRE(exposure != nullptr);
 
-    fixture.GetStack().Apply(fixture.GetScene(), &fixture.GetTarget(), fixture.GetCamera(), 3.0f, Quasar::Tonemapping::None, exposure.get());
+    fixture.GetStack().Apply(fixture.GetScene(), &fixture.GetTarget(), fixture.GetCamera(), 3.0f, Quasar::Tonemapping::None);
     CHECK(linear->GetLastInput().Exposure == 3.0f);
-    CHECK(linear->GetLastInput().AutoExposure == exposure.get());
     CHECK(display->GetLastInput().Exposure == 1.0f);
-    CHECK(display->GetLastInput().AutoExposure == nullptr);
     CHECK_FALSE(TestHelpers::HasLogAtLeast(Quasar::LogLevel::Warning));
 }
 

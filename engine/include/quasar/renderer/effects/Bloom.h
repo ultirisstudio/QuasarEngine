@@ -34,8 +34,8 @@ namespace Quasar
     /// @brief Makes the bright parts of an image glow over their surroundings, like a camera lens or the eye.
     ///
     /// The effect runs before the tone mapping, on linear colors. The parts brighter than BloomSettings::Threshold, once
-    /// multiplied by PostProcessInput::Exposure and PostProcessInput::AutoExposure, are blurred at 6 sizes, from half the
-    /// image down, and the blur is added to the image. The same parts glow in a dark scene and in a bright one, whatever
+    /// multiplied by PostProcessInput::Exposure, are blurred at 6 sizes, from half the image down, and the blur is added
+    /// to the image. The same parts glow in a dark scene and in a bright one, whatever
     /// the exposure. This is the method of Call of Duty: Advanced Warfare (Jimenez, 2014): a 13 samples filter halves the
     /// image at each step, then a 3 x 3 tent filter brings each step back up. The first step weights each sample by its brightness, so that one very bright
     /// pixel does not flicker.

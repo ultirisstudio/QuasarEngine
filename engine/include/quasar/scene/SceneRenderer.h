@@ -16,7 +16,6 @@
 #include <quasar/renderer/api/Shader.h>
 #include <quasar/renderer/api/Texture.h>
 #include <quasar/renderer/effects/AmbientOcclusion.h>
-#include <quasar/renderer/effects/AutoExposure.h>
 #include <quasar/renderer/effects/FullscreenPass.h>
 #include <quasar/renderer/effects/PostProcessing.h>
 #include <quasar/renderer/lighting/Lights.h>
@@ -30,7 +29,6 @@
 #include <glm/vec3.hpp>
 
 #include <array>
-#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -40,11 +38,9 @@ namespace Quasar
     /// @brief Settings of the image of a SceneRenderer.
     struct SceneRendererSettings
     {
-        glm::vec3 Background{0.1f};              ///< The color behind the entities without a sky, in sRGB as in a color picker.
-        float Exposure = 1.0f;                   ///< The factor of the linear colors, applied before the tonemapping.
-        Tonemapping Tonemap = Tonemapping::Aces; ///< How the colors above 1 are brought to the screen.
-        /// The exposure that follows the brightness of the image, multiplied by Exposure. See AutoExposure.
-        AutoExposureSettings AutoExposure{};
+        glm::vec3 Background{0.1f};                  ///< The color behind the entities without a sky, in sRGB as in a color picker.
+        float Exposure = 1.0f;                       ///< The factor of the linear colors, applied before the tonemapping.
+        Tonemapping Tonemap = Tonemapping::Aces;     ///< How the colors above 1 are brought to the screen.
         ShadowSettings Shadows{};                    ///< The shadows of the directional light.
         AmbientOcclusionSettings AmbientOcclusion{}; ///< The darkening of the ambient light in corners and creases.
 
@@ -131,8 +127,8 @@ namespace Quasar
         /// color, and lights the scene: see SceneLights::Environment.
         ///
         /// Each step is a section of the profiler of the graphics context: "Gather and cull", "Sort and batch",
-        /// "Shadows", "Depth prepass", "Ambient occlusion", "Occlusion culling", "Scene", "Sky", "Auto exposure" when it
-        /// is enabled and "Post-processing", which holds a section for each effect. See FrameProfiler.
+        /// "Shadows", "Depth prepass", "Ambient occlusion", "Occlusion culling", "Scene", "Sky" and "Post-processing",
+        /// which holds a section for each effect. See FrameProfiler.
         /// @param scene The scene.
         /// @param camera The camera, whose viewport size should be the size of the target.
         /// @param target The framebuffer to draw into, or nullptr for the window.
@@ -143,11 +139,6 @@ namespace Quasar
         /// Without a primary camera, nothing is drawn and an engine error is logged, once until a primary camera is
         /// found again.
         void Render(Scene& scene, Framebuffer* target = nullptr);
-
-        /// @brief Returns the auto exposure of the view, for example to reset it after a cut to another place. It follows
-        /// the image only with SceneRendererSettings::AutoExposure, from the time between two Render(), and jumps to the
-        /// brightness of the image at the first Render() where it is enabled.
-        AutoExposure& GetAutoExposure() { return *m_AutoExposure; }
 
         /// @brief Returns the settings of the image.
         const SceneRendererSettings& GetSettings() const { return m_Settings; }
@@ -191,7 +182,6 @@ namespace Quasar
             Scope<Pipeline> SkyPipeline;
             Scope<FullscreenPass> SkyPass;
             Scope<Quasar::OcclusionCulling> OcclusionCulling;
-            Scope<Quasar::AutoExposure> AutoExposure;
         };
 
         static constexpr std::uint8_t ScenePass = 1;
@@ -247,8 +237,6 @@ namespace Quasar
         Scope<Framebuffer> m_DepthPrepass;
         Scope<AmbientOcclusion> m_AmbientOcclusion;
         Scope<Quasar::OcclusionCulling> m_OcclusionCulling;
-        Scope<Quasar::AutoExposure> m_AutoExposure;
-        std::optional<std::chrono::steady_clock::time_point> m_LastExposure;
         std::vector<Scope<Pipeline>> m_ShadingPipelines;
         Scope<Shader> m_SkyShader;
         Scope<Pipeline> m_SkyPipeline;

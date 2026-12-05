@@ -8,7 +8,6 @@
 #include <quasar/core/Base.h>
 #include <quasar/renderer/Camera.h>
 #include <quasar/renderer/FrameProfiler.h>
-#include <quasar/renderer/api/Buffer.h>
 #include <quasar/renderer/api/Framebuffer.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/effects/ToneMapper.h>
@@ -46,9 +45,6 @@ namespace Quasar
         /// The exposure that the tone mapping applies after the effects of PostProcessStage::BeforeToneMapping, for those
         /// that compare the brightness of the screen, such as the threshold of a Bloom. It is 1 after the tone mapping.
         float Exposure = 1.0f;
-        /// The buffer of an AutoExposure, whose exposure multiplies Exposure, or nullptr. It is nullptr after the tone
-        /// mapping. See AutoExposure::GetExposure().
-        StorageBuffer* AutoExposure = nullptr;
     };
 
     /// @brief An effect applied to the image of a scene, such as bloom. See PostProcessStack.
@@ -156,10 +152,7 @@ namespace Quasar
         /// @param camera The camera that the scene was drawn from.
         /// @param exposure The factor of the linear colors, applied before the tonemapping.
         /// @param tonemapping How the colors above 1 are brought to the screen.
-        /// @param autoExposure The buffer of an AutoExposure, whose exposure multiplies the colors too, or nullptr. See
-        /// ToneMapper::Apply().
-        void Apply(const Framebuffer& scene, Framebuffer* target, const Camera& camera, float exposure, Tonemapping tonemapping,
-                   StorageBuffer* autoExposure = nullptr);
+        void Apply(const Framebuffer& scene, Framebuffer* target, const Camera& camera, float exposure, Tonemapping tonemapping);
 
     private:
         using Buffers = std::array<Scope<Framebuffer>, 2>;

@@ -77,17 +77,6 @@ namespace Quasar
 
             ImGui::SeparatorText("Image");
             ImGui::SliderFloat("Exposure", &settings.Exposure, 0.1f, 4.0f, "%.2f");
-            ImGui::Checkbox("Auto exposure", &settings.AutoExposure.Enabled);
-            if (settings.AutoExposure.Enabled)
-            {
-                ImGui::Indent();
-                ImGui::SliderFloat("Compensation", &settings.AutoExposure.Compensation, -4.0f, 4.0f, "%.1f EV");
-                ImGui::SliderFloat("Darkest scene", &settings.AutoExposure.MinLuminance, 0.001f, 1.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
-                ImGui::SliderFloat("Brightest scene", &settings.AutoExposure.MaxLuminance, 1.0f, 1000.0f, "%.0f", ImGuiSliderFlags_Logarithmic);
-                ImGui::SliderFloat("Brighten speed", &settings.AutoExposure.BrightenSpeed, 0.0f, 10.0f, "%.1f");
-                ImGui::SliderFloat("Darken speed", &settings.AutoExposure.DarkenSpeed, 0.0f, 10.0f, "%.1f");
-                ImGui::Unindent();
-            }
             constexpr std::array<const char*, 5> tonemaps{"None", "Reinhard", "ACES", "AgX", "PBR Neutral"};
             int tonemap = static_cast<int>(settings.Tonemap);
             ImGui::Combo("Tonemapping", &tonemap, tonemaps.data(), static_cast<int>(tonemaps.size()));
