@@ -86,7 +86,8 @@ namespace Quasar
           m_ShadowMap(std::move(resources.ShadowMap)), m_DepthPrepass(std::move(resources.DepthPrepass)),
           m_AmbientOcclusion(std::move(resources.AmbientOcclusion)), m_FogHistory(std::move(resources.FogHistory)),
           m_OcclusionCulling(std::move(resources.OcclusionCulling)), m_AutoExposure(std::move(resources.AutoExposure)),
-          m_SkyShader(std::move(resources.SkyShader)), m_SkyPipeline(std::move(resources.SkyPipeline)), m_SkyPass(std::move(resources.SkyPass))
+          m_SkyVisibility(std::move(resources.SkyVisibility)), m_SkyShader(std::move(resources.SkyShader)), m_SkyPipeline(std::move(resources.SkyPipeline)),
+          m_SkyPass(std::move(resources.SkyPass))
     {
     }
 
@@ -120,11 +121,12 @@ namespace Quasar
         resources.FogHistory = FogHistory::Create(context);
         resources.OcclusionCulling = OcclusionCulling::Create(context);
         resources.AutoExposure = AutoExposure::Create(context);
+        resources.SkyVisibility = SkyVisibility::Create(context);
         const bool depthPipelines = std::ranges::all_of(resources.DepthPipelines, [](const Scope<Pipeline>& pipeline) { return pipeline != nullptr; });
         if (resources.PostProcessing == nullptr || resources.ShadowPipeline == nullptr || !depthPipelines || resources.SkyPipeline == nullptr ||
             resources.SkyPass == nullptr || resources.SceneFramebuffer == nullptr || resources.ShadowMap == nullptr || resources.DepthPrepass == nullptr ||
             resources.AmbientOcclusion == nullptr || resources.FogHistory == nullptr || resources.OcclusionCulling == nullptr ||
-            resources.AutoExposure == nullptr)
+            resources.AutoExposure == nullptr || resources.SkyVisibility == nullptr)
         {
             QUASAR_ENGINE_ERROR("Cannot create a scene renderer: its post-processing, its pipelines or its framebuffers cannot be created");
             return nullptr;
@@ -137,6 +139,7 @@ namespace Quasar
         bool castShadows = false;
         m_Lights.Directional.reset();
         m_Lights.Shadow = {};
+        m_Lights.SkyVisibility = {};
         m_Lights.AmbientOcclusion = {};
         m_Lights.Points.clear();
         m_Lights.Spots.clear();
@@ -214,7 +217,7 @@ namespace Quasar
         m_SkyPass->Draw(*m_SkyPipeline, m_SceneFramebuffer.get());
     }
 
-    void SceneRenderer::GatherDrawList(Scene& scene, const Frustum& view, const std::optional<Frustum>& light)
+    void SceneRenderer::GatherDrawList(Scene& scene, const Frustum& view, const std::optional<Frustum>& light, const std::optional<Frustum>& sky)
     {
         m_DrawList.clear();
         m_DrawOrder.clear();
@@ -222,8 +225,8 @@ namespace Quasar
         RecentAssets<Material> materials(*m_Assets);
         RecentAssets<Mesh> meshes(*m_Assets);
         scene.ForEach<TransformComponent, MeshRendererComponent, RelationshipComponent>(
-            [this, &view, &light, &materials, &meshes](Entity entity, const TransformComponent& transform, const MeshRendererComponent& renderer,
-                                                       const RelationshipComponent& relationship)
+            [this, &view, &light, &sky, &materials, &meshes](Entity entity, const TransformComponent& transform, const MeshRendererComponent& renderer,
+                                                             const RelationshipComponent& relationship)
             {
                 const Mesh* mesh = meshes.Get(renderer.Mesh);
                 Material* material = mesh != nullptr ? materials.Get(renderer.Material) : nullptr;
@@ -236,20 +239,18 @@ namespace Quasar
                 const std::optional<BoundingBox>& bounds = mesh->GetBounds();
                 const std::optional<BoundingBox> box = bounds ? std::optional(bounds->Transformed(world)) : std::nullopt;
                 const auto canSee = [&box](const Frustum& frustum) { return !box || frustum.Intersects(*box); };
-                const bool visible = canSee(view);
-                const bool castsShadow = renderer.CastShadows && light && canSee(*light);
-                if (!visible && !castsShadow)
+                std::uint8_t passes = canSee(view) ? ScenePass : 0;
+                if (renderer.CastShadows && light && canSee(*light))
+                {
+                    passes |= ShadowPass;
+                }
+                if (renderer.CastShadows && sky && canSee(*sky))
+                {
+                    passes |= SkyPass;
+                }
+                if (passes == 0)
                 {
                     return;
-                }
-                DrawPasses passes = DrawPasses::SceneAndShadow;
-                if (!castsShadow)
-                {
-                    passes = DrawPasses::Scene;
-                }
-                else if (!visible)
-                {
-                    passes = DrawPasses::Shadow;
                 }
                 m_DrawOrder.push_back({.Pipeline = material->GetSpecification().Pipeline,
                                        .Material = material,
@@ -294,6 +295,7 @@ namespace Quasar
         m_SceneBatches.clear();
         m_PrepassBatches.clear();
         m_ShadowBatches.clear();
+        m_SkyBatches.clear();
         const Material* lastMaterial = nullptr;
         bool cutout = false;
         Pipeline* depth = nullptr;
@@ -310,7 +312,7 @@ namespace Quasar
             {
                 continue;
             }
-            if (key.Passes != DrawPasses::Shadow)
+            if ((key.Passes & ScenePass) != 0)
             {
                 AddToBatches(m_SceneBatches, {.Mesh = key.Mesh, .Material = key.Material, .First = *object, .Count = 1});
                 if (depth != nullptr)
@@ -320,11 +322,22 @@ namespace Quasar
                 }
                 ++m_Statistics.VisibleObjects;
             }
-            if (key.Passes != DrawPasses::Scene)
-            {
-                AddToBatches(m_ShadowBatches, {.Mesh = key.Mesh, .Material = cutout ? key.Material : nullptr, .First = *object, .Count = 1});
-                ++m_Statistics.ShadowCasters;
-            }
+            const Batch depthOnly{.Mesh = key.Mesh, .Material = cutout ? key.Material : nullptr, .First = *object, .Count = 1};
+            AddToDepthBatches(key.Passes, depthOnly);
+        }
+    }
+
+    void SceneRenderer::AddToDepthBatches(std::uint8_t passes, const Batch& object)
+    {
+        if ((passes & ShadowPass) != 0)
+        {
+            AddToBatches(m_ShadowBatches, object);
+            ++m_Statistics.ShadowCasters;
+        }
+        if ((passes & SkyPass) != 0)
+        {
+            AddToBatches(m_SkyBatches, object);
+            ++m_Statistics.SkyOccluders;
         }
     }
 
@@ -356,14 +369,21 @@ namespace Quasar
     {
         FrameProfiler* profiler = &m_Renderer->GetContext().GetProfiler();
         std::optional<ShadowCamera> shadow;
+        std::optional<SkyVisibilityCamera> sky;
         {
             const ProfilerSection section(profiler, "Gather and cull");
             if (GatherLights(scene) && m_Settings.Shadows.Enabled && m_Lights.Directional)
             {
                 shadow = ComputeShadowCamera(camera, m_Lights.Directional->Direction, m_Settings.Shadows);
             }
+            if (m_Settings.SkyVisibility.Enabled)
+            {
+                sky = ComputeSkyVisibilityCamera(camera.GetPosition(), m_Settings.SkyVisibility);
+            }
             const Frustum view = Frustum::FromViewProjection(camera.GetViewProjection());
-            GatherDrawList(scene, view, shadow ? std::optional(Frustum::FromViewProjection(shadow->View.GetViewProjection())) : std::nullopt);
+            const auto frustumOf = [](const auto& light)
+            { return light ? std::optional(Frustum::FromViewProjection(light->View.GetViewProjection())) : std::nullopt; };
+            GatherDrawList(scene, view, frustumOf(shadow), frustumOf(sky));
             CullLights(view);
             GatherSky(scene);
             GatherFog(scene);
@@ -375,6 +395,10 @@ namespace Quasar
         if (shadow)
         {
             m_Lights.Shadow = RenderShadows(*shadow);
+        }
+        if (sky)
+        {
+            RenderSkyVisibility(*sky);
         }
 
         const glm::uvec2 size =
@@ -541,10 +565,28 @@ namespace Quasar
     {
         const ProfilerSection section(&m_Renderer->GetContext().GetProfiler(), "Shadows");
         m_ShadowMap->Resize(shadow.Resolution, shadow.Resolution);
-
         m_ShadowMap->ClearDepthStencil();
-        m_Renderer->BeginScene(shadow.View, m_ShadowMap.get(), SceneLights{.Directional = std::nullopt});
-        for (const Batch& batch : m_ShadowBatches)
+        RenderDepth(shadow.View, *m_ShadowMap, m_ShadowBatches);
+
+        m_ShadowViewProjection = shadow.View.GetViewProjection();
+        return {.Map = m_ShadowMap.get(),
+                .ViewProjection = m_ShadowViewProjection,
+                .DepthBias = m_Settings.Shadows.DepthBias,
+                .NormalBias = m_Settings.Shadows.NormalBias * shadow.TexelSize};
+    }
+
+    void SceneRenderer::RenderSkyVisibility(const SkyVisibilityCamera& sky)
+    {
+        const ProfilerSection section(&m_Renderer->GetContext().GetProfiler(), "Sky visibility");
+        RenderDepth(sky.View, m_SkyVisibility->BeginDepth(sky), m_SkyBatches);
+        m_SkyVisibility->Build(sky);
+        m_Lights.SkyVisibility = m_SkyVisibility->GetResult();
+    }
+
+    void SceneRenderer::RenderDepth(const Camera& camera, Framebuffer& target, const std::vector<Batch>& batches)
+    {
+        m_Renderer->BeginScene(camera, &target, SceneLights{.Directional = std::nullopt});
+        for (const Batch& batch : batches)
         {
             if (batch.Material != nullptr)
             {
@@ -556,12 +598,6 @@ namespace Quasar
             }
         }
         m_Renderer->EndScene();
-
-        m_ShadowViewProjection = shadow.View.GetViewProjection();
-        return {.Map = m_ShadowMap.get(),
-                .ViewProjection = m_ShadowViewProjection,
-                .DepthBias = m_Settings.Shadows.DepthBias,
-                .NormalBias = m_Settings.Shadows.NormalBias * shadow.TexelSize};
     }
 
     void SceneRenderer::Render(Scene& scene, Framebuffer* target)

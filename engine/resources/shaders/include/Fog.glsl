@@ -13,14 +13,14 @@ float GetFogPhase(float cosine)
     return (1.0 - anisotropy * anisotropy) / (spread * sqrt(spread));
 }
 
-vec3 GetFogAmbient(vec3 direction)
+vec3 GetFogAmbient(vec3 direction, float skyVisibility)
 {
-    return u_FogColor.rgb * GetEnvironmentReflection(direction, 1.0);
+    return u_FogColor.rgb * GetEnvironmentReflection(direction, 1.0) * skyVisibility;
 }
 
-vec3 GetFogColor(vec3 direction)
+vec3 GetFogColor(vec3 direction, float skyVisibility)
 {
-    return GetFogAmbient(direction) + u_FogSun.rgb * GetFogPhase(dot(direction, -u_DirectionalDirection));
+    return GetFogAmbient(direction, skyVisibility) + u_FogSun.rgb * GetFogPhase(dot(direction, -u_DirectionalDirection));
 }
 
 float GetFogDensity(float height)
@@ -43,7 +43,7 @@ vec3 GetFogStart(vec3 position)
     return position - forward * max(dot(position - u_CameraPosition.xyz, forward), 0.0);
 }
 
-vec4 GetFogBetween(vec3 start, vec3 end)
+vec4 GetFogBetween(vec3 start, vec3 end, float skyVisibility)
 {
     vec3 offset = end - start;
     float rise = u_Fog.y * offset.y;
@@ -51,14 +51,14 @@ vec4 GetFogBetween(vec3 start, vec3 end)
     float reach = length(offset);
     vec3 direction = reach > 0.0 ? offset / reach : offset;
     float transmittance = exp(-GetFogDensity(start.y) * reach * along);
-    return vec4(GetFogColor(direction) * (1.0 - transmittance), transmittance);
+    return vec4(GetFogColor(direction, skyVisibility) * (1.0 - transmittance), transmittance);
 }
 
 vec4 GetEndlessFog(vec3 start, vec3 direction)
 {
     float rise = u_Fog.y * direction.y;
     float transmittance = exp(-(rise > 0.0 ? GetFogDensity(start.y) / rise : FogEndless));
-    return vec4(GetFogColor(direction) * (1.0 - transmittance), transmittance);
+    return vec4(GetFogColor(direction, 1.0) * (1.0 - transmittance), transmittance);
 }
 
 vec4 AddFogBehind(vec4 front, vec4 behind)
@@ -87,7 +87,7 @@ vec3 ApplyFog(vec3 color, vec3 position)
     vec3 start = GetFogStart(position);
     if (u_FogVolume.x == 0.0)
     {
-        return BlendFog(color, GetFogBetween(start, position));
+        return BlendFog(color, GetFogBetween(start, position, GetFogSkyVisibility(position)));
     }
     float depth = -(u_View * vec4(position, 1.0)).z;
     vec4 clip = u_ViewProjection * vec4(position, 1.0);
@@ -95,7 +95,7 @@ vec3 ApplyFog(vec3 color, vec3 position)
     vec4 fog = ReadFogVolume(uv, GetFogSlice(depth));
     if (depth > u_FogVolume.y)
     {
-        fog = AddFogBehind(fog, GetFogBetween(mix(start, position, u_FogVolume.y / depth), position));
+        fog = AddFogBehind(fog, GetFogBetween(mix(start, position, u_FogVolume.y / depth), position, GetFogSkyVisibility(position)));
     }
     return BlendFog(color, fog);
 }

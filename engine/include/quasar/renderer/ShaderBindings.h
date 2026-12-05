@@ -10,8 +10,8 @@
 /// @brief The bindings of the blocks and the texture slots that the shaders share with the Renderer.
 ///
 /// The Renderer fills the uniform blocks Camera, Lights, LightGrid and FogVolume, the storage blocks Objects, LocalLights
-/// and LightClusters, and the slots FogVolumeMap, ReflectionMap, ReflectionLookup, AmbientOcclusionMap and ShadowMap, so a
-/// Material cannot use them. See Renderer for the content of the blocks.
+/// and LightClusters, and the slots SkyHeightMap, FogVolumeMap, ReflectionMap, ReflectionLookup, AmbientOcclusionMap and
+/// ShadowMap, so a Material cannot use them. See Renderer for the content of the blocks.
 namespace Quasar::ShaderBindings
 {
     inline constexpr std::uint32_t Camera = 0;               ///< The `Camera` block, filled by the Renderer for each scene.
@@ -22,6 +22,7 @@ namespace Quasar::ShaderBindings
     inline constexpr std::uint32_t FogVolume = 6;            ///< The `FogVolume` block, filled by the Renderer for each scene.
     inline constexpr std::uint32_t LocalLights = 3;          ///< The `LocalLights` storage block, filled by the Renderer for each scene.
     inline constexpr std::uint32_t LightClusters = 4;        ///< The `LightClusters` storage block, written by the Renderer for each scene.
+    inline constexpr std::uint32_t SkyHeightMap = 9;         ///< The texture slot of the `u_SkyHeightMap`, bound by the Renderer.
     inline constexpr std::uint32_t FogVolumeMap = 11;        ///< The texture slot of the `u_FogVolumeMap`, bound by the Renderer.
     inline constexpr std::uint32_t ReflectionMap = 12;       ///< The texture slot of the `u_ReflectionMap`, bound by the Renderer.
     inline constexpr std::uint32_t ReflectionLookup = 13;    ///< The texture slot of the `u_ReflectionLookup`, bound by the Renderer.
@@ -38,6 +39,6 @@ namespace Quasar::ShaderBindings
     /// @brief Returns true if the Renderer binds a texture to this slot.
     constexpr bool IsBoundByRenderer(std::uint32_t slot)
     {
-        return slot >= FogVolumeMap && slot <= ShadowMap;
+        return slot == SkyHeightMap || (slot >= FogVolumeMap && slot <= ShadowMap);
     }
 }

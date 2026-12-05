@@ -22,6 +22,7 @@
 #include <quasar/renderer/lighting/FogHistory.h>
 #include <quasar/renderer/lighting/Lights.h>
 #include <quasar/renderer/lighting/Shadows.h>
+#include <quasar/renderer/lighting/SkyVisibility.h>
 #include <quasar/renderer/material/Material.h>
 #include <quasar/renderer/mesh/Mesh.h>
 #include <quasar/scene/Scene.h>
@@ -49,6 +50,7 @@ namespace Quasar
         ShadowSettings Shadows{};                    ///< The shadows of the directional light.
         AmbientOcclusionSettings AmbientOcclusion{}; ///< The darkening of the ambient light in corners and creases.
         FogVolumeSettings FogVolume{};               ///< The volume of the fog of the scene, if it has one.
+        SkyVisibilitySettings SkyVisibility{};       ///< The roofs that hide the sky from the places below them.
 
         /// Skips the instances hidden behind the depth of the scene, such as the meshes behind a wall, in the lit pass.
         /// See OcclusionCulling.
@@ -66,6 +68,7 @@ namespace Quasar
         std::uint32_t Objects = 0;        ///< The entities with a mesh and a material.
         std::uint32_t VisibleObjects = 0; ///< The ones that can be in the view of the camera, drawn into the image.
         std::uint32_t ShadowCasters = 0;  ///< The ones that cast shadows and can be in the view of the light, drawn into the shadow map.
+        std::uint32_t SkyOccluders = 0;   ///< The ones that cast shadows and can be above or below the camera, drawn into the map of the sky.
         std::uint32_t Lights = 0;         ///< The point and spot lights.
         std::uint32_t VisibleLights = 0;  ///< The ones whose range can reach the view of the camera, sorted into its clusters.
 
@@ -127,8 +130,12 @@ namespace Quasar
         /// HeightFog. The background color, drawn without a sky, is not fogged. The volume of the fog blends each frame
         /// with the previous ones, in a FogHistory of the scene renderer: see SceneLights::FogHistory.
         ///
+        /// With SceneRendererSettings::SkyVisibility, the meshes that cast shadows are also drawn from above, around the
+        /// camera, so that the sky does not light the places under a roof, nor reflect on them, nor brighten their fog:
+        /// see SkyVisibility.
+        ///
         /// Each step is a section of the profiler of the graphics context: "Gather and cull", "Sort and batch",
-        /// "Shadows", "Depth prepass", "Ambient occlusion", "Occlusion culling", "Scene", "Sky", "Auto exposure" when it
+        /// "Shadows", "Sky visibility" when it is enabled, "Depth prepass", "Ambient occlusion", "Occlusion culling", "Scene", "Sky", "Auto exposure" when it
         /// is enabled and "Post-processing", which holds a section for each effect. See FrameProfiler.
         /// @param scene The scene.
         /// @param camera The camera, whose viewport size should be the size of the target.
@@ -163,6 +170,10 @@ namespace Quasar
         /// @brief Returns the framebuffer where the depth of the scene is drawn from the directional light.
         const Framebuffer& GetShadowMap() const { return *m_ShadowMap; }
 
+        /// @brief Returns the visibility of the sky, whose heights the last Render() with SceneRendererSettings::SkyVisibility
+        /// drew, for example to show them.
+        const SkyVisibility& GetSkyVisibility() const { return *m_SkyVisibility; }
+
         /// @brief Returns the matrix that projected the world onto the shadow map at the last Render() with shadows. It
         /// moves only by whole pixels of the map, so that the shadows do not shimmer when the camera moves.
         const glm::mat4& GetShadowViewProjection() const { return m_ShadowViewProjection; }
@@ -188,21 +199,19 @@ namespace Quasar
             Scope<Quasar::FogHistory> FogHistory;
             Scope<Quasar::OcclusionCulling> OcclusionCulling;
             Scope<Quasar::AutoExposure> AutoExposure;
+            Scope<Quasar::SkyVisibility> SkyVisibility;
         };
 
-        enum class DrawPasses : std::uint8_t
-        {
-            Scene,
-            SceneAndShadow,
-            Shadow
-        };
+        static constexpr std::uint8_t ScenePass = 1;
+        static constexpr std::uint8_t ShadowPass = 2;
+        static constexpr std::uint8_t SkyPass = 4;
 
         struct DrawKey
         {
             const Quasar::Pipeline* Pipeline = nullptr;
             Quasar::Material* Material = nullptr;
             const Quasar::Mesh* Mesh = nullptr;
-            DrawPasses Passes = DrawPasses::Scene;
+            std::uint8_t Passes = ScenePass;
             std::uint32_t Item = 0;
         };
 
@@ -220,12 +229,15 @@ namespace Quasar
         bool GatherLights(Scene& scene);
         void GatherSky(Scene& scene);
         void GatherFog(Scene& scene);
-        void GatherDrawList(Scene& scene, const Frustum& view, const std::optional<Frustum>& light);
+        void GatherDrawList(Scene& scene, const Frustum& view, const std::optional<Frustum>& light, const std::optional<Frustum>& sky);
         void CullLights(const Frustum& view);
         void BuildBatches();
         static void AddToBatches(std::vector<Batch>& batches, const Batch& object);
+        void AddToDepthBatches(std::uint8_t passes, const Batch& object);
         Pipeline* GetCutoutDepth(const Material& material, CullMode culling) const;
         DirectionalShadow RenderShadows(const ShadowCamera& shadow);
+        void RenderSkyVisibility(const SkyVisibilityCamera& sky);
+        void RenderDepth(const Camera& camera, Framebuffer& target, const std::vector<Batch>& batches);
         void PrepareSceneFramebuffer(glm::uvec2 size);
         void RenderDepthPrepass(const Camera& camera);
         Pipeline* GetPrepassDepth(const Material& material) const;
@@ -247,6 +259,7 @@ namespace Quasar
         Scope<FogHistory> m_FogHistory;
         Scope<Quasar::OcclusionCulling> m_OcclusionCulling;
         Scope<Quasar::AutoExposure> m_AutoExposure;
+        Scope<Quasar::SkyVisibility> m_SkyVisibility;
         std::optional<std::chrono::steady_clock::time_point> m_LastExposure;
         std::vector<Scope<Pipeline>> m_ShadingPipelines;
         Scope<Shader> m_SkyShader;
@@ -258,6 +271,7 @@ namespace Quasar
         std::vector<Batch> m_SceneBatches;
         std::vector<Batch> m_PrepassBatches;
         std::vector<Batch> m_ShadowBatches;
+        std::vector<Batch> m_SkyBatches;
         std::vector<OcclusionGroup> m_OcclusionGroups;
         std::vector<std::uint32_t> m_BatchGroups;
         glm::mat4 m_ShadowViewProjection{1.0f};

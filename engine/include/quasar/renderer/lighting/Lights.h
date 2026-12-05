@@ -22,6 +22,7 @@ namespace Quasar
 {
     class Environment;
     class FogHistory;
+    class Texture2D;
 
     /// The number of clusters of the view across, up and in depth, in which the Renderer sorts the point and spot lights
     /// of a scene so that each pixel only goes through the lights that can reach it. See Renderer.
@@ -95,6 +96,19 @@ namespace Quasar
         float DirectLightingStrength = 0.0f;
     };
 
+    /// @brief How much of the sky each point of a scene sees, from a map of the heights of the scene seen from above. See
+    /// SkyVisibility.
+    struct SceneSkyVisibility
+    {
+        /// The heights of the highest surfaces over each pixel of the map, in world units, with mipmaps where each pixel
+        /// holds the highest of the four below it, or nullptr for a sky seen from everywhere. It must stay alive until
+        /// Renderer::EndScene().
+        Texture2D* Heights = nullptr;
+
+        glm::mat4 ViewProjection{1.0f}; ///< The matrix of the camera of the map, which projects the world onto it.
+        float TexelSize = 0.0f;         ///< The size of one pixel of the map, in world units.
+    };
+
     /// @brief The environment of a scene, such as a sky, which lights its surfaces from every direction.
     struct SceneEnvironment
     {
@@ -116,6 +130,7 @@ namespace Quasar
         std::vector<SpotLight> Spots{};                                   ///< The spot lights.
         SceneAmbientOcclusion AmbientOcclusion{};                         ///< How much ambient light reaches each pixel.
         SceneEnvironment Environment{};                                   ///< The light that surrounds the scene.
+        SceneSkyVisibility SkyVisibility{};                               ///< Where the sky and the environment are hidden.
         std::optional<HeightFog> Fog{};                                   ///< The fog, if the scene has one.
         /// The frames that the volume of the fog of this view keeps, to blend each frame with the previous ones, or
         /// nullptr to compute each frame alone. It must stay alive until Renderer::EndScene().
