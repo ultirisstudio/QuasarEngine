@@ -33,11 +33,9 @@ namespace Quasar
             glm::mat4 WorldToEnvironment{1.0f};
             glm::vec4 Environment{0.0f};
             std::array<glm::vec4, 9> EnvironmentDiffuse{};
-            glm::mat4 SkyViewProjection{1.0f};
-            glm::vec4 Sky{0.0f};
         };
 
-        static_assert(sizeof(LightsData) == 432, "The Lights block follows std140");
+        static_assert(sizeof(LightsData) == 352, "The Lights block follows std140");
 
         void SetDirectional(LightsData& data, const std::optional<DirectionalLight>& light)
         {
@@ -83,11 +81,6 @@ namespace Quasar
             if (lights.AmbientOcclusion.Map != nullptr)
             {
                 data.AmbientOcclusion = {1.0f, std::clamp(lights.AmbientOcclusion.DirectLightingStrength, 0.0f, 1.0f), 0.0f, 0.0f};
-            }
-            if (lights.SkyVisibility.Heights != nullptr)
-            {
-                data.SkyViewProjection = lights.SkyVisibility.ViewProjection;
-                data.Sky = {1.0f, lights.SkyVisibility.TexelSize, static_cast<float>(lights.SkyVisibility.Heights->GetLevelCount()), 0.0f};
             }
             return data;
         }

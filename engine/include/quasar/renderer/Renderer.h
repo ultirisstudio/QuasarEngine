@@ -81,8 +81,6 @@ namespace Quasar
     ///     mat4 u_WorldToEnvironment;   // SceneEnvironment::WorldToEnvironment.
     ///     vec4 u_Environment;          // 1 with an environment, Environment::GetRoughLevel() and the intensity.
     ///     vec4 u_EnvironmentDiffuse[9]; // SphericalHarmonics::GetDiffuseCoefficients() by the intensity, in rgb.
-    ///     mat4 u_SkyViewProjection;    // SceneSkyVisibility::ViewProjection.
-    ///     vec4 u_SkyVisibility;        // 1 with a visibility of the sky, its texel size and the levels of its heights.
     /// };
     /// struct LocalLight
     /// {
@@ -125,11 +123,6 @@ namespace Quasar
     /// as it needs. A point light is a LocalLight whose cone covers every direction. The engine shaders find the cluster
     /// of a pixel and loop over its lights with the functions of `include/Lights.glsl`. A cluster keeps at most
     /// MaxLightsPerCluster lights.
-    ///
-    /// With a SceneLights::SkyVisibility, the heights of the scene seen from above are read from the slot
-    /// ShaderBindings::SkyHeightMap, with `layout(binding = 9) uniform sampler2D u_SkyHeightMap;`. The functions of
-    /// `include/Lights.glsl` then multiply the light and the reflections of the environment by the share of the sky that
-    /// each point sees. See SkyVisibility.
     ///
     /// The vertex shaders read the object of each instance with `u_Objects[gl_BaseInstanceARB + gl_InstanceID]`, after
     /// `#extension GL_ARB_shader_draw_parameters : require` on the line after `#version`.

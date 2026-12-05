@@ -97,7 +97,6 @@ target_sources(QuasarEngine
         src/renderer/lighting/LightsBuffer.h
         src/renderer/lighting/Panorama.cpp
         src/renderer/lighting/Shadows.cpp
-        src/renderer/lighting/SkyVisibility.cpp
         src/renderer/lighting/SphericalHarmonics.cpp
         src/renderer/material/Material.cpp
         src/renderer/material/PbrTextureFiles.cpp
@@ -189,7 +188,6 @@ target_sources(QuasarEngine
             include/quasar/renderer/lighting/Lights.h
             include/quasar/renderer/lighting/Panorama.h
             include/quasar/renderer/lighting/Shadows.h
-            include/quasar/renderer/lighting/SkyVisibility.h
             include/quasar/renderer/lighting/SphericalHarmonics.h
             include/quasar/renderer/material/Material.h
             include/quasar/renderer/material/PbrTextureFiles.h

@@ -23,13 +23,12 @@ TEST_CASE("The renderer fills its uniform blocks, and leaves the others to the m
 
 TEST_CASE("The renderer binds its texture slots, and leaves the others to the materials")
 {
-    for (const std::uint32_t slot :
-         {Bindings::SkyHeightMap, Bindings::ReflectionMap, Bindings::ReflectionLookup, Bindings::AmbientOcclusionMap, Bindings::ShadowMap})
+    for (const std::uint32_t slot : {Bindings::ReflectionMap, Bindings::ReflectionLookup, Bindings::AmbientOcclusionMap, Bindings::ShadowMap})
     {
         CAPTURE(slot);
         CHECK(Bindings::IsBoundByRenderer(slot));
     }
-    for (const std::uint32_t slot : {0U, 8U, 10U, 11U, 16U})
+    for (const std::uint32_t slot : {0U, 8U, 9U, 10U, 11U, 16U})
     {
         CAPTURE(slot);
         CHECK_FALSE(Bindings::IsBoundByRenderer(slot));

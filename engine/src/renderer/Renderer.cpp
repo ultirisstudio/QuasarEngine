@@ -128,10 +128,6 @@ namespace Quasar
         {
             lights.Environment.Map->GetReflections().Bind(ShaderBindings::ReflectionMap);
         }
-        if (lights.SkyVisibility.Heights != nullptr)
-        {
-            lights.SkyVisibility.Heights->Bind(ShaderBindings::SkyHeightMap);
-        }
         m_ReflectionLookup->Bind(ShaderBindings::ReflectionLookup);
         if (m_Target != nullptr)
         {
