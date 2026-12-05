@@ -52,8 +52,8 @@ namespace Quasar
     /// @param settings The resolution, the distance and the height of the map.
     SkyVisibilityCamera ComputeSkyVisibilityCamera(const glm::vec3& position, const SkyVisibilitySettings& settings);
 
-    /// @brief Finds how much of the sky each point of a scene sees, so that the sky does not light, nor reflect on,
-    /// nor brighten the fog of, the places under a roof.
+    /// @brief Finds how much of the sky each point of a scene sees, so that the sky does not light, nor reflect on, the
+    /// places under a roof.
     ///
     /// The scene is drawn from above into a depth map, which gives the height of the highest surface over each pixel,
     /// whatever the side of the surfaces. The heights are then kept in a texture with mipmaps, where each pixel of a

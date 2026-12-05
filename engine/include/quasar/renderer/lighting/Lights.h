@@ -1,13 +1,12 @@
 #pragma once
 
 /// \file
-/// \brief The lights of a scene, as the Renderer draws them: a directional light with its shadows, point lights, spot
-/// lights and a fog.
+/// \brief The lights of a scene, as the Renderer draws them: a directional light with its shadows, point lights and spot
+/// lights.
 /// \author Kurogenshi
 /// \date 2026-11-20
 
 #include <quasar/renderer/api/Framebuffer.h>
-#include <quasar/renderer/lighting/Fog.h>
 
 #include <glm/mat4x4.hpp>
 #include <glm/trigonometric.hpp>
@@ -21,7 +20,6 @@
 namespace Quasar
 {
     class Environment;
-    class FogHistory;
     class Texture2D;
 
     /// The number of clusters of the view across, up and in depth, in which the Renderer sorts the point and spot lights
@@ -120,8 +118,8 @@ namespace Quasar
         glm::mat4 WorldToEnvironment{1.0f}; ///< The rotation that turns the directions of the world into the ones of the environment.
     };
 
-    /// @brief The lights of a scene: at most one directional light, with its shadows, point lights, spot lights, an
-    /// environment and a fog that scatters their light.
+    /// @brief The lights of a scene: at most one directional light, with its shadows, point lights, spot lights and an
+    /// environment.
     struct SceneLights
     {
         std::optional<DirectionalLight> Directional = DirectionalLight{}; ///< The directional light, if the scene has one.
@@ -131,9 +129,5 @@ namespace Quasar
         SceneAmbientOcclusion AmbientOcclusion{};                         ///< How much ambient light reaches each pixel.
         SceneEnvironment Environment{};                                   ///< The light that surrounds the scene.
         SceneSkyVisibility SkyVisibility{};                               ///< Where the sky and the environment are hidden.
-        std::optional<HeightFog> Fog{};                                   ///< The fog, if the scene has one.
-        /// The frames that the volume of the fog of this view keeps, to blend each frame with the previous ones, or
-        /// nullptr to compute each frame alone. It must stay alive until Renderer::EndScene().
-        Quasar::FogHistory* FogHistory = nullptr;
     };
 }

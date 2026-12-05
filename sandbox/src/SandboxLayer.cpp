@@ -26,7 +26,6 @@
 #include <quasar/scene/SceneRenderer.h>
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
-#include <quasar/scene/components/FogComponent.h>
 #include <quasar/scene/components/SkyboxComponent.h>
 #include <quasar/scene/components/TransformComponent.h>
 
@@ -51,8 +50,6 @@ namespace Quasar::Sandbox
     {
         constexpr glm::vec3 SkyColor{0.45f, 0.62f, 0.85f};
         constexpr float SkyIntensity = 0.25f;
-        constexpr float FogDensity = 0.05f;
-        constexpr float FogFalloff = 0.15f;
         constexpr float StickLookSpeed = 1500.0f;
         constexpr GamepadId Gamepad{0};
         constexpr glm::vec3 CameraStart{-24.0f, 24.0f, 32.0f};
@@ -183,7 +180,6 @@ namespace Quasar::Sandbox
                 DrawModelOptions();
                 DrawSkyOptions();
                 DrawSunOptions();
-                DrawFogOptions();
             }
             ImGui::SeparatorText("Camera");
             if (m_Camera.IsValid())
@@ -274,39 +270,6 @@ namespace Quasar::Sandbox
         }
     }
 
-    void SandboxLayer::DrawFogOptions()
-    {
-        ImGui::SeparatorText("Fog");
-        if (!m_Fog.IsValid())
-        {
-            ImGui::TextUnformatted("No fog");
-            return;
-        }
-        if (bool shown = m_Fog.Has<FogComponent>(); ImGui::Checkbox("Height fog", &shown))
-        {
-            if (shown)
-            {
-                m_Fog.Add<FogComponent>(FogComponent{.Density = FogDensity, .Falloff = FogFalloff});
-            }
-            else
-            {
-                m_Fog.Remove<FogComponent>();
-            }
-        }
-        if (!m_Fog.Has<FogComponent>())
-        {
-            return;
-        }
-        auto& fog = m_Fog.Get<FogComponent>();
-        ImGui::SliderFloat("Fog height", &m_Fog.Get<TransformComponent>().Position.y, -10.0f, 40.0f, "%.1f");
-        ImGui::SliderFloat("Density", &fog.Density, 0.001f, 1.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
-        ImGui::SliderFloat("Falloff", &fog.Falloff, 0.0f, 1.0f, "%.2f");
-        ImGui::SliderFloat("Max opacity", &fog.MaxOpacity, 0.0f, 1.0f, "%.2f");
-        ImGui::SliderFloat("Sun scattering", &fog.SunScattering, 0.0f, 4.0f, "%.2f");
-        ImGui::SliderFloat("Anisotropy", &fog.Anisotropy, -0.9f, 0.9f, "%.2f");
-        ImGui::ColorEdit3("Fog color", &fog.Color.x);
-    }
-
     void SandboxLayer::OnEvent(Event& event)
     {
         EventDispatcher dispatcher(event);
@@ -360,8 +323,6 @@ namespace Quasar::Sandbox
         m_Sky = m_Scene.CreateEntity("Sky");
         m_Sky.Add<SkyboxComponent>(SkyboxComponent{.Map = m_SkyMap, .Intensity = SkyIntensity});
         FollowSkySun();
-
-        m_Fog = m_Scene.CreateEntity("Fog");
 
         const bool created = m_TestScene.Create(m_Scene, *m_Assets);
         m_Assets->Save();

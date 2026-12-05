@@ -38,7 +38,6 @@ layout(location = 3) in vec4 v_Tangent;
 #include "include/PbrMaterial.glsl"
 #include "include/PbrSurface.glsl"
 #include "include/Lights.glsl"
-#include "include/Fog.glsl"
 #include "include/BRDF.glsl"
 
 layout(binding = 0) uniform sampler2D u_Texture;
@@ -134,5 +133,5 @@ void main()
                     (GetSpecularOcclusion(surface.NormalDotView, occlusion, surface.Roughness) * horizon * horizon * skyReflection);
     vec3 emission = SrgbToLinear(u_Emissive) * u_EmissiveIntensity * texture(u_EmissiveMap, texCoord).rgb;
 
-    o_Color = vec4(ApplyFog(color * GetDirectOcclusion(screenOcclusion) + diffuse + specular + emission, v_Position), coverage);
+    o_Color = vec4(color * GetDirectOcclusion(screenOcclusion) + diffuse + specular + emission, coverage);
 }

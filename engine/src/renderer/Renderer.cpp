@@ -1,6 +1,5 @@
 #include <quasar/renderer/Renderer.h>
 
-#include <renderer/lighting/FogVolume.h>
 #include <renderer/lighting/LightClusters.h>
 #include <renderer/lighting/LightsBuffer.h>
 
@@ -70,9 +69,9 @@ namespace Quasar
     }
 
     Renderer::Renderer(GraphicsContext& context, Scope<FrameUniformBuffer> camera, Scope<FrameStorageBuffer> objects, Scope<LightsBuffer> lights,
-                       Scope<LightClusters> clusters, Scope<FogVolume> fog, Scope<Texture2D> reflectionLookup)
+                       Scope<LightClusters> clusters, Scope<Texture2D> reflectionLookup)
         : m_Context(&context), m_CameraBuffer(std::move(camera)), m_ObjectBuffer(std::move(objects)), m_LightsBuffer(std::move(lights)),
-          m_LightClusters(std::move(clusters)), m_FogVolume(std::move(fog)), m_ReflectionLookup(std::move(reflectionLookup))
+          m_LightClusters(std::move(clusters)), m_ReflectionLookup(std::move(reflectionLookup))
     {
     }
 
@@ -84,14 +83,13 @@ namespace Quasar
         Scope<FrameStorageBuffer> objects = context.CreateFrameStorageBuffer(sizeof(ObjectData), ShaderBindings::Objects);
         Scope<LightsBuffer> lights = LightsBuffer::Create(context);
         Scope<LightClusters> clusters = LightClusters::Create(context);
-        Scope<FogVolume> fog = FogVolume::Create(context);
         Scope<Texture2D> reflectionLookup = CreateReflectionLookup(context);
-        if (camera == nullptr || objects == nullptr || lights == nullptr || clusters == nullptr || fog == nullptr || reflectionLookup == nullptr)
+        if (camera == nullptr || objects == nullptr || lights == nullptr || clusters == nullptr || reflectionLookup == nullptr)
         {
             return nullptr;
         }
         return Scope<Renderer>(
-            new Renderer(context, std::move(camera), std::move(objects), std::move(lights), std::move(clusters), std::move(fog), std::move(reflectionLookup)));
+            new Renderer(context, std::move(camera), std::move(objects), std::move(lights), std::move(clusters), std::move(reflectionLookup)));
     }
 
     void Renderer::BeginScene(const Camera& camera, Framebuffer* target, const SceneLights& lights)
@@ -135,7 +133,6 @@ namespace Quasar
             lights.SkyVisibility.Heights->Bind(ShaderBindings::SkyHeightMap);
         }
         m_ReflectionLookup->Bind(ShaderBindings::ReflectionLookup);
-        m_FogVolume->Bind(lights, camera);
         if (m_Target != nullptr)
         {
             m_Target->Bind();

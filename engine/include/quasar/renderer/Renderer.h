@@ -23,7 +23,6 @@
 
 namespace Quasar
 {
-    class FogVolume;
     class LightClusters;
     class LightsBuffer;
 
@@ -82,10 +81,6 @@ namespace Quasar
     ///     mat4 u_WorldToEnvironment;   // SceneEnvironment::WorldToEnvironment.
     ///     vec4 u_Environment;          // 1 with an environment, Environment::GetRoughLevel() and the intensity.
     ///     vec4 u_EnvironmentDiffuse[9]; // SphericalHarmonics::GetDiffuseCoefficients() by the intensity, in rgb.
-    ///     vec4 u_Fog;                  // HeightFog::Density, Falloff, Height and MaxOpacity, all 0 without a fog.
-    ///     vec4 u_FogColor;             // The linear color of the fog, in rgb.
-    ///     vec4 u_FogSun;               // The linear color of the fog by u_DirectionalColor and SunScattering, in rgb,
-    ///                                  // and HeightFog::Anisotropy in w.
     ///     mat4 u_SkyViewProjection;    // SceneSkyVisibility::ViewProjection.
     ///     vec4 u_SkyVisibility;        // 1 with a visibility of the sky, its texel size and the levels of its heights.
     /// };
@@ -102,16 +97,6 @@ namespace Quasar
     ///     vec4 u_ClusterSlices;            // The scale and the bias of the log of the depth, and the size of a cluster in pixels.
     ///     vec4 u_ClusterDepth;             // The depth of the start of the first slice and of the end of the last one.
     ///     uvec4 u_LocalLightRange;         // The first light of the scene in u_LocalLights, and the number of its lights.
-    /// };
-    /// layout(std140, binding = 6) uniform FogVolume
-    /// {
-    ///     mat4 u_FogViewToWorld; // The inverse of the view of the camera.
-    ///     vec4 u_FogVolume;      // 1 with a volume, the depth where it ends, and the scale and the bias of the log of the depth.
-    ///     vec4 u_FogAlbedo;      // The linear color of the fog in rgb, and the depth where the volume starts in w.
-    ///     mat4 u_FogPreviousViewProjection; // The view projection of the previous frame of the FogHistory.
-    ///     vec4 u_FogPreviousDepth;          // The row of its view that gives minus the depth of a point.
-    ///     vec4 u_FogHistory;     // 1 to blend with the history, the share of the new frame, and the previous scale and bias.
-    ///     vec4 u_FogJitter;      // The offset of the point that each cell lights, in cells, from -0.5 to 0.5.
     /// };
     /// layout(std430, binding = 3) readonly buffer LocalLights
     /// {
@@ -143,19 +128,8 @@ namespace Quasar
     ///
     /// With a SceneLights::SkyVisibility, the heights of the scene seen from above are read from the slot
     /// ShaderBindings::SkyHeightMap, with `layout(binding = 9) uniform sampler2D u_SkyHeightMap;`. The functions of
-    /// `include/Lights.glsl` then multiply the light and the reflections of the environment, and the fog the light of the
-    /// sky, by the share of the sky that each point sees. See SkyVisibility.
-    ///
-    /// The fog hides each pixel by the fog between the camera and its position in the world, with the functions
-    /// `ApplyFog()` and `ApplySkyFog()` of `include/Fog.glsl`, which the engine shaders include after
-    /// `include/Common.glsl` and `include/Lights.glsl`. When HeightFog::VolumeDistance is above 0, BeginScene() runs two
-    /// compute shaders, after the clusters: the first lights each of the FogVolumeSize cells of the view, through the
-    /// shadow map and with the point and spot lights of its cluster, and the second adds them up from the camera. The
-    /// result is read from the slot ShaderBindings::FogVolumeMap, with `layout(binding = 11) uniform sampler3D
-    /// u_FogVolumeMap;`: the light that the fog scatters toward the camera in rgb, and the share of the light that goes
-    /// through in alpha, at the end of each slice of depth. The slices grow with the depth as the ones of the clusters.
-    /// With a SceneLights::FogHistory, the first compute shader blends each cell with the cell of the previous frame
-    /// at the same place in the world. It is a section "Fog volume" of the profiler.
+    /// `include/Lights.glsl` then multiply the light and the reflections of the environment by the share of the sky that
+    /// each point sees. See SkyVisibility.
     ///
     /// The vertex shaders read the object of each instance with `u_Objects[gl_BaseInstanceARB + gl_InstanceID]`, after
     /// `#extension GL_ARB_shader_draw_parameters : require` on the line after `#version`.
@@ -258,7 +232,7 @@ namespace Quasar
 
     private:
         Renderer(GraphicsContext& context, Scope<FrameUniformBuffer> camera, Scope<FrameStorageBuffer> objects, Scope<LightsBuffer> lights,
-                 Scope<LightClusters> clusters, Scope<FogVolume> fog, Scope<Texture2D> reflectionLookup);
+                 Scope<LightClusters> clusters, Scope<Texture2D> reflectionLookup);
 
         bool CanDraw(PlacedObject first, std::uint32_t count) const;
         void BindPipeline(Pipeline& pipeline);
@@ -270,7 +244,6 @@ namespace Quasar
         Scope<FrameStorageBuffer> m_ObjectBuffer;
         Scope<LightsBuffer> m_LightsBuffer;
         Scope<LightClusters> m_LightClusters;
-        Scope<FogVolume> m_FogVolume;
         Scope<Texture2D> m_ReflectionLookup;
         Framebuffer* m_Target = nullptr;
         const Pipeline* m_BoundPipeline = nullptr;

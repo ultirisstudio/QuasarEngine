@@ -74,13 +74,6 @@ namespace Quasar
                 ImGui::TreePop();
             }
             DrawAmbientOcclusionOptions(settings.AmbientOcclusion);
-            ImGui::Checkbox("Volumetric fog", &settings.FogVolume.Enabled);
-            if (settings.FogVolume.Enabled)
-            {
-                ImGui::Indent();
-                ImGui::SliderFloat("Fog volume distance", &settings.FogVolume.Distance, 8.0f, 200.0f, "%.0f");
-                ImGui::Unindent();
-            }
             ImGui::Checkbox("Sky visibility", &settings.SkyVisibility.Enabled);
             if (settings.SkyVisibility.Enabled)
             {

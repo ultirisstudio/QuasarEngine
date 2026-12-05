@@ -8,9 +8,6 @@ layout(std140, binding = 3) uniform Lights
     mat4 u_WorldToEnvironment;
     vec4 u_Environment;
     vec4 u_EnvironmentDiffuse[9];
-    vec4 u_Fog;
-    vec4 u_FogColor;
-    vec4 u_FogSun;
     mat4 u_SkyViewProjection;
     vec4 u_SkyVisibility;
 };
@@ -60,8 +57,6 @@ vec3 GetEnvironmentReflection(vec3 direction, float perceptualRoughness)
 
 const int SkyDirections = 6;
 const int SkySteps = 8;
-const int SkyFogDirections = 4;
-const int SkyFogSteps = 6;
 const float SkyFadeStart = 0.9;
 
 vec2 GetSkyMapPosition(vec3 position)
@@ -122,11 +117,6 @@ vec3 GetSkyStart(vec3 position, vec3 normal)
 float GetSkyVisibility(vec3 position, vec3 normal)
 {
     return GetSkyVisibilityFrom(GetSkyStart(position, normal), SkyDirections, SkySteps);
-}
-
-float GetFogSkyVisibility(vec3 position)
-{
-    return GetSkyVisibilityFrom(position + vec3(0.0, u_SkyVisibility.y, 0.0), SkyFogDirections, SkyFogSteps);
 }
 
 float GetSkyReflectionVisibility(vec3 position, vec3 normal, vec3 direction, float perceptualRoughness, float visibility)

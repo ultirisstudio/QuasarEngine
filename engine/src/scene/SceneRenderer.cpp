@@ -8,11 +8,9 @@
 #include <quasar/renderer/Frustum.h>
 #include <quasar/renderer/api/GraphicsContext.h>
 #include <quasar/renderer/effects/FullscreenPass.h>
-#include <quasar/renderer/lighting/Fog.h>
 #include <quasar/scene/Entity.h>
 #include <quasar/scene/components/CameraComponent.h>
 #include <quasar/scene/components/DirectionalLightComponent.h>
-#include <quasar/scene/components/FogComponent.h>
 #include <quasar/scene/components/MeshRendererComponent.h>
 #include <quasar/scene/components/PointLightComponent.h>
 #include <quasar/scene/components/RelationshipComponent.h>
@@ -87,10 +85,9 @@ namespace Quasar
           m_SceneFramebuffer(std::move(resources.SceneFramebuffer)), m_ShadowShader(std::move(resources.ShadowShader)),
           m_ShadowPipeline(std::move(resources.ShadowPipeline)), m_SurfaceShader(std::move(resources.SurfaceShader)),
           m_DepthPipelines(std::move(resources.DepthPipelines)), m_ShadowMap(std::move(resources.ShadowMap)), m_DepthPrepass(std::move(resources.DepthPrepass)),
-          m_AmbientOcclusion(std::move(resources.AmbientOcclusion)), m_FogHistory(std::move(resources.FogHistory)),
-          m_OcclusionCulling(std::move(resources.OcclusionCulling)), m_AutoExposure(std::move(resources.AutoExposure)),
-          m_SkyVisibility(std::move(resources.SkyVisibility)), m_SkyShader(std::move(resources.SkyShader)), m_SkyPipeline(std::move(resources.SkyPipeline)),
-          m_SkyPass(std::move(resources.SkyPass))
+          m_AmbientOcclusion(std::move(resources.AmbientOcclusion)), m_OcclusionCulling(std::move(resources.OcclusionCulling)),
+          m_AutoExposure(std::move(resources.AutoExposure)), m_SkyVisibility(std::move(resources.SkyVisibility)), m_SkyShader(std::move(resources.SkyShader)),
+          m_SkyPipeline(std::move(resources.SkyPipeline)), m_SkyPass(std::move(resources.SkyPass))
     {
     }
 
@@ -125,15 +122,14 @@ namespace Quasar
         resources.ShadowMap = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Depth32F}});
         resources.DepthPrepass = context.CreateFramebuffer({.Width = 1, .Height = 1, .Attachments = {FramebufferFormat::Depth32F}});
         resources.AmbientOcclusion = AmbientOcclusion::Create(context);
-        resources.FogHistory = FogHistory::Create(context);
         resources.OcclusionCulling = OcclusionCulling::Create(context);
         resources.AutoExposure = AutoExposure::Create(context);
         resources.SkyVisibility = SkyVisibility::Create(context);
         const bool depthPipelines = std::ranges::all_of(resources.DepthPipelines, [](const Scope<Pipeline>& pipeline) { return pipeline != nullptr; });
         if (resources.PostProcessing == nullptr || resources.ShadowPipeline == nullptr || !depthPipelines || resources.SkyPipeline == nullptr ||
             resources.SkyPass == nullptr || resources.SceneFramebuffer == nullptr || resources.ShadowMap == nullptr || resources.DepthPrepass == nullptr ||
-            resources.AmbientOcclusion == nullptr || resources.FogHistory == nullptr || resources.OcclusionCulling == nullptr ||
-            resources.AutoExposure == nullptr || resources.SkyVisibility == nullptr)
+            resources.AmbientOcclusion == nullptr || resources.OcclusionCulling == nullptr || resources.AutoExposure == nullptr ||
+            resources.SkyVisibility == nullptr)
         {
             QUASAR_ENGINE_ERROR("Cannot create a scene renderer: its post-processing, its pipelines or its framebuffers cannot be created");
             return nullptr;
@@ -191,26 +187,6 @@ namespace Quasar
                 m_Lights.Environment = {.Map = environment, .Intensity = sky.Intensity, .WorldToEnvironment = glm::transpose(rotation)};
                 return;
             }
-        }
-    }
-
-    void SceneRenderer::GatherFog(Scene& scene)
-    {
-        m_Lights.Fog.reset();
-        m_Lights.FogHistory = m_FogHistory.get();
-        auto fogs = scene.GetRegistry().view<FogComponent>();
-        if (fogs.begin() != fogs.end())
-        {
-            const Entity entity(*fogs.begin(), &scene);
-            const FogComponent& fog = entity.Get<FogComponent>();
-            m_Lights.Fog = HeightFog{.Color = fog.Color,
-                                     .Density = fog.Density,
-                                     .Height = entity.GetWorldTransform().Position.y,
-                                     .Falloff = fog.Falloff,
-                                     .MaxOpacity = fog.MaxOpacity,
-                                     .SunScattering = fog.SunScattering,
-                                     .Anisotropy = fog.Anisotropy,
-                                     .VolumeDistance = m_Settings.FogVolume.Enabled ? m_Settings.FogVolume.Distance : 0.0f};
         }
     }
 
@@ -396,7 +372,6 @@ namespace Quasar
             GatherDrawList(scene, view, frustumOf(shadow), frustumOf(sky));
             CullLights(view);
             GatherSky(scene);
-            GatherFog(scene);
         }
         {
             const ProfilerSection section(profiler, "Sort and batch");

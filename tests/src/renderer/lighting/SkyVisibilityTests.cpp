@@ -61,5 +61,4 @@ TEST_CASE("The heights of the sky have a texture slot of the renderer, which the
     CHECK(Quasar::ShaderBindings::IsBoundByRenderer(Quasar::ShaderBindings::SkyHeightMap));
     CHECK_FALSE(Quasar::ShaderBindings::IsBoundByRenderer(Quasar::ShaderBindings::SkyHeightMap - 1));
     CHECK_FALSE(Quasar::ShaderBindings::IsBoundByRenderer(Quasar::ShaderBindings::SkyHeightMap + 1));
-    CHECK(Quasar::ShaderBindings::IsBoundByRenderer(Quasar::ShaderBindings::FogVolumeMap));
 }
